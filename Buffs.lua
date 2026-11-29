@@ -1961,7 +1961,8 @@ function F:ApplySelf(bar, packed, spacing, scale, tall)
     local on = packed and bar.data.selfDebuffs == true
     -- After the last entry, or before the first when the bar grows left (on
     -- the Debuffs bar the group is alone in its container, so it's moot).
-    local layout = { layoutIndex = bar.data.grow == "left" and 0 or ns.BUFF_SLOTS + 1, groupSpacing = spacing }
+    -- (In rows filled from the right by the game, after them: F:Flow.)
+    local layout = { layoutIndex = bar.data.grow == "left" and not bar.flowLeft and 0 or ns.BUFF_SLOTS + 1, groupSpacing = spacing }
     local signature, point, to, x = "", nil, nil, nil
     if on then
         signature = layout.layoutIndex .. "|" .. spacing .. (tall or "")
@@ -2118,6 +2119,42 @@ local function GroupHeight(bar, high)
     return high ~= BASE and ("|" .. high) or ""
 end
 
+-- A packed bar's rows: how many icons go across and how many rows, by its
+-- Icons per row and its entries (at least one across, one row).
+function F:Rows(data, count)
+    local across = math.max(1, math.min(tonumber(data.perRow) or count, count))
+    return across, math.max(1, math.ceil(count / across))
+end
+
+-- Packed icons in rows. The game's container lays its groups out itself, in
+-- a fight too; with fewer per row than entries it's told to wrap at a line
+-- as wide as that many icons (in its own size: spacing is), rows going down
+-- or up as the bar's do, filled from the right edge when the bar grows left
+-- (bar.flowLeft: the groups then go in their own order). Sent only as it
+-- changes, out of a fight (F:Apply); a bar in one row is never told
+-- anything, so it's laid out as before. If the game turns it down, the bar
+-- stays one row. Returns whether the icons are in rows.
+function F:Flow(bar, data, packed, spacing)
+    local across, rows = self:Rows(data, bar.count or 0)
+    local wrapping = packed and rows > 1
+    local left, up = wrapping and data.grow == "left", wrapping and data.wrap == "up"
+    local width = wrapping and (across * BASE + (across - 1) * spacing + .01) or nil
+    local signature = tostring(width) .. "|" .. tostring(left) .. "|" .. tostring(up)
+    local container = bar.container
+    if bar.appliedFlow ~= signature and (wrapping or bar.appliedFlow ~= nil)
+        and type(container.SetFlowLayoutMaximumLineSize) == "function" then
+        bar.appliedFlow = signature
+        local ok = pcall(function()
+            container:SetFlowLayoutMaximumLineSize(width)
+            container:SetFlowLayoutAnchorPoint((up and "BOTTOM" or "TOP") .. (left and "RIGHT" or "LEFT"))
+            container:SetFlowLayoutGrowthDirection(left and -1 or 1, up and 1 or -1)
+        end)
+        bar.flowOn = ok and wrapping
+    end
+    bar.flowLeft = bar.flowOn and left or false
+    return bar.flowOn == true and wrapping
+end
+
 function F:Apply(bar)
     local container = bar.container
     if not container then return end
@@ -2137,6 +2174,15 @@ function F:Apply(bar)
     -- (F:Spots), the offset in the container's own size, as it's scaled.
     local side = data.grow == "left" and "RIGHT" or data.grow == "right" and "LEFT" or "CENTER"
     local point, x = bar.leadPoint or side, bar.leadX or 0
+    -- Icons per row on a packed bar (a player's report, 29 Nov 2026: 1 per
+    -- row stayed one row): the game's container wraps its icons at a line
+    -- as wide as that many (F:Flow), held by the bar's top, or its bottom
+    -- when new rows go up.
+    local rows = self:Flow(bar, data, packed, data.spacing / scale)
+    if rows then
+        local edge = data.wrap == "up" and "BOTTOM" or "TOP"
+        point = point == "CENTER" and edge or edge .. point
+    end
     local where = x == 0 and point or (point .. "|" .. x .. "|" .. scale)
     if bar.containerSide ~= where then
         bar.containerSide = where
@@ -2197,8 +2243,13 @@ function F:Apply(bar)
     -- Groups are made as they're first needed; the game keeps them after that.
     local spacing = data.spacing / scale
     -- Growing left, the first entry sits at the right, as fixed spots do.
+    -- (In rows the game fills each from the right itself: F:Flow.)
     local function Index(i)
-        return data.grow == "left" and ns.BUFF_SLOTS + 1 - i or i
+        return data.grow == "left" and not bar.flowLeft and ns.BUFF_SLOTS + 1 - i or i
+    end
+    -- (Between rows, the bar's spacing, as between icons.)
+    local function GroupLayout(i)
+        return { layoutIndex = Index(i), groupSpacing = spacing, groupLineSpacing = spacing, lineSpacing = spacing }
     end
     -- (The set in use keeps its own count of the groups made for it.)
     local made = any and (bar.anyGroups or 0) or bar.groups
@@ -2207,7 +2258,7 @@ function F:Apply(bar)
         for i = made + 1, bar.count do
             AddGroup(container, letter .. "g" .. i, any and aura.open or aura.filter,
                 { initializeFrame = F.Guard(GroupLook(bar, i)), maxFrameCount = 1,
-                candidateFilters = Filters(bar, bar.slotIDs[i], any), layout = { layoutIndex = Index(i), groupSpacing = spacing } })
+                candidateFilters = Filters(bar, bar.slotIDs[i], any), layout = GroupLayout(i) })
             made = i
             if any then bar.anyGroups = i else bar.groups = i end
             bar.appliedGroups[i] = Signature(bar.slotIDs[i]) .. "|" .. spacing .. "|" .. Index(i) .. tall
@@ -2223,7 +2274,7 @@ function F:Apply(bar)
             local key = letter .. "g" .. i
             if ids then
                 container:SetAuraGroupCandidateFilters(key, Filters(bar, ids, any))
-                container:SetAuraGroupLayout(key, { layoutIndex = Index(i), groupSpacing = spacing })
+                container:SetAuraGroupLayout(key, GroupLayout(i))
                 container:SetAuraGroupEnabled(key, true)
             else
                 container:SetAuraGroupEnabled(key, false)

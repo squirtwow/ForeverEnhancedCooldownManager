@@ -10,6 +10,20 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.10.23",
+        sections = {
+            { "Added", {
+                "Buffs pages: more buffs can be found by name, like Holy Strength from Crusader.",
+            } },
+            { "Changed", {
+                "Early resets too is now on by default (Cooldown pulse page).",
+            } },
+            { "Fixed", {
+                "Buffs and Debuffs bars keep Icons per row when missing ones aren't greyed.",
+            } },
+        },
+    },
+    {
         version = "1.10.22",
         sections = {
             { "Added", {

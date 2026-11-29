@@ -3490,14 +3490,14 @@ end
     -- leaves out is off, as every bar setting a string leaves out.
     local since = {}
     for _, version in ipairs({ "1.10.14", "1.11.0", "dev" }) do
-        ns.Set("pulseResets", true)
+        ns.Set("pulseResets", false) -- (its default is on since 29 Nov 2026)
         B:SetOption("cd", "glowProcs", true)
         B:SetOption("cd", "tickAt", "BOTTOM")
         P.Import("New " .. version, Made(version), true)
         since[#since + 1] = Now()
     end
-    Equal(table.concat(since, ", "), "false dim false TOPLEFT white TOPLEFT, false dim false TOPLEFT white TOPLEFT,"
-        .. " false dim false TOPLEFT white TOPLEFT", "made since: each left out at its default, as every setting a string leaves out")
+    Equal(table.concat(since, ", "), "false dim true TOPLEFT white TOPLEFT, false dim true TOPLEFT white TOPLEFT,"
+        .. " false dim true TOPLEFT white TOPLEFT", "made since: each left out at its default, as every setting a string leaves out")
     -- On the Buffs or Debuffs bar (which have none), or anything but true or false: left out and counted.
     local bad = P.Read(H.String({ a = "dev", l = Lists(), g = { s = {}, b = { cd = { glowProcs = "yes" }, util = { glowProcs = 1 },
         buff = { glowProcs = true }, debuff = { glowProcs = false } }, l = {}, k = {} } }))
@@ -3666,13 +3666,13 @@ end)()
     Equal(tostring(look.pulseProcSound) .. " | " .. table.concat(results, " "), "true | true true true true true false false false true false",
         "in the look while ticked; from 1.10.15 or before yours stays, from since it's off unless carried; carried, as the string has it")
     -- The look settings strings from 1.10.13 and 1.10.14 left yours, still do.
-    ns.Set("pulseResets", true)
+    ns.Set("pulseResets", false) -- (away from its default, on since 29 Nov 2026)
     B:SetOption("util", "heightPct", 130)
     P.Import("Still old", Made("1.10.13"), true)
     local still = tostring(ns.Get("pulseResets")) .. " " .. ns.BarData("util").heightPct
     B:SetOption("util", "heightPct", 130)
     P.Import("Still 1.10.15", Made("1.10.15"), true)
-    Equal(still .. " | " .. tostring(ns.Get("pulseResets")) .. " " .. ns.BarData("util").heightPct .. " " .. #printed, "true 130 | false 100 0",
+    Equal(still .. " | " .. tostring(ns.Get("pulseResets")) .. " " .. ns.BarData("util").heightPct .. " " .. #printed, "false 130 | true 100 0",
         "a 1.10.13 string keeps Early resets and Icon height as before; a 1.10.15 one keeps only Sound on procs")
 end)()
 

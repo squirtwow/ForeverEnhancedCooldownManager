@@ -1224,7 +1224,11 @@ local function LayoutAuras(bar, data)
     -- change of form in a fight never resizes it.
     if ns.BuffBar:Packed(data) then
         local slots, size = bar.count > 0 and bar.count or 3, ns.IconSize(data)
-        bar:SetSize(slots * size + (slots - 1) * data.spacing, ns.IconHeight(data, size))
+        -- (In rows of Icons per row, when the game took them: BuffBar:Flow.)
+        local across, rows = slots, 1
+        if bar.flowOn then across, rows = ns.BuffBar:Rows(data, slots) end
+        local high = ns.IconHeight(data, size)
+        bar:SetSize(across * size + (across - 1) * data.spacing, rows * high + (rows - 1) * data.spacing)
         Whole(bar)
     else
         bar:SetSize(B:Arrange(bar, bar.spots, #bar.spots, data, bar.room or bar.count))

@@ -1382,6 +1382,12 @@ end
 -- box finds them by name, as it does the spells someone learns (ns.RANKS).
 -- Made the first time it's needed, and again if the list itself changes.
 local auraNames, auraNamesFrom = nil, nil
+-- And single auras no one learns either, asked for by players who could only
+-- add them by ID: Holy Strength, the Crusader enchant's buff (Wreck, Discord,
+-- 27 Nov 2026). By the game's own name, so it's found in any language.
+-- (Demonic Brand needs nothing here: Ranks.lua already has it as a warlock
+-- debuff, the talent 1293695 with its brand 1293696.)
+local NAMED_AURAS = { 20007 }
 local function AuraNames()
     if auraNames and auraNamesFrom == ns.AURA_FAMILIES then return auraNames end
     local found, ranks = {}, ns.RANKS or {}
@@ -1392,6 +1398,10 @@ local function AuraNames()
                 if name and not ranks[name] and not found[name] then found[name] = id end
             end
         end
+    end
+    for _, id in ipairs(NAMED_AURAS) do
+        local name = C_Spell.GetSpellName and Text(C_Spell.GetSpellName(id))
+        if name and not ranks[name] and not found[name] then found[name] = id end
     end
     -- Nothing named yet: try again next time rather than keep an empty list.
     if next(found) then auraNames, auraNamesFrom = found, ns.AURA_FAMILIES end

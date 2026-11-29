@@ -1432,13 +1432,7 @@ function ns.BuildBarPage(window, page, width)
         window:Refresh()
     end, sliderLabel)
     across:SetPoint("TOPLEFT", 0, -65)
-    window:Hint(across, function()
-        local data = ns.BarData(state.bar)
-        if ns.AURA_BARS[state.bar] and ns.BuffBar:Packed(data) then
-            return "The game lays these buffs out in one row. Tick Show missing buffs greyed to use rows."
-        end
-        return "How many icons fit across before the next row starts."
-    end)
+    window:Hint(across, "How many icons fit across before the next row starts.")
     page.size, page.height, page.spacing, page.across = size, height, spacing, across
 
     local function Option(label, field, y, note, x)
@@ -2344,21 +2338,15 @@ function ns.BuildBarPage(window, page, width)
         height:Set(data.heightPct)
         spacing:Set(data.spacing)
         across:Set(data.perRow)
-        -- Packed buffs are laid out by the game in one row: Icons per row
-        -- and New rows greyed with why, never hidden (a player took the
-        -- slider going away for a bug, 27 Nov 2026).
-        local oneRow = aura ~= nil and ns.BuffBar:Packed(data)
-        across:SetUsable(not oneRow)
+        -- Icons per row and New rows apply on every bar, packed buffs too: the
+        -- game's own aura layout wraps at the row width it's given (Buffs.lua
+        -- F:Rows, 29 Nov 2026). (They were greyed on a packed bar for a day,
+        -- on the mistaken belief that the game keeps those to one row.)
         local held = ns.Layout ~= nil and ns.Layout:Active()
         for _, pills in ipairs({ grow, wrap }) do
             pills.held = held
             pills:SetAlpha(held and .4 or 1)
             pills.label:SetAlpha(held and .4 or 1)
-        end
-        if oneRow then
-            wrap.held = "The game lays these buffs out in one row. Tick Show missing buffs greyed to use rows."
-            wrap:SetAlpha(.4)
-            wrap.label:SetAlpha(.4)
         end
         grow:SetSelected(data.grow)
         wrap:SetSelected(data.wrap)

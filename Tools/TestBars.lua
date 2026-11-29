@@ -8249,9 +8249,16 @@ B:SetOption("buff", "perRow", 2)
 Equal(At(buffRows.holders[3]), "TOPLEFT 20 -40", "fixed buff spots go in rows too")
 B:SetOption("buff", "showMissing", false)
 B:SetOption("buff", "grow", "left")
-Equal(S[buffRows.container].points[1][1], "RIGHT", "packed buffs line up from the edge the bar grows away from")
-Equal(S[buffRows.container].groups.g1.layout.layoutIndex, ns.BUFF_SLOTS, "the first one on the right")
-Equal(string.format("%gx%g", S[buffRows].width, S[buffRows].height), "116x36", "in one row: the game lays those out")
+-- (Packed in rows of Icons per row too since 29 Nov 2026, a player's report:
+-- the game's container wraps them, filling each row from the right itself.)
+Equal(S[buffRows.container].points[1][1], "TOPRIGHT", "packed buffs line up from the edge the bar grows away from, by its top")
+Equal(S[buffRows.container].groups.g1.layout.layoutIndex, 1, "the first one on the right: the game fills rows from there")
+Equal(string.format("%gx%g", S[buffRows].width, S[buffRows].height), "76x76", "in rows of 2: the game lays those out")
+B:SetOption("buff", "perRow", 12)
+Equal(S[buffRows.container].points[1][1] .. " " .. S[buffRows.container].groups.g1.layout.layoutIndex .. " "
+    .. string.format("%gx%g", S[buffRows].width, S[buffRows].height), "RIGHT " .. ns.BUFF_SLOTS .. " 116x36",
+    "in one row as before: from the right edge, the first one on the right")
+B:SetOption("buff", "perRow", 2)
 
 -- Kept over a reload with everything else.
 cdData.perRow, cdData.grow, cdData.wrap = 3, "right", "up"
@@ -8822,13 +8829,14 @@ bp.options.wrap.buttons[2]:Click()
 Equal(ns.BarData("cd").wrap, "up", "and where new rows go")
 w:Select("buff")
 do
-    -- Packed buffs stay on one row: Icons per row and New rows stay on the
-    -- page, greyed with why (28 Nov 2026: a player took them vanishing for a
-    -- bug), and a click on New rows changes nothing.
+    -- Packed buffs wrap into rows too (Buffs.lua F:Rows, 29 Nov 2026), so
+    -- Icons per row and New rows stay shown and usable there: a click on New
+    -- rows changes it. (Greyed for a day on 28 Nov, wrongly.)
     local before = ns.BarData("buff").wrap
     bp.options.wrap.buttons[before == "up" and 1 or 2]:Click()
-    Equal(tostring(S[bp.across].shown) .. " " .. type(bp.options.wrap.held) .. " " .. tostring(ns.BarData("buff").wrap == before),
-        "true string true", "packed buffs stay on one row: both still shown, greyed with why, and New rows can't be changed")
+    Equal(tostring(S[bp.across].shown) .. " " .. tostring(bp.options.wrap.held and true or false) .. " " .. tostring(ns.BarData("buff").wrap ~= before),
+        "true false true", "packed buffs: Icons per row and New rows shown and usable, and New rows changes")
+    bp.options.wrap.buttons[before == "up" and 2 or 1]:Click()
 end
 bp.options.showMissing:Click()
 Equal(S[bp.across].shown and S[bp.options.wrap].shown, true, "fixed spots can have rows")

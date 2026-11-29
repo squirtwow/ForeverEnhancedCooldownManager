@@ -7336,6 +7336,73 @@ end)()
     _G.C_StringUtil, _G.Enum.NumericRuleFormatRounding, _G.Enum.DurationTextBindingProperty = before[1], before[2], before[3]
 end)()
 
+-- Holy Strength found by name in the add box (a player could only add it by
+-- ID before, 27 Nov 2026), by the game's name; Demonic Brand already was, as
+-- a warlock debuff (Ranks.lua), and still is.
+do
+    Fresh()
+    local game = C_Spell.GetSpellName
+    C_Spell.GetSpellName = function(id)
+        if id == 20007 then return "Holy Strength" end
+        return game(id)
+    end
+    local ns = Load({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local holy, holyIDs = ns.Spells:Resolve("holy strength", "buff")
+    local brand = ns.Spells:Resolve("Demonic Brand", "debuff")
+    Equal(tostring(holy) .. " " .. tostring(holyIDs and holyIDs[1]) .. " | " .. tostring(brand),
+        "Holy Strength 20007 | Demonic Brand", "Holy Strength found by name by its buff's ID, and Demonic Brand by name too")
+    -- A warlock adding it on the Debuffs page by name: it goes on, and the bar
+    -- watches the brand on the target (1293696), not just the talent.
+    local class = _G.UnitClass
+    _G.UnitClass = function() return "Warlock", "WARLOCK" end
+    ns = Load({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local added = ns.Bars:Add("debuff", "Demonic Brand")
+    _G.UnitClass = class
+    local entry = ns.Spells:Find("Demonic Brand")
+    Equal(tostring(added) .. " | " .. table.concat(ns.BarData("debuff").spells, ",") .. " | "
+        .. (entry and table.concat(entry.ids or {}, ",") or "no entry"), "true | Demonic Brand | 1293695,1293696",
+        "a warlock adds Demonic Brand on the Debuffs page by name, and the bar watches the brand (1293696)")
+    C_Spell.GetSpellName = game
+end
+
+-- Icons per row on a packed bar (a player's report, 29 Nov 2026: Debuffs at
+-- 1 per row, missing debuffs not greyed, stayed one row). The game's
+-- container is told to wrap at a line as wide as that many icons, held by
+-- the bar's top, and the bar is sized for the rows. One row tells it nothing.
+do
+    Fresh()
+    local ns = Load({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local B = ns.Bars
+    local bar = B:Get("debuff")
+    local told = {}
+    rawset(bar.container, "SetFlowLayoutMaximumLineSize", function(_, size) told.size = size end)
+    rawset(bar.container, "SetFlowLayoutAnchorPoint", function(_, point) told.point = point end)
+    rawset(bar.container, "SetFlowLayoutGrowthDirection", function(_, h, v) told.dir = h .. "," .. v end)
+    B:SetAura("debuff", "Moonfire", true)
+    B:SetAura("debuff", "Wrath", true)
+    B:SetAura("debuff", "Faerie Fire", true)
+    local width, height = bar:GetWidth(), bar:GetHeight()
+    Equal(tostring(told.size) .. " " .. tostring(bar.flowOn), "nil nil", "one row: the container is told nothing, as before")
+    B:SetOption("debuff", "perRow", 1)
+    local data = ns.BarData("debuff")
+    local size, high = ns.IconSize(data), ns.IconHeight(data, ns.IconSize(data))
+    Equal(tostring(told.size and told.size > 36 and told.size < 37) .. " " .. tostring(told.point) .. " " .. tostring(told.dir)
+        .. " " .. tostring(bar.flowOn) .. " | " .. bar:GetWidth() .. " " .. bar:GetHeight(),
+        "true TOPLEFT 1,-1 true | " .. size .. " " .. (bar.count * high + (bar.count - 1) * data.spacing),
+        "1 per row: the container wraps after each icon, rows going down, and the bar is one icon wide, a row per entry")
+    Equal(tostring(bar.count >= 2), "true", "(more than one entry on the bar)")
+    local group = S[bar.container].groups.g2
+    Equal(tostring(group.layout.lineSpacing == group.layout.groupSpacing), "true", "rows spaced as the icons are")
+    B:SetOption("debuff", "grow", "left")
+    Equal(tostring(told.point) .. " " .. tostring(told.dir) .. " " .. tostring(bar.flowLeft) .. " "
+        .. S[bar.container].groups.g1.layout.layoutIndex, "TOPRIGHT -1,-1 true 1",
+        "growing left: rows fill from the right, the groups in their own order")
+    B:SetOption("debuff", "perRow", 12)
+    Equal(tostring(told.size) .. " " .. tostring(told.point) .. " " .. tostring(bar.flowOn) .. " | "
+        .. bar:GetWidth() .. " " .. bar:GetHeight(), "nil TOPLEFT false | " .. width .. " " .. height,
+        "back to one row: the container's defaults again and the bar its old size")
+end
+
 Equal(SecretMisuse[1], nil, "no secret misused anywhere")
 print = _G.print
 io.write("Aura container checks passed: " .. checks .. " assertions.\n")
