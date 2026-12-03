@@ -1385,7 +1385,7 @@ end
 -- knows, and plenty it doesn't, numbers in and out of range, ticks, and
 -- lists and tables of them, sometimes deeper than a string may go.
 H.WORDS = { "l", "g", "s", "b", "k", "j", "p", "q", "c", "n", "a", "cd", "util", "buff", "debuff", "extra", "size", "spacing",
-    "perRow", "grow", "wrap", "point", "x", "y", "on", "preset", "base", "gap", "above", "below", "hidden", "left", "right",
+    "perRow", "grow", "wrap", "point", "x", "y", "on", "preset", "base", "gap", "above", "below", "hidden", "beside", "left", "right",
     "barStyle", "font", "accent", "useBars", "castHeight", "pulseX", "showTimer", "Moonfire", "Thorns", "Wrath", "item:118",
     "item:0", "slot:13", "slot:9", "family:mana", "family:x", "ammo", "Moonfire@2", "@", "long", "short", "split", "arial", "wide",
     "evil", "TOP", "CENTER", "centre", "down", "up", "dim", "hide", "fade", "show", "blue", "neon", "|cffff0000x|r", "a\0b", " x",
@@ -1706,7 +1706,7 @@ function H.Sane(ns, shared)
     local kinds = { countTicks = { debuff = true, cd = true, util = true }, glowMissing = { buff = true, debuff = true },
         glowActive = { buff = true, debuff = true }, handOthers = { buff = true }, dimUntilWarn = { buff = true, debuff = true },
         missingPicks = { buff = true, debuff = true }, hideWithPet = { buff = true }, onlyInInstances = { buff = true },
-        cooldownOnly = { cd = true, util = true } }
+        cooldownOnly = { cd = true, util = true }, mineOnly = { buff = true } }
     for field, sets in pairs(shared.options) do
         if not kinds[field] or type(sets) ~= "table" then return "an option " .. tostring(field) end
         for key, set in pairs(sets) do
@@ -1723,6 +1723,7 @@ function H.Sane(ns, shared)
                 if v ~= true or not listed[name] then return field .. " " .. tostring(name) end
                 if field == "countTicks" and not ns.TICK_PERIODS[name:match("^[^@#]+")] then return "ticks counted for " .. name end
                 if field == "handOthers" and name ~= "hand:main" and name ~= "hand:off" then return "others only on " .. name end
+                if field == "mineOnly" and name:find("^hand:") then return "mine only on " .. name end
             end
         end
     end
@@ -1757,10 +1758,18 @@ function H.Sane(ns, shared)
             if field == "anyCaster" and (type(v) ~= "boolean" or not key:find("^debuff")) then
                 return "anyone's debuffs on " .. key
             end
+            -- Hide when: its ticks true or false, the forms picked as their
+            -- lists' numbers, and Any or All.
+            if field:find("^hide") and field ~= "hidePet" and field ~= "hideOutside" then
+                local good = type(v) == "boolean"
+                if field == "hideForms" then good = type(v) == "string" and v:find("^%d+[,%d]*$") ~= nil end
+                if field == "hideMatch" then good = v == "any" or v == "all" end
+                if not good then return "hide when on " .. key end
+            end
         end
     end
     local layoutKeys = { on = true, preset = true, base = true, left = true, right = true, gap = true, spacing = true,
-        above = true, below = true, hidden = true }
+        above = true, below = true, hidden = true, beside = true }
     for field, v in pairs(setup.layout) do
         if not layoutKeys[field] then return "a layout setting " .. tostring(field) end
         if (field == "left" or field == "right") and not ns.BAR_NAMES[v] then return "a side" end
@@ -1816,7 +1825,7 @@ function H.SetupNow(ns)
         bars[key] = own
     end
     local layout, saved = {}, ns.LayoutData()
-    for _, field in ipairs({ "on", "preset", "base", "gap", "spacing", "left", "right", "above", "below", "hidden" }) do
+    for _, field in ipairs({ "on", "preset", "base", "gap", "spacing", "left", "right", "above", "below", "hidden", "beside" }) do
         layout[field] = saved[field]
     end
     local colours, custom, saved, kept = {}, {}, ns.BarColours()
@@ -1862,7 +1871,7 @@ end
 -- never switches one back on), and the window's own. (The parts it
 -- switches on are ns.SHARE_PARTS.)
 H.NOT_SHARED = { "prdByAmount", "prdQueued", -- (28 Nov 2026: not in strings yet; a part each, with a letter, later)
-    "skin", "prdSkin", "groupFamilies", "oocIgnoreTarget", "ammoSwap", "listItems", "listRanks", "listTicked", "accent", "layoutPreview",
+    "skin", "prdSkin", "groupFamilies", "oocIgnoreTarget", "ammoSwap", "listItems", "listRanks", "listTicked", "accent", "windowScale", "layoutPreview",
     "growArrows", "minimap", "minimapAngle", "minimapFree", "minimapX", "minimapY", "talentSwitch", "updateNotice", "noWhatsNew",
     "keybindsPlain", "totemTime", "anyStance" }
 -- The Resource fill's own settings (Fill.lua, FillBars.lua) stay yours: a
@@ -1885,7 +1894,7 @@ for _, key in ipairs({ "dots", "dotBand", "dotLine", "dotSkull", "dotList", "dot
 end
 -- Every part a string can switch on, in order, with its letter.
 H.PARTS = "useBars=u prdCombo=c prdEnergy=e prdText=t keybinds=k keyPressGlow=g castBar=b swingTimer=s castBatch=h castTicks=m"
-    .. " castLatency=l pullTimer=r raidWarnings=w bossCasts=o pulse=p pulseProcs=q totemBar=x"
+    .. " castLatency=l pullTimer=r raidWarnings=w bossCasts=o pulse=p pulseProcs=q totemBar=x prdVertical=v"
 
 -- Every setting is either shared or kept out, on purpose -------------------------------------------
 -- A setting added later must be put on one side or the other.
@@ -1922,7 +1931,8 @@ do
     end
     Equal(table.concat(fields, ","), "size,heightPct,spacing,perRow,whenReady,onCooldown,dimUnusable,dimOpacity,outOfCombat,showMissing,"
         .. "onlyMissing,greyedNoTarget,showNames,showTimer,showAuras,showGCD,selfDebuffs,grow,wrap,point,x,y,tickAt,tickSize,tickColour,"
-        .. "tickFrom,tickEdge,tickCustom,glowProcs,onlyShort,keepColour,hidePet,hideOutside,missingColour,debuffKeys,anyCaster,closeGaps",
+        .. "tickFrom,tickEdge,tickCustom,glowProcs,onlyShort,keepColour,hidePet,hideOutside,missingColour,debuffKeys,anyCaster,closeGaps,"
+        .. "hideMounted,hideTaxi,hideResting,hideForm,hideForms,hideNoTarget,hideMatch",
         "each bar setting shared has its own check, and only those; Swap with my form isn't one (it's the profile's)")
     -- Every bar setting a bar keeps is shared (ns.BarData), Glow for more
     -- procs too since 15 Nov 2026: none left behind.
@@ -2510,7 +2520,7 @@ do
     local codes = {}
     for _, tick in ipairs(ns.SHARE_TICKS) do codes[#codes + 1] = tick.code .. "=" .. tick.field end
     Equal(table.concat(codes, " "), "k=countTicks o=glowMissing v=glowActive h=handOthers d=dimUntilWarn e=missingPicks"
-        .. " u=hideWithPet b=onlyInInstances C=cooldownOnly", "each entry's own ticks, each under the letter it has always had")
+        .. " u=hideWithPet b=onlyInInstances C=cooldownOnly M=mineOnly", "each entry's own ticks, each under the letter it has always had")
     local MINE = '{["cd"]={["Lacerate"]=true,["Moonfire"]=true},["util"]={["Rake"]=true}}'
     Equal(H.Text(db.profiles.Mine.cooldownOnly) .. " | " .. tostring(B:CooldownOnly("cd", "Moonfire")) .. " "
         .. tostring(B:CooldownOnly("cd", "Wrath")) .. " " .. tostring(B:CooldownOnly("debuff", "Moonfire")), MINE .. " | true false false",
@@ -3196,6 +3206,88 @@ do
     Equal(#printed, 0, "no errors")
 end
 
+-- Hide when in strings -------------------------------------------------------------------------------
+-- Each bar's Hide when (a player's idea) goes with the look and layout like
+-- its other settings: its five ticks, the forms picked and Any or All, on
+-- every kind of bar, an extra one's too. Left at their defaults (off, none
+-- picked, Any) a string carries none of them, so strings stay as short as
+-- before. A string from 1.10.23 or before (or with no version) says nothing
+-- of them, so yours stay; one made since that leaves them out has them off.
+-- The forms picked are their lists' numbers as kept ("1,5"): anything else
+-- is left out and counted, and so is anything but Any or All, or a tick
+-- that isn't true or false.
+
+do
+    character = { guid = "Player-1-0001", name = "Zriel", realm = "Zephras" }
+    local ns = Start({ notesSeen = "dev", helpSeen = true, useBars = true })
+    local P, B = ns.ProfileShare, ns.Bars
+    B:Assign("Moonfire", "cd")
+    local quiet = P.Read(P.Export())
+    local said = {}
+    for key, bar in pairs(quiet.setup.bars) do
+        for field in pairs(bar) do
+            if field:find("^hide") and field ~= "hidePet" and field ~= "hideOutside" then said[#said + 1] = key .. "." .. field end
+        end
+    end
+    Equal(H.Sane(ns, quiet) .. "|" .. table.concat(said, " "), "|", "all at their defaults: a string carries none of them")
+    local function Ticks(key)
+        local data, on = ns.BarData(key), {}
+        for _, field in ipairs(ns.HIDE_WHEN) do on[#on + 1] = tostring(data[field]) end
+        return table.concat(on, " ") .. " [" .. data.hideForms .. "] " .. data.hideMatch
+    end
+    local function Mine()
+        for _, field in ipairs(ns.HIDE_WHEN) do B:SetOption("cd", field, true) end
+        B:SetOption("cd", "hideForms", "1,5")
+        B:SetOption("cd", "hideMatch", "all")
+        B:SetOption("buff", "hideResting", true)
+    end
+    local function Plain()
+        for _, key in ipairs({ "cd", "buff" }) do
+            for _, field in ipairs(ns.HIDE_WHEN) do B:SetOption(key, field, false) end
+            B:SetOption(key, "hideForms", "")
+            B:SetOption(key, "hideMatch", "any")
+        end
+    end
+    Mine()
+    local text = P.Export()
+    local shared = P.Read(text)
+    local cd = shared.setup.bars.cd
+    Equal(H.Sane(ns, shared) .. "|" .. shared.skipped .. " " .. table.concat({ tostring(cd.hideMounted), tostring(cd.hideTaxi),
+        tostring(cd.hideResting), tostring(cd.hideForm), tostring(cd.hideNoTarget), tostring(cd.hideForms), tostring(cd.hideMatch),
+        tostring(shared.setup.bars.buff.hideResting), tostring(shared.setup.bars.buff.hideMounted) }, " "),
+        "|0 true true true true true 1,5 all true nil", "out and back with the look: every tick, the forms picked and All carried, each bar its own")
+    -- Imported with the look into settings all off: they come back.
+    Plain()
+    P.Import("Hide Back", P.Read(text), true)
+    Equal(Ticks("cd") .. " | " .. Ticks("buff"), "true true true true true [1,5] all | false false true false false [] any",
+        "imported with the look: each bar's Hide when as it was shared")
+    -- Old strings: yours stay; since then, left out means off.
+    local function Lists() return { cd = { "Moonfire" }, util = {}, buff = {}, debuff = {} } end
+    local function Took(name, version)
+        Mine()
+        P.Import(name, P.Read(H.String({ a = version, l = Lists(), g = { s = {}, b = {}, l = {}, k = {} } })), true)
+        return Ticks("cd")
+    end
+    Equal(Took("Old", "1.10.23") .. " || " .. Took("None", nil) .. " || " .. Took("New", "dev"), "true true true true true [1,5] all || "
+        .. "true true true true true [1,5] all || false false false false false [] any",
+        "from 1.10.23 or before (or no version) yours stay; made since and left out: off")
+    -- A string with odd ones: each left out and counted, the good one kept.
+    local odd = P.Read(H.String({ a = "dev", l = Lists(), g = { s = {}, b = { cd = { hideMounted = "yes", hideTaxi = true,
+        hideForms = "5,99", hideMatch = "both" }, util = { hideForms = "1,5", hideNoTarget = 1 } }, l = {}, k = {} } }))
+    Equal(H.Sane(ns, odd) .. "|" .. odd.skipped .. " " .. tostring(odd.setup.bars.cd.hideTaxi) .. " " .. tostring(odd.setup.bars.cd.hideForms)
+        .. " " .. tostring(odd.setup.bars.cd.hideMatch) .. " " .. tostring(odd.setup.bars.util.hideForms), "|4 true nil nil 1,5",
+        "a tick that isn't true or false, forms not as kept, and anything but Any or All: left out and counted")
+    -- An extra bar's own, out and back with it.
+    B:AddBar("util")
+    B:SetOption("util2", "hideNoTarget", true)
+    local extra = P.Read(P.Export())
+    Equal(H.Sane(ns, extra) .. "|" .. extra.skipped .. " " .. tostring(extra.setup.bars.util2.hideNoTarget), "|0 true",
+        "Utility 2 has its own, carried with the bar")
+    B:RemoveBar("util2")
+    Plain()
+    Equal(#printed, 0, "no errors")
+end
+
 -- Swap with my form in strings ------------------------------------------------------------------------
 -- The tick goes with the profile (w), beside its form lists: imported with
 -- or without the look, into the new profile only. A string made by 1.6.0
@@ -3741,6 +3833,77 @@ end)()
     local bad = Made("dev", { prdOwnWidth = "yes", prdWidth = 401, prdComboHeight = 31, prdComboAt = "middle" })
     Equal(H.Sane(ns, bad) .. "|" .. bad.skipped .. " " .. tostring(bad.setup.look.prdWidth) .. " " .. tostring(bad.setup.look.prdComboAt),
         "|4 nil nil", "not a tick, past 400, past 30, not a spot: left out and counted")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- The vertical power bar and combo points in strings ----------------------------------------------------
+-- (A player's idea.) The vertical power bar's tick is a part (v): in the
+-- string while on, switched on for you with its look (and named in the
+-- question), never switched off. Its side and width, and the combo points'
+-- Vertical and side, go in the look only when they aren't their default,
+-- and come back the same. A string from 1.10.23 or before (or with no
+-- version) says nothing of them, so with its look yours stay; one made
+-- since that leaves them out has them at their defaults. Odd values: left
+-- out and counted.
+
+;(function()
+    character = { guid = "Player-1-0001", name = "Zriel", realm = "Zephras" }
+    local ns = Start({ notesSeen = "dev", helpSeen = true, useBars = true })
+    local P, B = ns.ProfileShare, ns.Bars
+    B:Assign("Moonfire", "cd")
+    local KEYS = { "prdComboColumn", "prdComboSide", "prdVertSide", "prdVertWidth" }
+    local function Now(on)
+        local list = { tostring(on.Get("prdVertical")) }
+        for _, key in ipairs(KEYS) do list[#list + 1] = tostring(on.Get(key)) end
+        return table.concat(list, " ")
+    end
+    local function Moved(on)
+        on.Set("prdComboColumn", true)
+        on.Set("prdComboSide", "left")
+        on.Set("prdVertSide", "right")
+        on.Set("prdVertWidth", 16)
+    end
+    local plain = P.Read(P.Export())
+    local none = { tostring(plain.setup.parts.prdVertical) }
+    for _, key in ipairs(KEYS) do none[#none + 1] = tostring(plain.setup.look[key]) end
+    Moved(ns)
+    ns.Set("prdVertical", true)
+    local text = P.Export()
+    local shared = P.Read(text)
+    local carried = { tostring(shared.setup.parts.prdVertical) }
+    for _, key in ipairs(KEYS) do carried[#carried + 1] = tostring(shared.setup.look[key]) end
+    Equal(table.concat(none, " ") .. " | " .. H.Sane(ns, shared) .. "|" .. shared.skipped .. " " .. table.concat(carried, " "),
+        "nil nil nil nil nil | |0 true true left right 16", "left out at their defaults; carried once set, the power bar's tick as a part")
+    -- Another account: with its look, the power bar comes on and each is as the string has it, the same string back.
+    character = { guid = "Player-1-0077", name = "Kess", realm = "Zephras" }
+    local ns2 = Start({ notesSeen = "dev", helpSeen = true, useBars = true })
+    local question = ns2.ProfileShare.LookQuestion(ns2.ProfileShare.Read(text))
+    local ok = ns2.ProfileShare.Import("Upright", ns2.ProfileShare.Read(text), true)
+    Equal(tostring(question:find("Vertical power bar", 1, true) ~= nil) .. " " .. tostring(ok) .. " " .. Now(ns2) .. " "
+        .. tostring(ns2.ProfileShare.Export() == text), "true true true true left right 16 true",
+        "named in the question; imported with its look: the power bar on, each as the string has it, and the same string back")
+    -- A string without it never switches yours off.
+    local function Lists() return { cd = { "Moonfire" }, util = {}, buff = {}, debuff = {} } end
+    local function Made(version, settings)
+        return P.Read(H.String({ a = version, l = Lists(), g = { s = settings or {}, b = {}, l = {}, k = {} } }))
+    end
+    local function Took(name, from)
+        Moved(ns)
+        P.Import(name, from, true)
+        return Now(ns)
+    end
+    local results = {}
+    for _, version in ipairs({ "1.10.23", "1.10.21", "1.10.16" }) do results[#results + 1] = Took("Old " .. version, Made(version)) end
+    results[#results + 1] = Took("No version", P.Read(H.String({ l = Lists(), g = { s = {}, b = {}, l = {}, k = {} } })))
+    for _, version in ipairs({ "1.10.24", "1.11.0", "dev" }) do results[#results + 1] = Took("New " .. version, Made(version)) end
+    results[#results + 1] = Took("Carried old", Made("1.10.23", { prdVertWidth = 20, prdComboSide = "right" }))
+    Equal(table.concat(results, ", "), "true true left right 16, true true left right 16, true true left right 16, true true left right 16,"
+        .. " true false right left 10, true false right left 10, true false right left 10, true true right right 20",
+        "the power bar stays on; from 1.10.23 or before yours stay; made since, left out: the defaults; carried: as the string has it")
+    -- Odd values: left out and counted.
+    local bad = Made("dev", { prdComboColumn = "yes", prdComboSide = "middle", prdVertSide = 3, prdVertWidth = 41 })
+    Equal(H.Sane(ns, bad) .. "|" .. bad.skipped .. " " .. tostring(bad.setup.look.prdVertWidth) .. " " .. tostring(bad.setup.look.prdComboSide),
+        "|4 nil nil", "not a tick, not a side, past 40: left out and counted")
     Equal(#printed, 0, "no errors")
 end)()
 
@@ -5348,6 +5511,152 @@ do
         debuff = { "potion:13455" } } }))
     Equal(table.concat(read.lists.buff, ",") .. " | " .. table.concat(read.lists.cd, ",") .. " | " .. table.concat(read.lists.debuff, ",")
         .. " | " .. read.skipped, "potion:13455 |  |  | 5", "a potion on the Buffs bar only, and a malformed key left out")
+end
+
+-- Potions you carry, on the Buffs page ----------------------------------------------------------------
+-- (Oleg's ask; elixirs and flasks too since 2 Dec 2026.) Each potion,
+-- elixir or flask in your bags whose use puts a buff on you is an entry of
+-- the Potions section, on its own picture, lit by its use's buff: by the
+-- game's filing or by its name. One that only restores (no time in its use's
+-- text) isn't, nor a Healing Potion (its family's), nor cloth. A battle and a
+-- guardian elixir are an entry each. The section follows your bags. One on a
+-- Buffs bar stays once you carry none. A shared string's potion you've never
+-- had reads in without a word, and its icon shows only while its buff is on you.
+do
+    character = { guid = "Player-1-0001", name = "Zriel", realm = "Zephras" }
+    local ns = Start({ notesSeen = "dev", helpSeen = true, useBars = true })
+    local Sp, B = ns.Spells, ns.Bars
+    -- Item ID -> { its name, its use's spell, its class and subclass, that spell's text }.
+    local ITEMS = {
+        [3387] = { "Limited Invulnerability Potion", 3169, 0, 1, "Makes you immune to physical attacks for 6 sec." },
+        [13452] = { "Elixir of the Mongoose", 17538, 0, 2, "Increases Agility by 25 and chance to get a critical hit by 2% for 1 hour." },
+        [13447] = { "Elixir of the Sages", 17535, 0, 2, "Increases Intellect and Spirit by 18 for 1 hour." },
+        [13510] = { "Flask of the Titans", 17626, 0, 3, "Increases the player's maximum health by 1200 for 2 hours." },
+        [3825] = { "Elixir of Fortitude", 3593, 0, 0, "Increases the player's maximum health by 120 for 1 hour." },
+        [18253] = { "Major Rejuvenation Potion", 22729, 0, 1, "Restores 1440 to 1760 mana and health." },
+        [2459] = { "Swiftness Potion", 2379, 0, 1, nil }, -- (its text not loaded yet)
+        [4338] = { "Mageweave Cloth", nil, 7, 5, nil },
+        [118] = { "Minor Healing Potion", 439, 0, 1, "Restores 70 to 90 health." },
+    }
+    local getSpell, getInfo = C_Item.GetItemSpell, C_Item.GetItemInfoInstant
+    C_Item.GetItemSpell = function(id)
+        local item = ITEMS[id]
+        if item then return item[2] and item[1], item[2] end
+        return getSpell(id)
+    end
+    C_Item.GetItemInfoInstant = function(id)
+        local item = ITEMS[id]
+        if item then return id, nil, nil, "", nil, item[3], item[4] end
+        return getInfo(id)
+    end
+    for _, item in pairs(ITEMS) do
+        if item[2] then SpellText[item[2]] = item[5] end
+    end
+    local function Carry(...)
+        bagItems = {}
+        for i, id in ipairs({ ... }) do
+            bagItems[i] = { itemID = id, hyperlink = "|cffffffff|Hitem:" .. id .. "::|h[" .. ITEMS[id][1] .. "]|h|r", iconFileID = 1000 + i }
+        end
+    end
+    -- The Potions section: each entry's key, its buff's IDs and its picture.
+    local function Potions()
+        Sp:Find("")
+        local out = {}
+        for _, entry in ipairs(Sp:List()) do
+            if entry.line == "Potions" then
+                out[#out + 1] = entry.key .. "=" .. table.concat(entry.ids, "/") .. "@" .. tostring(entry.icon) .. ":" .. entry.kind
+            end
+        end
+        return table.concat(out, " ")
+    end
+    Carry(3387, 13452, 13447, 13510, 3825, 18253, 2459, 4338, 118)
+    Sp:Stale()
+    Equal(Potions(), "potion:3387=3169@1001:potion potion:13452=17538@1002:potion potion:13447=17535@1003:potion"
+        .. " potion:13510=17626@1004:potion potion:3825=3593@1005:potion potion:2459=2379@1007:potion",
+        "a potion, both elixirs, a flask and one named Elixir, each on its own picture; the restore-only potion, cloth and Healing Potion left out")
+    -- Your bags change with the window open: the section follows them.
+    SlashCmdList.FECM("")
+    Carry(13452, 18253)
+    Fire("BAG_UPDATE_DELAYED")
+    local fewer = Potions()
+    -- One ticked on the Buffs bar stays after the last is drunk.
+    Equal(tostring(B:SetAura("buff", "potion:13452", true)), "true", "a potion goes on the Buffs bar")
+    Carry(18253)
+    Fire("BAG_UPDATE_DELAYED")
+    Equal(fewer .. " | " .. Potions() .. " | " .. tostring((B:Fits("cd", Sp:Find("potion:13452")))),
+        "potion:13452=17538@1001:potion | potion:13452=17538@888:potion | false",
+        "bags changed: only the elixir you carry; drunk while on the Buffs bar, it stays (on the game's picture for it); never on Cooldowns")
+    Equal(#printed, 0, "no errors")
+
+    -- A string with potions on its Buffs bar, imported by a character who
+    -- carries none of them: one the game knows and one it has never loaded.
+    -- Read in, nothing left out, nothing said; the one never loaded gets no
+    -- slot, and the other's slot watches its buff alone, so with missing
+    -- buffs not greyed (the Buffs bar's default) it shows only while that
+    -- buff is on you.
+    character = { guid = "Player-1-0002", name = "Vel", realm = "Zephras" }
+    local other = Start({ notesSeen = "dev", helpSeen = true, useBars = true })
+    getSpell = C_Item.GetItemSpell
+    C_Item.GetItemSpell = function(id)
+        local item = ITEMS[id]
+        if item then return item[2] and item[1], item[2] end
+        return getSpell(id)
+    end
+    local raw = H.String({ l = { cd = {}, util = {}, buff = { "potion:13452", "potion:99999" }, debuff = {} } })
+    local theirs = other.ProfileShare.Read(raw)
+    local ok = other.ProfileShare.Import("Theirs", theirs, false)
+    local bar = other.Bars:Get("buff")
+    Equal(table.concat({ tostring(ok), theirs.skipped, table.concat(other.BarData("buff").spells, ","),
+        tostring(other.Spells:Find("potion:99999")), tostring(bar.count), table.concat(other.Spells:Find("potion:13452").ids, ","),
+        tostring(other.BarData("buff").showMissing) }, " | "),
+        "true | 0 | potion:13452,potion:99999 | nil | 1 | 17538 | false",
+        "imported with none carried: kept on the list, nothing left out; the unknown one unresolved with no slot, the other's slot"
+        .. " watching its buff alone, missing ones not shown")
+    Equal(#printed, 0, "no errors")
+end
+
+-- Mine only, shared and copied ------------------------------------------------------------------------
+-- (Oleg's ask, Squirt's yes, 27 Nov 2026.) A Buffs bar's buffs ticked Mine
+-- only (bar -> name -> true) load only for names on a Buffs bar's lists, go
+-- with Copy sharing nothing, and travel in a shared string under M. A string
+-- from before it has none; odd ones are left out and counted: another kind
+-- of bar, a hand's enchant (it plays no sound), a name not on the list.
+do
+    character = { guid = "Player-1-0001", name = "Zriel", realm = "Zephras" }
+    local saved = { notesSeen = "dev", helpSeen = true, useBars = true, chars = { ["Player-1-0001"] = "Mine" }, profiles = {
+        Mine = { cd = { "Moonfire" }, util = {}, buff = { "Thorns", "hand:main" }, debuff = { "Moonfire" },
+            auraSound = { buff = { Thorns = "chime" } },
+            mineOnly = { buff = { Thorns = true, Gone = true, ["Mark of the Wild"] = "yes" }, debuff = { Moonfire = true } } } } }
+    local ns = Start(saved)
+    local P, B = ns.ProfileShare, ns.Bars
+    local db = ForeverEnhancedCooldownManagerDB
+    local MINE = '{["buff"]={["Thorns"]=true}}'
+    Equal(H.Text(db.profiles.Mine.mineOnly) .. " " .. tostring(B:MineOnly("buff", "Thorns")), MINE .. " true",
+        "loaded: only names on a Buffs bar's list, true each; the Debuffs bar's dropped")
+    ns.CopyProfile("Copy")
+    local copy, mine = db.profiles.Copy.mineOnly, db.profiles.Mine.mineOnly
+    Equal(ns.ProfileName() .. " " .. H.Text(copy) .. " " .. tostring(copy ~= mine and copy.buff ~= mine.buff), "Copy " .. MINE .. " true",
+        "Copy carries it, sharing nothing")
+    ns.UseProfile("Mine")
+    local ticked = P.Export()
+    B:SetMineOnly("buff", "Thorns", false)
+    local plain = P.Export()
+    B:SetMineOnly("buff", "Thorns", true)
+    local shared = P.Read(ticked)
+    Equal(table.concat({ tostring(ticked == plain), H.Text(P.Read(plain).options.mineOnly), H.Text(shared.options.mineOnly),
+        H.Sane(ns, shared) .. "|" .. shared.skipped }, " | "), "false | {} | " .. MINE .. " | |0",
+        "carried in the string; unticked, it goes from it")
+    P.Import("Theirs", shared, true)
+    Equal(ns.ProfileName() .. " " .. tostring(B:MineOnly("buff", "Thorns")) .. " " .. H.Text(db.profiles.Theirs.mineOnly) .. " "
+        .. tostring(P.Export() == ticked), "Theirs true " .. MINE .. " true", "imported: kept, and the very same string back")
+    local function Lists() return { cd = { "Moonfire" }, util = {}, buff = { "Thorns", "hand:main" }, debuff = { "Moonfire" } } end
+    local old = P.Read(H.String({ a = "1.10.23", l = Lists() }))
+    local odd = P.Read(H.String({ l = Lists(), M = { buff = { Thorns = true, ["hand:main"] = true, Gone = true, Rejuvenation = "yes" },
+        debuff = { Moonfire = true }, cd = { Moonfire = true } } }))
+    Equal(H.Text(old.options.mineOnly) .. " " .. old.skipped .. " | " .. H.Text(odd.options.mineOnly) .. " " .. odd.skipped .. " "
+        .. H.Sane(ns, odd), "{} 0 | " .. MINE .. " 5 ",
+        "from 1.10.23 or before: none; odd ones (a hand, a name not listed, not true, the Debuffs and Cooldowns bars) left out and counted")
+    Equal(#printed, 0, "no errors")
 end
 
 print = _G.print

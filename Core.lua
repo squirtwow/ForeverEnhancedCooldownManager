@@ -67,6 +67,7 @@ ns.DEFAULTS = {
     listRanks = false, -- show every rank you know as its own row
     listTicked = false, -- show only the spells on the bar whose page it is (a player's idea)
     accent = "purple", -- the /ccm window's accent colour (orange until 1.4.4; purple keeps it apart from other addons)
+    windowScale = 100, -- the /ccm window's size with its pop-ups and panels, in percent (Look page; a player's ask)
     barStyle = "glass", -- Blizzard's Tracked Bars: glass, split, outline or block
     barColour = "orange", -- and their colour
     colourFade = false, -- every bar's fill fades from a deeper shade of its colour into a lighter one (Look page)
@@ -86,6 +87,13 @@ ns.DEFAULTS = {
     prdComboColour = "default", -- their colour: the addon's red, or a bar colour
     prdComboHeight = 0, -- their height (a player's idea): 0 as tall as your power bar, or 3 to 30
     prdComboAt = "below", -- under the display's lowest bar, or over its health bar
+    prdComboColumn = false, -- or standing as a column beside your bars, filling bottom to top (a player's idea)
+    prdComboSide = "right", -- and on which side of them
+    prdVertical = false, -- your power as an upright bar of the addon's own beside your bars (a player's idea)
+    prdVertSide = "left", -- on which side of them
+    prdVertWidth = 10, -- and how wide
+    prdVertHeight = 100, -- and how tall, in percent of your bars' height, from their top (Squirt, 3 Dec 2026)
+    prdHideFlat = false, -- with it on, the display's own power bar made invisible (Squirt, 3 Dec 2026)
     prdEnergy = false, -- druids: an energy bar under the display out of cat form
     -- The addon's own text on the display's health and power bars (Look page,
     -- Set up; Resource.lua): off unless ticked.
@@ -351,12 +359,17 @@ ns.CAST_WIDTH = { 100, 500, 200 } -- the whole bar you see, edges and icon inclu
 ns.PRD_WIDTH = { 100, 400, 200 } -- the display's bars, in the same units as your icons
 ns.COMBO_HEIGHT = { 0, 30, 0 } -- the combo points' height: 0 as tall as your power bar
 ns.COMBO_HEIGHT_LOW = 3 -- the Height slider's low end; a saved 1 or 2 counts as 0
+ns.VERT_WIDTH = { 4, 40, 10 } -- the upright power bar's width (Resource.lua)
+ns.VERT_HEIGHT = { 20, 100, 100 } -- and its height, in percent of your bars' (Resource.lua)
+ns.VERT_SIDES = { "left", "right" } -- which side of your bars an upright bar stands on
+ns.VERT_SIDE_NAMES = { left = "Left", right = "Right" }
 ns.CAST_SPOT = { -5000, 5000 } -- how far from the middle of the screen it can be dragged
 ns.CAST_TICK_WIDTH = { 1, 6, 2 } -- screen pixels
 ns.MINIMAP_ANGLE = { 0, 359, 202 }
 ns.MINIMAP_PLACE = { -4000, 4000, 0 }
 ns.KEYBIND_SIZE = { 50, 150, 100 } -- min, max, default (percent)
 ns.BAR_SCALE = { 50, 150, 100 } -- min, max, default (percent)
+ns.WINDOW_SCALE = { 70, 130, 100 } -- the /ccm window's size, in percent (Window.lua); 70 so 100 sits mid-slider (Squirt, 3 Dec 2026)
 ns.BAR_DARKNESS = { 0, 100, 0 } -- percent of the way to black
 ns.RAID_SIZE = { 50, 200, 100 } -- each Raid Timers size (percent)
 ns.RAID_SIZE_ALL = { 50, 150, 100 } -- all of them together, so the biggest is three times Blizzard's
@@ -394,7 +407,7 @@ ns.TOTEM_PLACE = { -4000, 4000, 0 }
 -- in ns.BAR_KEYS or ns.BAR_NAMES.
 ns.TOTEM_ROW = "totems"
 local NUMBERS = { castHeight = ns.CAST_HEIGHT, castTextSize = ns.CAST_TEXT_SIZE, castWidth = ns.CAST_WIDTH, castX = ns.CAST_SPOT, castY = ns.CAST_SPOT,castTickWidth = ns.CAST_TICK_WIDTH, minimapAngle = ns.MINIMAP_ANGLE, keybindSize = ns.KEYBIND_SIZE,
-    barScale = ns.BAR_SCALE, barDarkness = ns.BAR_DARKNESS, pullBarSize = ns.RAID_SIZE, pullNumberSize = ns.RAID_SIZE,
+    barScale = ns.BAR_SCALE, windowScale = ns.WINDOW_SCALE, barDarkness = ns.BAR_DARKNESS, pullBarSize = ns.RAID_SIZE, pullNumberSize = ns.RAID_SIZE,
     warningSize = ns.RAID_SIZE, emoteSize = ns.RAID_SIZE, raidSize = ns.RAID_SIZE_ALL, pulseSize = ns.PULSE_SIZE, pulseTime = ns.PULSE_TIME,
     pulseLongSize = ns.PULSE_LONG_SIZE, pulseLongTime = ns.PULSE_LONG_TIME,
     pulseSeeThrough = ns.PULSE_SEE_THROUGH, pulseGrow = ns.PULSE_GROW,
@@ -625,11 +638,11 @@ ns.RELOAD = {
 -- What a shared profile carries of the look (ProfileShare.lua): how your
 -- bars, the restyled bars, your cast bar, Raid Timers, the Cooldown pulse
 -- and the Totems bar look, and where they sit. Not a tick that switches a part on or off (those
--- are ns.SHARE_PARTS, below), nor the window's own (its accent, lists,
+-- are ns.SHARE_PARTS, below), nor the window's own (its accent, size, lists,
 -- preview, grow arrows and the minimap button), nor the update notice.
 ns.SHARE_LOOK = { "barStyle", "barColour", "colourFade", "barTexture", "font", "iconBorder", "iconShadow", "barDarkness", "thickEdges", "readyGlow",
     "keybindPosition", "keybindSize", "barScale", "prdHideRepeat", "prdHideSpent", "prdHealth", "prdPower", "prdMatch", "prdOwnWidth", "prdWidth",
-    "prdComboColour", "prdComboHeight", "prdComboAt", "prdHealthAt", "prdHealthCentre", "prdHealthLeft", "prdHealthRight", "prdPowerAt", "prdPowerCentre", "prdPowerLeft",
+    "prdComboColour", "prdComboHeight", "prdComboAt", "prdComboColumn", "prdComboSide", "prdVertSide", "prdVertWidth", "prdVertHeight", "prdHideFlat", "prdHealthAt", "prdHealthCentre", "prdHealthLeft", "prdHealthRight", "prdPowerAt", "prdPowerCentre", "prdPowerLeft",
     "prdPowerRight", "prdExtraAt", "prdExtraCentre", "prdExtraLeft", "prdExtraRight", "prdEnergyAt", "prdEnergyCentre",
     "prdEnergyLeft", "prdEnergyRight", "prdHealthSize", "prdPowerSize", "prdExtraSize", "prdEnergySize",
     "prdTextNumbers", "prdTextSize", "prdTextFont",
@@ -675,6 +688,7 @@ ns.SHARE_PARTS = {
     { key = "pulse", code = "p", name = "Cooldown pulse" },
     { key = "pulseProcs", code = "q", name = "Proc pulses" },
     { key = "totemBar", code = "x", name = "Totems bar", classes = { SHAMAN = true } }, -- (since the update after 1.10.17)
+    { key = "prdVertical", code = "v", name = "Vertical power bar" }, -- (since the update after 1.10.23)
 }
 -- Each entry's own ticks a shared profile carries with the profile
 -- (ProfileShare.lua; Squirt, 15 Nov 2026: so a setup from the FECM Setups
@@ -695,6 +709,9 @@ ns.SHARE_TICKS = {
     -- it out and says so. Every small letter is taken, so its code is a
     -- capital, as Colour by time left's is.)
     { field = "cooldownOnly", code = "C", kinds = { cd = true, util = true } }, -- Cooldown only
+    -- (Mine only, since the update after 1.10.23: an older FECM leaves it
+    -- out and says so. A capital too.)
+    { field = "mineOnly", code = "M", kinds = { buff = true } }, -- Mine only, under Play a sound
 }
 
 -- Bars: each bar lists spells by name, so the highest known rank is
@@ -780,16 +797,29 @@ ns.BAR_POINTS = POINTS -- for checking a shared profile's (ProfileShare.lua)
 ns.SHARE_BAR_FIELDS = { "size", "heightPct", "spacing", "perRow", "whenReady", "onCooldown", "dimUnusable", "dimOpacity", "outOfCombat",
     "showMissing", "onlyMissing", "greyedNoTarget", "showNames", "showTimer", "showAuras", "showGCD", "selfDebuffs", "grow", "wrap", "point",
     "x", "y", "tickAt", "tickSize", "tickColour", "tickFrom", "tickEdge", "tickCustom", "glowProcs", "onlyShort",
-    "keepColour", "hidePet", "hideOutside", "missingColour", "debuffKeys", "anyCaster", "closeGaps" }
+    "keepColour", "hidePet", "hideOutside", "missingColour", "debuffKeys", "anyCaster", "closeGaps",
+    "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideForms", "hideNoTarget", "hideMatch" }
 -- Out of combat a bar shows, fades or hides; it comes back in full in combat,
 -- with an enemy targeted, while unlocked, or in Edit Mode.
 ns.OUT_OF_COMBAT = { "show", "fade", "hide" }
+-- Hide when (a player's idea): out of combat a bar also hides while you're
+-- mounted, on a flight path, resting, in a stance or form (those picked:
+-- hideForms, their lists' numbers as text, "1,5"; with only one form to be
+-- in, the tick alone) or have no
+-- target, whichever are ticked: when any of them is so, or only when all
+-- are (hideMatch). Each bar its own, all off unless ticked (Bars.lua B:HideWhen).
+ns.HIDE_WHEN = { "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideNoTarget" }
+ns.HIDE_MATCH = { "any", "all" }
+ns.HIDE_MATCH_NAMES = { any = "Any of these", all = "All of these" }
 ns.OUT_OF_COMBAT_NAMES = { show = "Show", fade = "Fade", hide = "Hide" }
 -- The Totems bar's limits and choices (Totems.lua): a bar's, and its order,
 -- any of the 24 orders of the four element letters.
 -- The display's own width and the combo points' height and spot (players' ideas; Resource.lua).
 NUMBERS.prdWidth, NUMBERS.prdComboHeight = ns.PRD_WIDTH, ns.COMBO_HEIGHT
 CHOICES.prdComboAt = { below = true, above = true }
+-- The vertical power bar and combo points (a player's idea).
+NUMBERS.prdVertWidth, NUMBERS.prdVertHeight = ns.VERT_WIDTH, ns.VERT_HEIGHT
+CHOICES.prdVertSide, CHOICES.prdComboSide = { left = true, right = true }, { left = true, right = true }
 NUMBERS.totemSize, NUMBERS.totemHeight, NUMBERS.totemSpacing = ns.BAR_LIMITS.size, ns.BAR_LIMITS.heightPct, ns.BAR_LIMITS.spacing
 NUMBERS.totemPerRow, NUMBERS.totemX, NUMBERS.totemY = ns.TOTEM_PER_ROW, ns.TOTEM_PLACE, ns.TOTEM_PLACE
 CHOICES.totemGrow, CHOICES.totemWrap, CHOICES.totemOutOfCombat, CHOICES.totemOrder = {}, {}, {}, {}
@@ -1112,9 +1142,9 @@ local function RenameSpells(profile)
     -- trap I last laid, Play a sound, Colour by time left, Cooldown only,
     -- and its ticks (Count ticks, the glows, Only when missing, Others only,
     -- Dim until Warn at, a joined icon's shown entry, Hide with my pet,
-    -- Only in instances).
+    -- Only in instances, Mine only).
     for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "timeColours", "missingPicks", "glowMissing", "countTicks",
-        "onlyWhenMissing", "glowActive", "handOthers", "dimUntilWarn", "hideWithPet", "onlyInInstances", "cooldownOnly" }) do
+        "onlyWhenMissing", "glowActive", "handOthers", "dimUntilWarn", "hideWithPet", "onlyInInstances", "cooldownOnly", "mineOnly" }) do
         for _, set in pairs(type(profile[field]) == "table" and profile[field] or {}) do
             if type(set) == "table" then RenameSet(set) end
         end
@@ -1331,11 +1361,11 @@ local function Lists(profile)
     -- on a Debuffs bar: Swap with my form). Count ticks is a Cooldowns or
     -- Utility bar's too (an extra one too: a spell's icon counting its
     -- debuff's ticks, IconAuras.lua): names on its lists, a form's too.
-    -- Only when missing, Others only, Hide with my pet and Only in
-    -- instances are a Buffs bar's alone.
-    local buffsOnly = { onlyWhenMissing = true, handOthers = true, hideWithPet = true, onlyInInstances = true }
+    -- Only when missing, Others only, Hide with my pet, Only in instances
+    -- and Mine only are a Buffs bar's alone.
+    local buffsOnly = { onlyWhenMissing = true, handOthers = true, hideWithPet = true, onlyInInstances = true, mineOnly = true }
     for _, field in ipairs({ "missingPicks", "glowMissing", "countTicks", "onlyWhenMissing", "glowActive", "handOthers",
-        "dimUntilWarn", "hideWithPet", "onlyInInstances" }) do
+        "dimUntilWarn", "hideWithPet", "onlyInInstances", "mineOnly" }) do
         if type(profile[field]) ~= "table" then profile[field] = {} end
         for key, set in pairs(profile[field]) do
             if field == "countTicks" and not ns.AURA_BARS[key] and Present(profile, key) and type(set) == "table" then
@@ -1393,6 +1423,8 @@ local function Lists(profile)
     RenameSpells(profile)
     -- Positions per profile: its spots and sizes, repaired as they're used.
     if profile.place ~= nil and type(profile.place) ~= "table" then profile.place = nil end
+    -- Bar options per profile: its bars' options, the same.
+    if profile.barOptions ~= nil and type(profile.barOptions) ~= "table" then profile.barOptions = nil end
     return profile
 end
 
@@ -1636,6 +1668,30 @@ end
 -- The list your form calls for, as last read (0 for Normal).
 function ns.FormNow()
     return formNow
+end
+
+-- Your form as the game says now, for Hide when (Bars.lua B:HideWhen): its
+-- list's number, 0 for none, nil when the game won't say. Read only while a
+-- bar is ticked to hide in one.
+function ns.ReadForm()
+    return GameForm()
+end
+
+-- Hide when's forms picked, as kept: their lists' numbers (ns.FORM_LISTS),
+-- each once, smallest first, joined by commas ("1,5"); "" for none picked
+-- (any form) or anything else.
+function ns.HideForms(value)
+    if type(value) ~= "string" or value == "" or #value > 64 then return "" end
+    local lists, picked, seen = ns.FORM_LISTS or {}, {}, {}
+    for part in value:gmatch("[^,]+") do
+        local form = tonumber(part:match("^%d%d?$"))
+        if form and lists[form] == form and not seen[form] then
+            seen[form] = true
+            picked[#picked + 1] = form
+        end
+    end
+    table.sort(picked)
+    return table.concat(picked, ",")
 end
 
 -- The list the bar's page is setting up (0 for Normal), or nil while the
@@ -1897,6 +1953,14 @@ end
 -- player's report: a Spellstone hid a missing oil), by name, true each.
 function ns.HandOthers(key)
     return Choices("handOthers", key)
+end
+
+-- This character's buffs on a Buffs bar ticked Mine only, under Play a
+-- sound (a player's report: another player's same buff played it): their
+-- sound plays only for a buff you cast, out of a fight (Buffs.lua). By
+-- name, true each.
+function ns.MineOnly(key)
+    return Choices("mineOnly", key)
 end
 
 -- This character's buffs on a Buffs bar left off it while your pet is out
@@ -2378,7 +2442,8 @@ function ns.RemoveBar(key)
         if next(store.swapForm) == nil then store.swapForm = nil end
     end
     for _, field in ipairs({ "joins", "missingPicks", "glowMissing", "countTicks", "onlyWhenMissing", "glowActive", "handOthers", "warnAt",
-        "iconSize", "dimUntilWarn", "lastTrap", "auraSound", "hideWithPet", "onlyInInstances", "timeColours", "cooldownOnly" }) do
+        "iconSize", "dimUntilWarn", "lastTrap", "auraSound", "hideWithPet", "onlyInInstances", "timeColours", "cooldownOnly",
+        "mineOnly" }) do
         local sets = store[field]
         if type(sets) == "table" then sets[key] = nil end
     end
@@ -2438,8 +2503,10 @@ local function FreeName(name)
     return candidate
 end
 
--- Positions per profile (below): defined after the copy helpers they use.
+-- Positions per profile and Bar options per profile (below): defined after
+-- the copy helpers they use.
 local SavePlace, LoadPlace, PlaceForCopy, PlaceAtLogin
+local SaveOptions, LoadOptions, OptionsForCopy, OptionsAtLogin
 
 -- Works out this character's profile, making its own on its first login
 -- (or using the one chosen for every character). The first character to log
@@ -2489,6 +2556,7 @@ function ns.ResolveProfile(final)
     -- Its extra bars, if it has any.
     ns.SyncBarKeys()
     PlaceAtLogin()
+    OptionsAtLogin()
     return true
 end
 
@@ -2533,11 +2601,16 @@ end
 -- menu never shows a note about a profile you've since left; a switch the
 -- talents make says it again after. With Positions per profile on, the
 -- profile you leave keeps where your bars are and how big, and the one you
--- switch to brings its own.
+-- switch to brings its own. Bar options per profile the same, for the rest
+-- of each bar's options.
 local function Switch(name)
     if db.placePerProfile == true then
         SavePlace()
         if LoadPlace(name) and ns.Layout then ns.Layout.undo, ns.Layout.moved = nil, nil end
+    end
+    if db.barOptionsPerProfile == true then
+        SaveOptions()
+        LoadOptions(name)
     end
     Chars()[PlayerGUID()] = name
     active = name
@@ -2619,9 +2692,10 @@ local function Duplicate(from)
     -- buffs glow while they're missing, which entries count their ticks,
     -- which buffs show only while they're missing and which glow while up,
     -- which entries stay dim until their Warn at time, and which buffs go
-    -- while your pet is out or show only in instances.
+    -- while your pet is out or show only in instances, and which buffs' sounds
+    -- are Mine only.
     for _, field in ipairs({ "missingPicks", "glowMissing", "countTicks", "onlyWhenMissing", "glowActive", "handOthers",
-        "dimUntilWarn", "hideWithPet", "onlyInInstances" }) do
+        "dimUntilWarn", "hideWithPet", "onlyInInstances", "mineOnly" }) do
         profile[field] = {}
         for key, set in pairs(type(from[field]) == "table" and from[field] or {}) do
             profile[field][key] = {}
@@ -2665,6 +2739,7 @@ local function Duplicate(from)
         end
     end
     profile.place = PlaceForCopy(from)
+    profile.barOptions = OptionsForCopy(from)
     return profile
 end
 
@@ -2724,6 +2799,7 @@ local function Rename(name)
     if db.everyone == active then db.everyone = name end
     Relink(active, name)
     if db.placeOwner == active then db.placeOwner = name end
+    if db.optionsOwner == active then db.optionsOwner = name end
     active = name
     ns.talentNote = nil -- it may name the old name
 end
@@ -2786,7 +2862,9 @@ function ns.DeleteProfile(text)
     Relink(name, nil)
     -- The spots on screen are that profile's: they stay, for whichever
     -- profile you're on next (nothing saves them back into the deleted one).
+    -- Its bar options the same.
     if db.placeOwner == name then db.placeOwner = nil end
+    if db.optionsOwner == name then db.optionsOwner = nil end
     if name == active then
         local fresh = FreeName(OwnName(true))
         profiles[fresh] = Lists({})
@@ -2820,6 +2898,16 @@ local function CopySet(from)
     return copy
 end
 
+-- The Layout page's arrangement, copied: which bars are taken out and which
+-- share a row are by name, the rest lists or plain values.
+local function CopyLayout(from)
+    local layout = CopyTable(from)
+    layout.hidden = CopySet(type(from) == "table" and from.hidden)
+    layout.beside = CopySet(type(from) == "table" and from.beside)
+    return layout
+end
+ns.CopyLayout = CopyLayout
+
 -- Positions per profile ---------------------------------------------------------
 -- Off unless ticked (Profile menu). Your bars' spots and sizes are every
 -- character's (db.bars, db.layout), and all the drawing reads them there.
@@ -2841,8 +2929,7 @@ end
 
 -- The spots and sizes on screen now, sharing nothing with them.
 local function Snapshot()
-    local place = { bars = {}, layout = CopyTable(db.layout) }
-    place.layout.hidden = CopySet(type(db.layout) == "table" and db.layout.hidden)
+    local place = { bars = {}, layout = CopyLayout(db.layout) }
     for _, key in ipairs(ns.ALL_BAR_KEYS) do
         local bar, saved = type(db.bars) == "table" and db.bars[key], {}
         if type(bar) == "table" then
@@ -2856,8 +2943,7 @@ end
 -- A profile's saved spots, copied (for a profile made from it).
 local function CopyPlace(place)
     if type(place) ~= "table" then return nil end
-    local copy = { bars = {}, layout = CopyTable(place.layout) }
-    copy.layout.hidden = CopySet(type(place.layout) == "table" and place.layout.hidden)
+    local copy = { bars = {}, layout = CopyLayout(place.layout) }
     for key, bar in pairs(type(place.bars) == "table" and place.bars or {}) do copy.bars[key] = CopySet(bar) end
     return copy
 end
@@ -2885,9 +2971,7 @@ LoadPlace = function(name)
             ns.BarData(key)
         end
     end
-    local layout = CopyTable(place.layout)
-    layout.hidden = CopySet(type(place.layout) == "table" and place.layout.hidden)
-    db.layout = layout
+    db.layout = CopyLayout(place.layout)
     ns.LayoutData()
     return true
 end
@@ -2932,6 +3016,114 @@ PlaceForCopy = function(from)
     return CopyPlace(from and from.place)
 end
 
+-- Bar options per profile ---------------------------------------------------------
+-- Off unless ticked (Profile menu), under Positions per profile and working
+-- the same way, for the rest of what each bar keeps: what it shows when
+-- (When ready, On cooldown, Out of combat, Hide with my pet), dimming, its
+-- countdown, names, tick counts, colours and every other tick on its page.
+-- They're every character's (db.bars) unless ticked; while ticked each
+-- profile also keeps a copy (profile.barOptions), saved into the profile you
+-- leave (db.optionsOwner, whose options are on screen) as the next one's go
+-- in. A player's ask: a Hunter profile copied for a Druid, and the Buffs
+-- bar's choices changed on both. Spots and sizes (PLACE_FIELDS) stay with
+-- Positions per profile, so the two ticks never fight over a value. Every
+-- value a bar keeps is copied, not a list of them, so an option added later
+-- comes along too.
+local NOT_OPTIONS = { spells = true } -- (a bar's list is the profile's already)
+for _, field in ipairs(PLACE_FIELDS) do NOT_OPTIONS[field] = true end
+
+-- A bar's options (bar: as kept in db.bars, or a profile's copy), copied.
+local function BarOptions(bar)
+    local options = {}
+    for field, value in pairs(type(bar) == "table" and bar or {}) do
+        if type(field) == "string" and not NOT_OPTIONS[field] and type(value) ~= "function" then
+            options[field] = type(value) == "table" and CopyTable(value) or value
+        end
+    end
+    return options
+end
+
+-- Every bar's options on screen now, sharing nothing with them.
+local function OptionsNow()
+    local options = {}
+    for _, key in ipairs(ns.ALL_BAR_KEYS) do
+        if Settled(key) then options[key] = BarOptions(type(db.bars) == "table" and db.bars[key]) end
+    end
+    return options
+end
+
+-- The profile whose options are on screen keeps them.
+SaveOptions = function()
+    local owner = db.optionsOwner
+    local profile = type(owner) == "string" and Profiles()[owner]
+    if type(profile) == "table" then profile.barOptions = OptionsNow() end
+end
+
+-- A profile's bar options on screen, in place of the ones there (an option
+-- its copy lacks goes back to its default), each repaired as it goes in
+-- (ns.BarData). A profile with none yet (made before the tick, or new)
+-- keeps the ones on screen. True if anything changed.
+LoadOptions = function(name)
+    db.optionsOwner = name
+    local profile = Profiles()[name]
+    local saved = type(profile) == "table" and profile.barOptions
+    if type(saved) ~= "table" then return false end
+    for _, key in ipairs(ns.ALL_BAR_KEYS) do
+        if Settled(key, saved[key]) then
+            local data = ns.BarData(key)
+            for field in pairs(BarOptions(data)) do data[field] = nil end
+            for field, value in pairs(BarOptions(saved[key])) do data[field] = value end
+            ns.BarData(key)
+        end
+    end
+    return true
+end
+
+function ns.BarOptionsPerProfile()
+    return db ~= nil and db.barOptionsPerProfile == true
+end
+
+-- Ticks Bar options per profile on or off. On: every profile starts with
+-- the options on screen, so nothing changes until you change it (a save
+-- from before the tick loads just as it did). Off: the options on screen
+-- are every character's again, and the profiles' copies go.
+function ns.SetBarOptionsPerProfile(on)
+    if not db then return "" end
+    on = on == true
+    if on == ns.BarOptionsPerProfile() then return "" end
+    if InCombatLockdown() then return "Profiles can't change in combat." end
+    db.barOptionsPerProfile = on or nil
+    local profiles = Profiles()
+    if on then
+        for _, profile in pairs(profiles) do profile.barOptions = OptionsNow() end
+        db.optionsOwner = active
+        return "Each profile keeps its own bar options now, starting with the ones you have."
+    end
+    for _, profile in pairs(profiles) do profile.barOptions = nil end
+    db.optionsOwner = nil
+    return "Your bar options are every character's again."
+end
+
+-- At login, the profile this character uses brings its options: another
+-- character's may still be on screen. Before the bars are made.
+OptionsAtLogin = function()
+    if db.barOptionsPerProfile ~= true or not active or db.optionsOwner == active then return end
+    SaveOptions()
+    if LoadOptions(active) and ns.Bars and ns.Bars.started then ns.Bars:Changed() end
+end
+
+-- A copy of a profile's options, for a new profile made from it: the
+-- profile you're on's are the ones on screen.
+OptionsForCopy = function(from)
+    if db.barOptionsPerProfile ~= true then return nil end
+    if from == Profiles()[active] then return OptionsNow() end
+    local saved = type(from) == "table" and from.barOptions
+    if type(saved) ~= "table" then return nil end
+    local copy = {}
+    for key, bar in pairs(saved) do copy[key] = BarOptions(bar) end
+    return copy
+end
+
 -- A shared profile's look, bar sizes and spots, layout and Tracked Bar
 -- colours in place of yours, everything it leaves out at its default (it
 -- only carries what differs), but for settings a string from its version
@@ -2956,9 +3148,7 @@ local function UseSetup(setup)
             ns.BarData(key)
         end
     end
-    local layout = CopyTable(setup.layout)
-    layout.hidden = CopySet(type(setup.layout) == "table" and setup.layout.hidden)
-    db.layout = layout
+    db.layout = CopyLayout(setup.layout)
     ns.LayoutData()
     db.barColours = CopySet(setup.colours)
     db.barCustom = CopySet(setup.custom)
@@ -3099,6 +3289,12 @@ function ns.ImportProfile(text, shared, withLook)
             SavePlace()
             db.placeOwner = nil
         end
+        -- Bar options per profile the same: yours stay with the profile you
+        -- leave, and the import's are the new profile's.
+        if db.barOptionsPerProfile == true then
+            SaveOptions()
+            db.optionsOwner = nil
+        end
         UseSetup(shared.setup)
     end
     Switch(name)
@@ -3197,10 +3393,11 @@ function ns.SaveRole(role)
     if name == active then return true, ("You're on %s: it saves as you go."):format(name) end
     if not name then return true, ("Saved your lists as %s, your %s profile."):format(MakeRole(role), word) end
     -- Only the lists: with Positions per profile on, the role keeps its own
-    -- bar spots and sizes, not the ones on screen now.
-    local place = Profiles()[name].place
+    -- bar spots and sizes, not the ones on screen now; with Bar options per
+    -- profile on, its own bar options too.
+    local place, options = Profiles()[name].place, Profiles()[name].barOptions
     Profiles()[name] = Duplicate(Profiles()[active])
-    Profiles()[name].place = place
+    Profiles()[name].place, Profiles()[name].barOptions = place, options
     ns.PruneCustom()
     return true, ("Saved your lists over %s, your %s profile."):format(name, word)
 end
@@ -3537,6 +3734,11 @@ function ns.BarData(key)
     -- off unless ticked (Bars.lua UpdateShown).
     bar.hidePet = kind == "buff" and bar.hidePet == true
     bar.hideOutside = kind == "buff" and bar.hideOutside == true
+    -- Hide when (a player's idea): every bar, each tick off unless ticked,
+    -- the forms picked kept as text, and Any of these unless All is picked.
+    for _, field in ipairs(ns.HIDE_WHEN) do bar[field] = bar[field] == true end
+    bar.hideForms = ns.HideForms(bar.hideForms)
+    if not ns.HIDE_MATCH_NAMES[bar.hideMatch] then bar.hideMatch = "any" end
     bar.showNames = bar.showNames == true
     bar.showTimer = bar.showTimer ~= false -- countdown numbers, on unless turned off
     bar.showAuras = bar.showAuras == true -- buff and debuff times on cooldown icons, off unless ticked
@@ -3649,7 +3851,42 @@ function ns.LayoutData()
     for _, key in ipairs(ns.BAR_KEYS) do
         if not seen[key] then layout.below[#layout.below + 1] = Take(key) end
     end
+    -- Bars sharing the row of the bar before them (a player's idea): two to
+    -- a row at most, above or below the display, never with the Totems bar's.
+    if type(layout.beside) ~= "table" then layout.beside = {} end
+    local beside, shares = layout.beside, {}
+    for _, place in ipairs({ "above", "below" }) do
+        local list = layout[place]
+        for i = 2, #list do
+            local key, before = list[i], list[i - 1]
+            if beside[key] == true and not shares[before] and key ~= ns.TOTEM_ROW and before ~= ns.TOTEM_ROW then
+                shares[key] = true
+            end
+        end
+    end
+    for key in pairs(beside) do
+        if not shares[key] then beside[key] = nil end
+    end
     return layout
+end
+
+-- Your own layouts (a player's idea), saved by name on the Layout page for
+-- every character: { name, bars (what a layout changes on each), layout }.
+-- Repaired in place; what's in each is repaired as it's used.
+ns.LAYOUTS_MOST, ns.LAYOUT_NAME_MOST = 8, 20
+function ns.SavedLayouts()
+    if not db then return {} end
+    if type(db.savedLayouts) ~= "table" then db.savedLayouts = {} end
+    local list, kept = db.savedLayouts, {}
+    for _, saved in ipairs(list) do
+        if type(saved) == "table" and type(saved.name) == "string" and saved.name ~= "" and type(saved.bars) == "table"
+            and type(saved.layout) == "table" and #kept < ns.LAYOUTS_MOST then
+            kept[#kept + 1] = saved
+        end
+    end
+    for key in pairs(list) do list[key] = nil end
+    for i, saved in ipairs(kept) do list[i] = saved end
+    return list
 end
 
 -- The layout as saved, read without repairing it, for what's asked often:

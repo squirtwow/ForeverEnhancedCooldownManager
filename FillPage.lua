@@ -76,12 +76,14 @@ local function BuildTray(window, page, inner)
         under:SetText(i <= #SAMPLES and (math.floor(SAMPLES[i] * 100 + .5) .. "%") or "filling")
         page.samples[i] = sample
     end
-    -- All four drawn from one clock, as the look you picked makes them.
+    -- All four drawn from one clock, as the look you picked makes them, in
+    -- the colour of the power you use (F:Mine).
     local clock = 0
     tray:SetScript("OnUpdate", function(_, elapsed)
         clock = clock + (elapsed or 0)
+        local power = F:Mine()
         for i, sample in ipairs(page.samples) do
-            F:Draw(sample.fill, SAMPLES[i] or (clock % RISE) / RISE, clock)
+            F:Draw(sample.fill, SAMPLES[i] or (clock % RISE) / RISE, clock, power)
         end
     end)
 end

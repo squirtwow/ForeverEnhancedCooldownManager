@@ -1909,6 +1909,62 @@ function B:Away(data)
     return false
 end
 
+-- Hide when (a player's idea, each bar's page): out of combat a bar also
+-- hides while you're mounted, on a flight path, resting, in a stance or
+-- form (any, or those picked) or have no target, whichever are ticked: as
+-- soon as any of them is so, or only while all of them are (Hide when: All
+-- of these). It's Hide out of combat's own hiding, so the bar comes back
+-- just as that does: in a fight, with an enemy targeted (unless Stay
+-- hidden with an enemy targeted is ticked), unlocked and in Edit Mode. All
+-- of it is read plainly out of a fight; an answer the game keeps secret
+-- counts as not so, so the bar stays.
+do
+    local function Is(value)
+        return Open(value) and value and true or false
+    end
+    local function InForm(data)
+        local form = ns.ReadForm and ns.ReadForm()
+        if form == nil or form == 0 then return false end
+        -- None picked: the tick alone hides only for a class with one form to
+        -- be in (In Stealth), where there's nothing to pick. With a list to
+        -- pick from (a warrior is always in a stance), nothing hides until
+        -- one is picked (Squirt, 3 Dec 2026).
+        if data.hideForms == "" then return #ns.KnownForms() <= 1 end
+        return ("," .. data.hideForms .. ","):find("," .. form .. ",", 1, true) ~= nil
+    end
+    local READS = {
+        hideMounted = function() return IsMounted ~= nil and Is(IsMounted()) end,
+        hideTaxi = function() return UnitOnTaxi ~= nil and Is(UnitOnTaxi("player")) end,
+        hideResting = function() return IsResting ~= nil and Is(IsResting()) end,
+        hideForm = InForm,
+        hideNoTarget = function()
+            local there = UnitExists("target")
+            return Open(there) and not there
+        end,
+    }
+    function B:HideWhen(data)
+        if inCombat or unlocked or editMode or type(data) ~= "table" then return false end
+        local ticked, any, all = false, false, true
+        for _, field in ipairs(ns.HIDE_WHEN) do
+            if data[field] == true then
+                local so = READS[field](data) == true
+                ticked, any, all = true, any or so, all and so
+            end
+        end
+        if not ticked then return false end
+        if data.hideMatch == "all" then return all end
+        return any
+    end
+    -- Whether any bar you have is ticked for this (a field of ns.HIDE_WHEN),
+    -- so what it follows is heard.
+    function B:HidesWhen(field)
+        for _, key in ipairs(ns.BAR_KEYS) do
+            if ns.BarData(key)[field] == true then return true end
+        end
+        return false
+    end
+end
+
 function B:UpdateShown()
     local on = self:Enabled()
     if not on then unlocked = false end
@@ -1919,6 +1975,8 @@ function B:UpdateShown()
         local bar = bars[key]
         if bar then
             local mode = awake and "show" or bar.data.outOfCombat
+            -- Hide when: out of combat, as Hide makes it (B:HideWhen).
+            if not awake and self:HideWhen(bar.data) then mode = "hide" end
             if bar.kind == "aura" and self:Away(bar.data) then mode = "hide" end
             -- A bar taken out of your layout doesn't show at all.
             local out = ns.Layout ~= nil and ns.Layout:IsHidden(key) or not ns.HasBar(key)
@@ -2310,7 +2368,7 @@ end
 
 -- An aura bar's entry gone from its list (not just moved along it): its own
 -- choices go with it (the icon shown faded, Glow when missing, Count ticks,
--- Only when missing, Glow while active, Play a sound, Warn at, Dim until Warn at,
+-- Only when missing, Glow while active, Play a sound, Mine only, Warn at, Dim until Warn at,
 -- Hide with my pet, Only in instances, Colour by time left), so
 -- putting it back starts afresh, as after a reload (Core.lua Lists). Any
 -- bar's: its own countdown look too (settings per spell), once none of your
@@ -2336,6 +2394,7 @@ local function Forget(key, name)
     if ns.BAR_KIND[key] == "buff" then
         ns.OnlyWhenMissing(key)[name], ns.HandOthers(key)[name] = nil, nil
         ns.HideWithPet(key)[name], ns.OnlyInInstances(key)[name] = nil, nil -- (Hide with my pet, Only in instances)
+        ns.MineOnly(key)[name] = nil -- (Mine only)
     end
     ns.SetWarnAt(key, name, nil)
     ns.DimUntilWarn(key)[name] = nil
@@ -3147,6 +3206,29 @@ function B:SetAuraSound(key, name, sound)
     return true
 end
 
+-- Mine only, under Play a sound (Oleg's ask, Squirt's yes, 27 Nov 2026): a
+-- buff on a Buffs bar whose sound plays only for one you cast. The game's
+-- own aura sound can't tell whose a buff is, so a ticked entry isn't given to
+-- the game at all and the addon plays it itself, out of a fight only, as it
+-- reads the buff landing (Buffs.lua). Off unless ticked; kept while Play a
+-- sound is off (greyed then), so ticking that again brings it back.
+function B:MineOnlyUsable(key, name)
+    return ns.BAR_KIND[key] == "buff" and self:SoundUsable(key, name)
+end
+
+function B:SetMineOnly(key, name, on)
+    if not self:MineOnlyUsable(key, name) then return false end
+    local set = ns.MineOnly(key)
+    if (set[name] == true) == (on == true) then return true end
+    set[name] = on and true or nil
+    ns.BuffBar:BarSounds()
+    return true
+end
+
+function B:MineOnly(key, name)
+    return ns.BAR_KIND[key] == "buff" and ns.Ticked("mineOnly", key, name)
+end
+
 -- Others only: a Main hand or Off hand enchant on a Buffs bar that isn't lit
 -- by an enchant with an entry of its own on that bar (a player's report: on
 -- Forever a Spellstone and an oil sit on one weapon, and the stone hid the
@@ -3576,9 +3658,11 @@ function B:SetOption(key, field, value)
     -- None are made while off: that waits for them to be turned on.
     if bars[key] or self:Enabled() then Layout(bars[key] or NewBar(key)) end
     -- Only show missing ticked or unticked: your buffs changing are heard or
-    -- not; and the same for your form, with Swap with my form.
+    -- not; and the same for your form, with Swap with my form (or Hide
+    -- when's stance or form), and what Hide when's other ticks follow.
     HearAuras()
     HearForms()
+    self:HearHide()
     self:UpdateShown()
     self:RefreshAll()
     -- A bar in a layout may now be taller or shorter.
@@ -3862,6 +3946,13 @@ local tries, waiting = 0, false
 -- next frame, however many came at once.
 local FORM_EVENTS = { UPDATE_SHAPESHIFT_FORM = true, UPDATE_SHAPESHIFT_FORMS = true, UPDATE_STEALTH = true }
 local shifting = false
+-- Hide when (B:HideWhen): what each tick follows, heard only while your bars
+-- are on and a bar you have is ticked for it (each event the game lacks is
+-- left out; your form is heard with the form events above, and your target
+-- always is). The event, and the tick it's for; then those heard now.
+local HIDE_EVENTS = { PLAYER_MOUNT_DISPLAY_CHANGED = "hideMounted", PLAYER_CONTROL_LOST = "hideTaxi",
+    PLAYER_CONTROL_GAINED = "hideTaxi", PLAYER_UPDATE_RESTING = "hideResting" }
+local hideHeard = {}
 
 -- Whether a Buffs bar's last read (Buffs, or Buffs 2: Extra bars) left some
 -- of your buffs unanswered (Again, below).
@@ -3908,6 +3999,12 @@ local function OnEvent(_, event, arg, ...)
         end
     elseif FORM_EVENTS[event] then
         shifting = true
+    elseif HIDE_EVENTS[event] then
+        -- Hide when: mounted, on a flight path or resting, now and (the
+        -- flight path's start may come a moment before the game says so)
+        -- half a second later.
+        B:UpdateShown()
+        if HIDE_EVENTS[event] == "hideTaxi" then C_Timer.After(.5, function() B:UpdateShown() end) end
     elseif event == "UNIT_POWER_FREQUENT" then
         -- (The unit, then the power's name.) Only your combo points, or a
         -- name the game keeps secret, light or put out Overpower: never rage.
@@ -4088,6 +4185,8 @@ local function Tick()
     if shifting then
         shifting = false
         if ns.FollowForm() and B:FormChanged() and ns.window and ns.window:IsShown() then ns.window:Refresh() end
+        -- And a bar ticked to hide in a stance or form (Hide when) follows.
+        if B:HidesWhen("hideForm") then B:UpdateShown() end
     end
     if dirty or cooling or tinting then
         local part
@@ -4139,10 +4238,11 @@ function B:HearAuras()
 end
 
 -- Your form changing is heard only while your bars are on and a bar swaps
--- with your form: in a fight too, as that's when you change form most.
+-- with your form: in a fight too, as that's when you change form most. Or
+-- while a bar you have is ticked to hide in a stance or form (Hide when).
 local forming = false
 HearForms = function()
-    local want = listening and ns.AnySwaps() or false
+    local want = listening and (ns.AnySwaps() or B:HidesWhen("hideForm")) or false
     if want == forming then return end
     forming = want
     for event in pairs(FORM_EVENTS) do
@@ -4208,6 +4308,20 @@ local function Switch()
         hearing, checking, forming, shifting, wanding = false, false, false, false, false
         traps.hearing = false
         pointsHeard = false
+        for event in pairs(hideHeard) do hideHeard[event] = nil end
+    end
+end
+
+-- Hide when's mounted, flight path and resting ticks are heard only while
+-- your bars are on and a bar you have is ticked for one (HIDE_EVENTS).
+-- Otherwise nothing is heard and nothing done.
+function B:HearHide()
+    for event, field in pairs(HIDE_EVENTS) do
+        local want = listening and self:HidesWhen(field) or nil
+        if want ~= hideHeard[event] then
+            hideHeard[event] = want
+            if want then pcall(driver.RegisterEvent, driver, event) else pcall(driver.UnregisterEvent, driver, event) end
+        end
     end
 end
 
@@ -4287,6 +4401,7 @@ Listen = function()
     HearForms()
     HearTraps()
     HearPoints()
+    B:HearHide()
 end
 
 function B:Start()

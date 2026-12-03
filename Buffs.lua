@@ -2549,7 +2549,8 @@ end
 -- the game gave are saved (Core.lua ns.SaveAuraSounds), so the next load lets
 -- go of any the game still holds too. Every call through pcall.
 local SOUND_OWNERS = { "bars", "procs" } -- the first wins a spell both want
-local auraSounds = { owners = {}, live = {}, applied = nil, pending = false, barsLate = false, ready = false, refused = 0, error = nil }
+local auraSounds = { owners = {}, live = {}, applied = nil, pending = false, barsLate = false, ready = false, refused = 0, error = nil,
+    mine = {}, held = {}, seen = {}, known = {}, played = {}, fresh = true }
 
 -- Whether the game has the aura sounds.
 function F:CanSound()
@@ -2593,11 +2594,13 @@ end
 -- What's wanted now ("unit:spellID" -> sound key), the first owner's for a
 -- spell two want; its keys in order; the channel (Play at Master volume on
 -- the Cooldown pulse page); and all of it as one line, to tell a change.
+-- Never a spell a bar plays itself (Mine only, auraSounds.held): the bars'
+-- wins there too, so a proc's sound for it isn't given to the game either.
 local function SoundsWanted()
     local wanted, keys = {}, {}
     for _, owner in ipairs(SOUND_OWNERS) do
         for at, sound in pairs(auraSounds.owners[owner] or {}) do
-            if wanted[at] == nil then wanted[at], keys[#keys + 1] = sound, at end
+            if wanted[at] == nil and not auraSounds.held[at] then wanted[at], keys[#keys + 1] = sound, at end
         end
     end
     table.sort(keys)
@@ -2674,7 +2677,9 @@ end
 -- in a fight, when nothing can be registered. None while Use my bars is
 -- off, for a bar taken out of your layout, for a weapon enchant (no aura's),
 -- or for an entry not for this character. (Bars.lua's Rebuild asks again
--- after every change.)
+-- after every change.) A buff ticked Mine only isn't given to the game: its
+-- IDs go to auraSounds.mine, played by the addon itself (F:MineHeard), and
+-- are held back from the procs' too (SoundsWanted).
 function F:BarSounds()
     if InCombatLockdown() then
         auraSounds.barsLate = true
@@ -2682,7 +2687,7 @@ function F:BarSounds()
         return
     end
     auraSounds.barsLate = false
-    local wanted = {}
+    local wanted, mine, held = {}, {}, {}
     if ns.Bars:Enabled() and self:CanSound() then
         for _, key in ipairs(ns.BAR_KEYS) do
             local aura = ns.AURA_BARS[key]
@@ -2694,16 +2699,102 @@ function F:BarSounds()
                     local found = ns.Spells:Find(name)
                     if found and found.ids and not (found.hand or ENCHANTS[found.name]) and ns.OnBarLists(key, name)
                         and ns.Spells:ForMe(name, key) then
+                        local own = aura.unit == "player" and ns.BAR_KIND[key] == "buff" and ns.Ticked("mineOnly", key, name)
                         for _, id in ipairs(found.ids) do
                             local at = aura.unit .. ":" .. id
-                            if wanted[at] == nil then wanted[at] = set[name] end
+                            if wanted[at] == nil and not held[at] then
+                                if own then mine[id], held[at] = set[name], true else wanted[at] = set[name] end
+                            end
                         end
                     end
                 end
             end
         end
     end
+    auraSounds.mine, auraSounds.held = mine, held
+    self:MineEar()
     self:SetSounds("bars", wanted)
+end
+
+-- Mine only (Oleg's ask, Squirt's yes, 27 Nov 2026) -------------------------------------
+-- The game's aura sound has no caster in it (UnitAuraSoundInfo: unit, spell,
+-- file, channel, throttle), so it plays for anyone's same buff on you. A buff
+-- ticked Mine only is played by the addon instead: as your buffs change
+-- (UNIT_AURA for you), each of its spells is read on you and, once one of
+-- yours has newly landed (isFromPlayerOrPlayerPet, a new aura), its sound
+-- plays, each spell at most once a second, as the game's own would. Out of a
+-- fight only: in one your buffs are secret, so it stays silent, and what
+-- landed meanwhile is read quietly as it ends, never played late. A spell
+-- just ticked is read quietly first, so a buff already on you doesn't play.
+-- Heard only while an entry is ticked.
+local MINE_EVENTS = { "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }
+
+function F:MineEar()
+    local ear, want = auraSounds.ear, next(auraSounds.mine) ~= nil
+    -- (Spells no longer ticked are forgotten, so ticked again they start quiet.)
+    for id in pairs(auraSounds.known) do
+        if not auraSounds.mine[id] then auraSounds.known[id], auraSounds.seen[id], auraSounds.played[id] = nil, nil, nil end
+    end
+    if not want then
+        if ear and auraSounds.hearing then
+            ear:UnregisterEvent("UNIT_AURA")
+            for _, event in ipairs(MINE_EVENTS) do ear:UnregisterEvent(event) end
+        end
+        auraSounds.hearing = false
+        return
+    end
+    if not ear then
+        ear = CreateFrame("Frame")
+        ear:SetScript("OnEvent", function(_, event)
+            if event == "PLAYER_REGEN_DISABLED" then
+                auraSounds.fresh = true
+            else
+                F:MineHeard(event == "PLAYER_REGEN_ENABLED")
+            end
+        end)
+        auraSounds.ear = ear
+    end
+    if not auraSounds.hearing then
+        ear:RegisterUnitEvent("UNIT_AURA", "player")
+        for _, event in ipairs(MINE_EVENTS) do ear:RegisterEvent(event) end
+        auraSounds.hearing, auraSounds.fresh = true, true
+    end
+    self:MineHeard(false)
+end
+
+-- Reads each Mine only spell on you and plays the sound of any of yours that
+-- has newly landed. quiet: read only (a fight just ended). Nothing is read
+-- while the game keeps your buffs secret; the next read is then quiet.
+function F:MineHeard(quiet)
+    if not Readable() then
+        auraSounds.fresh = true
+        return
+    end
+    quiet = quiet or auraSounds.fresh
+    auraSounds.fresh = false
+    local auras = C_UnitAuras
+    local get = type(auras) == "table" and auras.GetPlayerAuraBySpellID
+    if type(get) ~= "function" then return end
+    local now, rung = GetTime(), {}
+    for id, sound in pairs(auraSounds.mine) do
+        local ok, aura = pcall(get, id)
+        if ok and Open(aura) then
+            -- What's on you for it: false for none or another player's, else
+            -- yours, as its aura instance (true where the game names none).
+            local mark = false
+            if aura ~= nil then
+                local own, instance = aura.isFromPlayerOrPlayerPet, aura.auraInstanceID
+                if Open(own) and own == true then mark = Open(instance) and instance ~= nil and instance or true end
+            end
+            local before, known = auraSounds.seen[id], auraSounds.known[id]
+            auraSounds.seen[id], auraSounds.known[id] = mark, true
+            local last = auraSounds.played[id]
+            if mark and mark ~= before and known and not quiet and not rung[sound] and not (last and now - last < 1) then
+                rung[sound], auraSounds.played[id] = true, now
+                if ns.Pulse then ns.Pulse:PlaySound(sound) end
+            end
+        end
+    end
 end
 
 -- For /ccm debug: how many the game took and refused (and its first
@@ -2719,7 +2810,9 @@ function F:SoundReport()
     local ticked = {}
     for _, key in ipairs(ns.BAR_KEYS) do
         if ns.AURA_BARS[key] then
-            for name, sound in pairs(ns.AuraSounds(key)) do ticked[#ticked + 1] = key .. " " .. name .. " " .. sound end
+            for name, sound in pairs(ns.AuraSounds(key)) do
+                ticked[#ticked + 1] = key .. " " .. name .. " " .. sound .. (ns.Ticked("mineOnly", key, name) and " mine only" or "")
+            end
         end
     end
     table.sort(ticked)

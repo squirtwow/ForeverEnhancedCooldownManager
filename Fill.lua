@@ -885,6 +885,17 @@ function F:Sample(parent, size)
     return sample
 end
 
+-- The power you use right now, for the page's preview: rage on a warrior,
+-- energy on a rogue, mana on a caster, and a druid's follows the form they're
+-- in. Mana when the game names one the fill has no row for.
+function F:Mine()
+    local token = type(UnitPowerType) == "function" and select(2, UnitPowerType("player")) or nil
+    for _, power in ipairs(ns.FILL_POWERS) do
+        if power.token == token then return power end
+    end
+    return ns.FILL_POWERS[1]
+end
+
 -- The preview's own fill at a level, from the page's own clock, in one
 -- power's colour (mana unless given). The level here is one the page made up,
 -- a plain number of its own, so its gauges measure it against one whole.

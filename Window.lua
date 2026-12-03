@@ -11,22 +11,27 @@ local HEADER, FOOTER, NAV = 42, 28, 180
 ns.WINDOW_HEADER, ns.WINDOW_FOOTER = HEADER, FOOTER -- for a bar page's spell panel (BarPage.lua)
 local PREVIEW = 9 -- icons previewed under each bar's name
 -- The bar list (LayBars): its first bar's top (under Presets and the Your
--- bars heading), each bar's room as always (a 46 high row and 2 under it),
--- each + Add a bar line's (12 high, and 2 under it), the least a bar's row
--- ever takes (32 high with 12 px icons, as the four with a + under each:
--- past that the list scrolls), and the room kept at its right for the
--- scroll thumb while it does.
-local LIST_TOP, BAR_STEP, PLUS_STEP, PLUS_HIGH, LEAST_STEP, THUMB_ROOM = 56, 48, 14, 12, 34, 8
--- The pages under the bars (Look to Cooldown pulse): each one's row, and
--- from one to the next. 4 shorter than they were, for Presets' room at the
--- top, so the bars keep theirs.
+-- bars heading), each bar's room as always (a 39 high row and 2 under it,
+-- since the pages went to tiles on 2 Dec 2026), each + Add a bar line's (12
+-- high, and 2 under it), the least a bar's row ever takes (32 high with 12
+-- px icons: past that the list scrolls), and the room kept at its right
+-- for the scroll thumb while it does.
+local LIST_TOP, BAR_STEP, PLUS_STEP, PLUS_HIGH, LEAST_STEP, THUMB_ROOM = 56, 41, 14, 12, 34, 8
+-- The pages under the bars (Look to DoTs): each one's tile, and from one
+-- row of tiles to the next.
 local ITEM_HIGH, ITEM_STEP = 26, 28
+-- Those tiles, two to a row (Squirt's pick, 2 Dec 2026, so the whole list
+-- fits without scrolling): each one's width, and where each column starts.
+local TILE = { width = 80, x = { 8, 92 } }
 -- Presets, first in the list (PresetsItem): in from the list's sides, down
 -- from its top, and as high as the pages under the bars.
 local PRESETS_IN, PRESETS_TOP = 8, 6
 local HEART = "Heart.tga" -- white on clear, tinted to the accent in the footer's credit
 -- A list's scroll thumb, wherever there's one: the bar pages, Look and the profiles.
 ns.SCROLL_NOTE = "Drag to scroll the list, or turn the mouse wheel over it."
+-- The two pages under More that can be held out of the window for a release:
+-- false keeps that page's row out of the list, and nothing else changes.
+ns.FILL_PAGE_READY, ns.DOTS_PAGE_READY = true, true
 
 local function Version()
     local version = ns.Version()
@@ -140,6 +145,14 @@ local POP_SWATCH, POP_PAD, POP_GAP = 20, 6, 4
 local POP_LEVEL = 68 -- over the Presets panel (64), under the tour (70) and Are you sure? (80)
 local ARROW_ROOM = 12 -- a row's swatch: its colour, then its arrow
 local WINDOW_STRATA = "FULLSCREEN_DIALOG"
+-- Window size (the Look page; a player's ask): the window's scale, which
+-- every pop-up, panel and the tour inside it follow, and which the small
+-- strip, the link box and the ?'s tooltip (made on the screen, not in the
+-- window) are given too, so they all line up. 1 at 100%.
+local function WindowScale()
+    local percent = ns.Get("windowScale")
+    return (type(percent) == "number" and percent or 100) / 100
+end
 -- Custom's rainbow: round the colour wheel, red back to red.
 local RAINBOW = { { 1, 0, 0 }, { 1, 1, 0 }, { 0, 1, 0 }, { 0, 1, 1 }, { 0, 0, 1 }, { 1, 0, 1 }, { 1, 0, 0 } }
 local CUSTOM_NOTE = "Custom: any colour you like, from the game's colour picker. It shows as you pick, and Cancel puts back the one before."
@@ -655,7 +668,8 @@ local SAMPLE_BARS = {
 local TEXT_BARS = { "health", "power", "extra", "energy" }
 local TEXT_BAR_NAMES = { health = "Health", power = "Power", extra = "Extra mana", energy = "Energy" }
 local PREVIEW_HEIGHT = { [2] = 56, [3] = 74, [4] = 88 }
-local TEXT_NOTE = "Shown in and out of combat. Mana shows what you have now, not what's left after the spell you're casting."
+-- (One line, so the panel keeps its room for the vertical power bar's Height row.)
+local TEXT_NOTE = "Shown in and out of combat. Mana shows what you have now, not after your cast."
 local AT_NOTES = {
     centre = "One text in the middle of your %s bar.",
     sides = "A pair at the ends of your %s bar. Long text is cut short rather than run into the other.",
@@ -878,6 +892,69 @@ local function TextPanel(window)
         "Heroic Strike, Cleave, Maul or Raptor Strike waiting for your next swing: what it will cost shows as a dark band"
         .. " at the end of your power bar until the swing goes off.")
     rows[#rows + 1] = { parts = { { shade.byAmount, 16, 0 }, { shade.queued, math.floor(PANEL_WIDTH / 2), 0 } } }
+    -- Your power standing upright beside your bars (a player's idea;
+    -- Resource.lua), which side of them and how wide, greyed until ticked.
+    local function Vertical()
+        if ns.Resource then ns.Resource:Apply() end
+        window:Refresh()
+    end
+    shade.vertical = T:Check(dialog, "Vertical power bar", function(self)
+        ns.Set("prdVertical", self:GetChecked() and true or false)
+        Vertical()
+    end)
+    window:Hint(shade.vertical, "Your power as a bar of its own, standing beside your bars and filling from the bottom. The display's"
+        .. " own power bar stays unless you tick Hide the flat bar.")
+    local sideLabel = T:Text(dialog, "GameFontHighlight")
+    sideLabel:SetText("Side")
+    local sideItems = {}
+    for _, key in ipairs(ns.VERT_SIDES) do sideItems[#sideItems + 1] = { key = key, label = ns.VERT_SIDE_NAMES[key] } end
+    shade.vertSide = T:Segmented(dialog, sideItems, 110, function(key)
+        ns.Set("prdVertSide", key)
+        Vertical()
+    end)
+    local VERT_OFF = "Tick Vertical power bar first."
+    for _, button in ipairs(shade.vertSide.buttons) do
+        window:Hint(button, function()
+            if not ns.Get("prdVertical") then return VERT_OFF end
+            return ns.VERT_SIDE_NAMES[button.key] .. " of your bars, nearer than vertical combo points on the same side."
+        end)
+    end
+    shade.vertWidth = T:Slider(dialog, "Width", ns.VERT_WIDTH, 1, 190, function(value)
+        ns.Set("prdVertWidth", value)
+        Vertical()
+    end, 50)
+    window:Hint(shade.vertWidth, function()
+        if not ns.Get("prdVertical") then return VERT_OFF end
+        return "How wide the vertical power bar is. It's as tall as your bars stacked on the Layout page (the display alone without them)."
+    end)
+    rows[#rows + 1] = { key = "prdVertSide", pills = shade.vertSide,
+        parts = { { shade.vertical, 16, -2 }, { sideLabel, 170, -4 }, { shade.vertSide, 205, 0 }, { shade.vertWidth, 334, 0 } } }
+    -- How tall it stands, and the display's own power bar out of sight (Squirt,
+    -- 3 Dec 2026: choose how big it is; two power bars is one too many).
+    shade.vertHeight = T:Slider(dialog, "Height", ns.VERT_HEIGHT, 5, 190, function(value)
+        ns.Set("prdVertHeight", value)
+        Vertical()
+    end, 50)
+    shade.vertHeight.value:SetWidth(36)
+    local setHeight = shade.vertHeight.Set
+    function shade.vertHeight:Set(value)
+        setHeight(self, value)
+        self.value:SetText(value .. "%")
+    end
+    window:Hint(shade.vertHeight, function()
+        if not ns.Get("prdVertical") then return VERT_OFF end
+        return "How tall the vertical power bar is, as a share of your bars stacked on the Layout page, from their top."
+    end)
+    shade.hideFlat = T:Check(dialog, "Hide the flat bar", function(self)
+        ns.Set("prdHideFlat", self:GetChecked() and true or false)
+        Vertical()
+    end)
+    window:Hint(shade.hideFlat, function()
+        if not ns.Get("prdVertical") then return VERT_OFF end
+        return "Your display's own power bar goes out of sight while the vertical power bar is on, so you see your power once."
+            .. " Its space under your health stays."
+    end)
+    rows[#rows + 1] = { parts = { { shade.hideFlat, 16, -2 }, { shade.vertHeight, 334, 0 } } }
     shade.rows, shade.fonts = rows, fonts.pills
 
     local note = T:Text(dialog, "GameFontHighlightSmall", T.MUTED)
@@ -918,6 +995,15 @@ local function TextPanel(window)
         for kind, slider in pairs(sizes) do slider:Set(ns.Resource:TextSize(kind)) end
         shade.byAmount:SetChecked(ns.Get("prdByAmount") == true)
         shade.queued:SetChecked(ns.Get("prdQueued") == true)
+        local upright = ns.Get("prdVertical") == true
+        shade.vertical:SetChecked(upright)
+        shade.vertWidth:Set(ns.Get("prdVertWidth"))
+        shade.vertSide:SetUsable(upright)
+        shade.vertWidth:SetUsable(upright)
+        shade.vertHeight:Set(ns.Get("prdVertHeight"))
+        shade.vertHeight:SetUsable(upright)
+        shade.hideFlat:SetChecked(ns.Get("prdHideFlat") == true)
+        shade.hideFlat:SetUsable(upright)
         fonts.pills.buttons[1].label:SetFontObject(ns.Style:SampleFont(ns.Get("font")))
         note:ClearAllPoints()
         note:SetPoint("TOPLEFT", 16, y - 4)
@@ -1648,7 +1734,7 @@ local function TextRow(window, Choice, x)
         window.textPanel:Open()
     end)
     window:Hint(setUp, "Where the text goes on each bar, what it shows, and its size and font, with a preview."
-        .. " Also Colour by amount and Show queued swing cost.")
+        .. " Also Colour by amount, Show queued swing cost and Vertical power bar.")
     window.prdText, window.prdTextSetUp = tick, setUp
     local row = {}
     function row:Refresh()
@@ -1931,7 +2017,8 @@ local function BuildLook(window, page, width)
         window.comboSetUp = window.comboSetUp or (ns.ComboSetUp and ns.ComboSetUp(window))
         if window.comboSetUp then window.comboSetUp:Toggle(self) end
     end)
-    window:Hint(window.comboSetUpButton, "How tall the combo points are, and whether they go under or over the display.")
+    window:Hint(window.comboSetUpButton, "How tall the combo points are, and whether they go under or over the display or stand"
+        .. " in a column beside your bars.")
     -- Beside Combo points' Set up, under the druids' energy tick (a player's idea).
     local hideSpent = Choice("Hide spent flash", "prdHideSpent", -182,
         "The fading flash on your power bar after you spend energy, rage or mana: hidden, so the bar drops straight away.",
@@ -2404,6 +2491,7 @@ local function CopyLink(title, url, note)
         copyBox = box
     end
     copyBox.url = url
+    copyBox:SetScale(WindowScale()) -- at the window's size
     copyBox.title:SetText(title:upper())
     copyBox.note:SetText(note or COPY)
     copyBox:Show()
@@ -2702,6 +2790,26 @@ local function BuildGeneral(window, page)
     window.minimapFree = free
     Detail(page, "Click it for these settings, right-click for What's new, and drag it round the minimap, or anywhere while it's free-floating.",
         34, -158)
+    -- Beside it, the window's own size (a player's ask): this window with
+    -- every pop-up and panel in it, 80 to 130%, 100 as it's always been
+    -- (ns.ApplyWindowScale). Dragged, the window waits for the mouse to let
+    -- go, or it would grow or shrink under the slider being dragged; the
+    -- mouse wheel changes it at once.
+    T:Heading(page, "Window"):SetPoint("TOPLEFT", 380, -118)
+    local size = T:Slider(page, "Size", ns.WINDOW_SCALE, 5, WIDTH - NAV - 2 - 16 - 380, function(value)
+        ns.Set("windowScale", value)
+        if not (IsMouseButtonDown and IsMouseButtonDown("LeftButton")) then ns.ApplyWindowScale() end
+    end, 44)
+    size:SetPoint("TOPLEFT", 380, -138)
+    size.value:SetWidth(36)
+    local setSize = size.Set
+    function size:Set(value)
+        setSize(self, value)
+        self.value:SetText(value .. "%")
+    end
+    size.track:HookScript("OnMouseUp", function() ns.ApplyWindowScale() end)
+    window:Hint(size, "How big this window is, with its pop-ups and panels: 100% is its usual size.")
+    window.windowSize = size
 
     -- Updates: a line in chat when a newer version is out (Core.lua's update
     -- notices).
@@ -2791,6 +2899,7 @@ local function BuildGeneral(window, page)
         ammoSwap:SetChecked(ns.Get("ammoSwap"))
         minimap:SetChecked(ns.Get("minimap"))
         free:SetChecked(ns.Get("minimapFree"))
+        size:Set(ns.Get("windowScale"))
         updates:SetChecked(ns.Get("updateNotice"))
         noNews:SetChecked(ns.Get("noWhatsNew"))
         -- New files only load after a full restart: until then, no tour.
@@ -2807,36 +2916,59 @@ local NAV_NOTES = {
         .. " health and power text, ready glow and the accent.",
     layout = "One-click layouts that stack your bars around your Personal Resource Display.",
     cast = "Your own cast bar and a swing timer, under your Personal Resource Display.",
-    general = "Your bars on or off, the minimap button, update notices, the tour, the Discord and EraUI.",
+    general = "Your bars on or off, the minimap button, the window's size, update notices, the tour, the Discord and EraUI.",
     raid = "Blizzard's pull countdown, raid warnings and boss cast bars, in your look.",
-    pulse = "A big icon in the middle of your screen when a cooldown is ready.",
+    pulse = "Cooldown pulse: a big icon in the middle of your screen when a cooldown is ready.",
     totems = "Your totems on a bar of their own: each one's time left, and red when you're out of its range.",
     fill = "A spell you can't pay for fills up from the bottom with the power it needs.",
     dots = "The damage your spells still have to deal, marked on your target's health bar.",
 }
 
-local function NavItem(window, nav, key, label, y, previews)
+-- A bar's row (previews), or a page's tile at x (tileX): the same lit fill,
+-- glow, hover and note, but the tile TILE.width wide with its name centred
+-- and the accent's mark along its foot, not down its left.
+local function NavItem(window, nav, key, label, y, previews, tileX)
     local item = CreateFrame("Button", nil, nav)
-    item:SetPoint("TOPLEFT", 0, -y)
-    item:SetPoint("RIGHT")
-    item:SetHeight(previews and 46 or ITEM_HIGH)
+    if tileX then
+        item:SetPoint("TOPLEFT", tileX, -y)
+        item:SetSize(TILE.width, ITEM_HIGH)
+    else
+        item:SetPoint("TOPLEFT", 0, -y)
+        item:SetPoint("RIGHT")
+        item:SetHeight(previews and BAR_STEP - 2 or ITEM_HIGH)
+    end
     item.fill = item:CreateTexture(nil, "BACKGROUND")
     item.fill:SetAllPoints()
     T:Fill(item.fill, T.SELECTED)
     item.glow = T:Fade(item, T.FADE.selected)
     item.glow:SetAllPoints()
     item.mark = item:CreateTexture(nil, "ARTWORK")
-    item.mark:SetPoint("TOPLEFT")
+    item.mark:SetPoint(tileX and "BOTTOMRIGHT" or "TOPLEFT")
     item.mark:SetPoint("BOTTOMLEFT")
-    item.mark:SetWidth(3)
+    if tileX then item.mark:SetHeight(2) else item.mark:SetWidth(3) end
     T:Paint(function(accent) T:Fill(item.mark, accent) end)
     local hover = item:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints()
     hover:SetColorTexture(1, 1, 1, .04)
     item.label = T:Text(item, "GameFontHighlight")
     -- (A bar's row is laid out again as the list is: BarRow.)
-    item.label:SetPoint("TOPLEFT", 14, previews and -9 or -(ITEM_HIGH - 12) / 2)
+    if tileX then
+        item.label:SetPoint("LEFT", 2, 0)
+        item.label:SetPoint("RIGHT", -2, 0)
+        item.label:SetJustifyH("CENTER")
+    else
+        item.label:SetPoint("TOPLEFT", 14, previews and -9 or -(ITEM_HIGH - 12) / 2)
+    end
     item.label:SetText(label)
+    -- A tile's name stays on one line: one too long for it (Resource fill)
+    -- takes the smaller font instead of wrapping (Squirt, 2 Dec 2026).
+    if tileX then
+        local label2 = item.label
+        if label2.SetWordWrap then label2:SetWordWrap(false) end
+        local measure = label2.GetUnboundedStringWidth or label2.GetStringWidth
+        local wide = measure and measure(label2)
+        if type(wide) == "number" and wide > 76 then label2:SetFontObject("GameFontHighlightSmall") end
+    end
     item.count = T:Text(item, "GameFontHighlightSmall", T.MUTED)
     item.count:SetPoint("TOPRIGHT", -12, previews and -10 or -(ITEM_HIGH - 10) / 2)
     item.count:SetJustifyH("RIGHT")
@@ -2933,15 +3065,15 @@ local function PlusLine(window, nav, kind)
 end
 
 -- A bar's row, height high (every bar's the same): its name and count, and
--- a preview of its icons under them, always: 46 as always, a little
--- shorter with smaller icons while + lines share the room, never under 32
+-- a preview of its icons under them, always: 39 as always, a little
+-- shorter with smaller icons once the bars fill their room, never under 32
 -- (the list scrolls instead: LayBars). Never set in: an extra bar's row is
 -- like the four's.
 local function BarRow(item, height)
     item:SetHeight(height)
-    local size = height >= 42 and 14 or 12
-    -- The room round the name's line and the icons: 9 over, 5 between and
-    -- 6 under at 46, less as it shrinks.
+    local size = height >= BAR_STEP - 2 and 14 or 12
+    -- The room round the name's line and the icons: 6 over, 3 between and
+    -- 4 under at 39, less as it shrinks.
     local free = height - 12 - size
     local top, under = math.min(9, math.floor(free * .45 + .5)), math.min(6, math.floor(free * .3 + .5))
     item.label:ClearAllPoints()
@@ -3000,14 +3132,15 @@ end
 -- you have (ns.BAR_KEYS, each kind's together) a row like the four's, with
 -- its own count and preview, never set in; under a kind's last bar its
 -- + Add a bar line while that shows; everything else under them. Their
--- room is what the list has left over the rest (window.barRoom, 192): the
--- four as always while no + line shows; else every row a little shorter
--- with smaller icons, down to 32 high with 12 px icons (the four with a +
--- under each); past that rows stay so and the list scrolls in the room, so
--- no row ever loses its preview or goes to one line. Either way it ends
--- above What's new and nothing under it moves (it only moves up when the
--- list has room to spare: a page missing until a full restart). An extra
--- bar's row is made the first time it's there, and hidden while it isn't.
+-- room is what the list has left over the rest (window.barRoom: 223 with
+-- all five pages under More, the four with a + under each taking 220):
+-- every row as always while they fit; else every row a little shorter with
+-- smaller icons, down to 32 high with 12 px icons; past that rows stay so
+-- and the list scrolls in the room, so no row ever loses its preview or
+-- goes to one line. Either way it ends above What's new: rows made shorter
+-- fill the room, and while they're as always what's under them follows
+-- straight under the last. An extra bar's row is made the first time it's
+-- there, and hidden while it isn't.
 -- Laid out again only when the bars you have, or the + lines showing,
 -- change (then true); the + lines grey on every refresh.
 local function LayBars(window)
@@ -3055,8 +3188,8 @@ local function LayBars(window)
         end
     end
     -- Rows made shorter fill the room (a few left over at most) and a list
-    -- that scrolls takes all of it, so what's under them stays where it
-    -- always was; else it sits under the last.
+    -- that scrolls takes all of it, so what's under them sits at the room's
+    -- foot; else it sits under the last.
     window.barHeight, window.barScrolls = y, y > room
     window.barView = step < BAR_STEP and room or y
     PinBars(window)
@@ -3270,7 +3403,7 @@ local function BuildHelp(window, header)
         self:Refresh()
     end
     help:HookScript("OnEnter", function(self)
-        T:ShowTip(self, "Page help", "Walks you through this page, a step at a time.", "below")
+        T:ShowTip(self, "Page help", "Walks you through this page, a step at a time.", "below", WindowScale())
     end)
     help:HookScript("OnLeave", function(self) T:HideTip(self) end)
 
@@ -3453,11 +3586,13 @@ local function BuildSmall(window, header)
         if ns.Bars then ns.Bars:SetUnlocked(false) end
     end)
     button:SetScript("OnClick", function()
-        -- Where the window's title bar was, the strip's top left on its top left.
+        -- Where the window's title bar was, the strip's top left on its top
+        -- left, at the window's size (Window size).
+        strip:SetScale(WindowScale())
         local left, top = window:GetLeft(), window:GetTop()
         strip:ClearAllPoints()
         if left and top then
-            local scale = window:GetEffectiveScale() / UIParent:GetEffectiveScale()
+            local scale = window:GetEffectiveScale() / strip:GetEffectiveScale()
             strip:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * scale, top * scale)
         else
             strip:SetPoint("TOP", UIParent, "TOP", 0, -120)
@@ -3469,10 +3604,33 @@ local function BuildSmall(window, header)
     end)
 end
 
+-- Window size (the General page): the window at the size picked, with every
+-- pop-up and panel in it (they're its own), and the small strip with it.
+-- Its middle stays where it is on the screen, so it grows or shrinks round
+-- it, and it's kept on the screen as ever. The link box and the ?'s tooltip
+-- take the size as they show. (window.sizeScale: the scale it has now.)
+function ns.ApplyWindowScale()
+    local window = ns.window
+    if not window then return end
+    local scale, old = WindowScale(), window.sizeScale or 1
+    if window.small then window.small:SetScale(scale) end
+    if math.abs(scale - old) < .001 then return end
+    local x, y = window:GetCenter()
+    window:SetScale(scale)
+    window.sizeScale = scale
+    if type(x) == "number" and type(y) == "number" then
+        window:ClearAllPoints()
+        window:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * old / scale, y * old / scale)
+    end
+    if copyBox then copyBox:SetScale(scale) end
+end
+
 local function BuildWindow()
     local window = CreateFrame("Frame", "FECMFrame", UIParent, "BackdropTemplate")
     window:SetSize(WIDTH, HEIGHT)
     window:SetPoint("CENTER", 0, 40)
+    window.sizeScale = WindowScale() -- Window size (General page; ns.ApplyWindowScale)
+    window:SetScale(window.sizeScale)
     window:SetFrameStrata(WINDOW_STRATA)
     window:SetToplevel(true)
     window:SetClampedToScreen(true)
@@ -3487,6 +3645,8 @@ local function BuildWindow()
     -- hooks the pages and the profile menu add.
     window:SetScript("OnShow", function(self)
         if self.small then self.small:Hide() end -- (open again: the small strip goes, BuildSmall)
+        -- A size picked as it last closed mid-drag (Window size) takes now.
+        ns.ApplyWindowScale()
         self:Refresh()
     end)
     window:SetScript("OnHide", function(self)
@@ -3545,6 +3705,7 @@ local function BuildWindow()
     local y = 0
     for _, key in ipairs(ns.BASE_BAR_KEYS) do
         window.nav[key] = NavItem(window, list.content, key, ns.BAR_NAMES[key], y, true)
+        BarRow(window.nav[key], BAR_STEP - 2)
         window.nav[key].listY = y
         y = y + BAR_STEP
     end
@@ -3571,9 +3732,18 @@ local function BuildWindow()
     T:Fill(rule, T.BORDER)
     Under(rule, 12, 4, -12)
     y = y + 12
+    -- The pages as tiles, two to a row: left, then right, then the next row
+    -- 28 under. A page that isn't there leaves no gap; a row left with one
+    -- tile is ended before the next part (EndRow).
+    local column = 0
     local function Listed(key, label)
-        window.nav[key] = Under(NavItem(window, nav, key, label, y), 0, y - bars, 0)
-        y = y + ITEM_STEP
+        local x = TILE.x[column + 1]
+        window.nav[key] = Under(NavItem(window, nav, key, label, y, false, x), x, y - bars)
+        column = 1 - column
+        if column == 0 then y = y + ITEM_STEP end
+    end
+    local function EndRow()
+        if column == 1 then column, y = 0, y + ITEM_STEP end
     end
     Listed("look", "Look")
     Listed("layout", "Layout")
@@ -3581,23 +3751,18 @@ local function BuildWindow()
     local castPage = ns.BuildCastBarPage ~= nil
     if castPage then Listed("cast", "Cast bar") end
     Listed("general", "General")
+    EndRow()
     -- More: pages beyond the Cooldown Manager and your bars, headed like
-    -- your bars: Raid Timers, then Cooldown pulse, then Totems (shamans
-    -- only), then Resource fill, then DoTs. New files, so each only after a
-    -- full restart. (A little closer under General than it was, for Presets'
-    -- room at the top.)
+    -- your bars: Raid Timers, then Cooldown pulse (Pulse on its tile), then
+    -- Totems (shamans only), then Resource fill, then DoTs. New files, so
+    -- each only after a full restart.
     local raidPage = ns.BuildRaidTimersPage ~= nil
     local pulsePage = ns.BuildPulsePage ~= nil
     local totemsPage = ns.BuildTotemsPage ~= nil and ns.Totems ~= nil and ns.Totems:ForMe()
-    -- The Resource fill is finished and tested in game, but it is held back
-    -- from this release with the DoTs page below it (27 Nov 2026).
-    -- ns.FILL_PAGE_READY = true is the whole switch to turn it back on.
+    -- The Resource fill and DoTs pages, each behind its own switch (set at the
+    -- top of this file): both were held back from the 28 Nov 2026 release and
+    -- are back on, the fill seen in game and the DoTs list's row fixed.
     local fillPage = ns.FILL_PAGE_READY == true and ns.BuildFillPage ~= nil and ns.Fill ~= nil
-    -- The DoTs page is finished but for its list, where a row takes a few
-    -- seconds and then shows only its icon, so it is kept out of the window
-    -- for now (27 Nov 2026). Everything else of it is built and swapped in,
-    -- and ns.DOTS_PAGE_READY = true is the whole switch to turn it back on
-    -- once that row is fixed. Nothing else needs changing.
     local dotsPage = ns.DOTS_PAGE_READY == true and ns.BuildDotsPage ~= nil and ns.Dots ~= nil
     if raidPage or pulsePage or totemsPage or fillPage or dotsPage then
         local moreRule = nav:CreateTexture(nil, "BORDER")
@@ -3607,23 +3772,24 @@ local function BuildWindow()
         T:Fill(moreRule, T.BORDER)
         Under(moreRule, 12, y + 3 - bars, -12)
         local moreHeading = T:Text(nav, "GameFontHighlightSmall", T.MUTED)
-        moreHeading:SetPoint("TOPLEFT", 14, -(y + 11))
+        moreHeading:SetPoint("TOPLEFT", 14, -(y + 9))
         moreHeading:SetText("MORE")
-        window.moreHeading = Under(moreHeading, 14, y + 11 - bars)
-        y = y + 26
+        window.moreHeading = Under(moreHeading, 14, y + 9 - bars)
+        y = y + 23
         if raidPage then Listed("raid", "Raid Timers") end
-        if pulsePage then Listed("pulse", "Cooldown pulse") end
+        if pulsePage then Listed("pulse", "Pulse") end
         if totemsPage then Listed("totems", "Totems") end
         if fillPage then Listed("fill", "Resource fill") end
         if dotsPage then Listed("dots", "DoTs") end
+        EndRow()
     end
     -- The bars' room (LayBars): the list's height (489) less What's new at
     -- its foot with 3 over it (12 + 22 + 3), Presets and the heading over
-    -- the bars (56) and everything under them (204 with Raid Timers and
-    -- Cooldown pulse): 192, the four's; the Resource fill's row takes 28
-    -- more, the DoTs row 28 after that, and a shaman's Totems row 28 again,
-    -- so the rows are laid out shorter at the first refresh (LayBars), down
-    -- to the least a row takes, and the list scrolls past that.
+    -- the bars (56) and everything under them (173 with all five pages
+    -- under More, three rows of tiles; 145 with four): 223, or 251 without
+    -- a shaman's Totems. The four with a + under each take 220, so all of
+    -- it fits; more bars are laid out shorter (LayBars), down to the least
+    -- a row takes, and the list scrolls past that.
     window.barRoom = (HEIGHT - HEADER - FOOTER - 1) - (12 + 22 + 3) - LIST_TOP - (y - 2 - bars)
     if window.barRoom < window.barHeight then window.barsLaid = nil end
     -- What's new in this version, at the foot of the list.

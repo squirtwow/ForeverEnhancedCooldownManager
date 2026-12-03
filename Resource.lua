@@ -7,6 +7,8 @@
 -- width of your own (Layout page, a player's idea). Combo points, which
 -- Forever's display leaves out, can go under or over it (and stay up in its
 -- spot with it switched off), and your health and power as text on its bars.
+-- Your power and combo points can also stand upright beside your bars (a
+-- player's idea): the power as a bar of the addon's own, never Blizzard's.
 -- Visual only. Blizzard still decides what shows and where: only colours,
 -- textures, sizes and the addon's own pieces change, and no key is ever
 -- written on Blizzard's frames.
@@ -388,8 +390,9 @@ local function MakeOwn(parent, texture)
 end
 
 -- The design chosen, in this colour, flat or faded; the texture only when it
--- changes (retexture), as for the display's own bars.
-local function OwnLook(bar, colour, texture, retexture)
+-- changes (retexture), as for the display's own bars. No Glass shine on a
+-- bar standing upright (plain): the shine runs along a bar's top half.
+local function OwnLook(bar, colour, texture, retexture, plain)
     local design = ns.Get("barStyle")
     local outline = design == "outline"
     local edge = outline and colour or { 0, 0, 0 }
@@ -399,7 +402,7 @@ local function OwnLook(bar, colour, texture, retexture)
     Solid(bar.edge, edge)
     Style:ShowInnerEdge(bar.inner, edge)
     Style:ShowBlockLine(bar.line)
-    Style:ShowSheen(bar.sheen, design == "glass")
+    Style:ShowSheen(bar.sheen, design == "glass" and not plain)
 end
 
 local function ComboLook()
@@ -407,21 +410,38 @@ local function ComboLook()
     local colour, texture = ComboColour(), Style:BarTexture()
     local retexture = combo.texture ~= texture
     combo.texture = texture
-    for _, bar in ipairs(combo.segments) do OwnLook(bar, colour, texture, retexture) end
+    for _, bar in ipairs(combo.segments) do OwnLook(bar, colour, texture, retexture, combo.column) end
 end
 
--- The segments share the row's width, whatever it is now.
+-- The segments share the row's width, whatever it is now; standing as a
+-- column (combo.column), its height, the first point at the bottom.
 local function ComboLayout()
-    local width = combo:GetWidth()
-    if not (type(width) == "number" and width > 0) then return end
-    local each = (width - (COMBO_MAX - 1) * COMBO_GAP) / COMBO_MAX
+    local column = combo.column
+    local size
+    if column then size = combo:GetHeight() else size = combo:GetWidth() end
+    if not (type(size) == "number" and size > 0) then return end
+    local each = (size - (COMBO_MAX - 1) * COMBO_GAP) / COMBO_MAX
     for i, bar in ipairs(combo.segments) do
-        local x = (i - 1) * (each + COMBO_GAP)
+        local at = (i - 1) * (each + COMBO_GAP)
         bar:ClearAllPoints()
-        bar:SetPoint("TOPLEFT", combo, "TOPLEFT", x, 0)
-        bar:SetPoint("BOTTOMLEFT", combo, "BOTTOMLEFT", x, 0)
-        bar:SetWidth(each)
+        if column then
+            bar:SetPoint("BOTTOMLEFT", combo, "BOTTOMLEFT", 0, at)
+            bar:SetPoint("BOTTOMRIGHT", combo, "BOTTOMRIGHT", 0, at)
+            bar:SetHeight(each)
+        else
+            bar:SetPoint("TOPLEFT", combo, "TOPLEFT", at, 0)
+            bar:SetPoint("BOTTOMLEFT", combo, "BOTTOMLEFT", at, 0)
+            bar:SetWidth(each)
+        end
     end
+end
+
+-- Into a column or back into a row: each segment fills the way it stands.
+local function ComboShape(column)
+    if (combo.column or false) == column then return end
+    combo.column = column
+    for _, bar in ipairs(combo.segments) do bar:SetOrientation(column and "VERTICAL" or "HORIZONTAL") end
+    ComboLook()
 end
 
 -- parent: the display, or the screen while the display is switched off.
@@ -571,27 +591,40 @@ local function Home(parent)
     combo:SetParent(parent)
 end
 
+-- Standing upright beside your bars (Vertical, a player's idea): your bars'
+-- edges as Layout.lua last gave them (R:PlaceVertical), and what puts the
+-- column and the vertical power bar there (both further down).
+local vertSpan, PlaceUpright
+
 -- Shows or hides the row and puts it in place, under the display or over
 -- it, at its height. With the display switched off it goes onto the screen
 -- at its height, placed in the display's spot as your bars stack
 -- (R:PlaceAway); while the display is on but not loaded yet, there's
--- nothing to sit on. True when a layout must make room again: the row came
--- or went, or its spot or height changed while it shows.
+-- nothing to sit on. As a column it stands beside your bars instead, once
+-- it knows where they are, on the display (so it shows and fades with it)
+-- or on the screen while that's switched off. True when a layout must make
+-- room again: the row came or went, or its spot or height changed while it
+-- shows.
 local function ComboSet()
     if not comboEvents then return false end
     local frame = _G.PersonalResourceDisplayFrame
     local off = DisplayOff()
     comboOff = off
-    local want = (off or frame ~= nil) and ComboWanted()
+    local column = ns.Get("prdComboColumn") == true
+    local want = (off or frame ~= nil) and ComboWanted() and (not column or vertSpan ~= nil)
     if want and not combo then MakeCombo(off and UIParent or frame) end
     if not combo then
         ComboListen()
         return false
     end
-    local away, moved = want and off, false
+    local away, moved = want and off and not column, false
     if want then
         local height, on = R:ComboHeight(), "below"
-        if away then
+        ComboShape(column)
+        if column then
+            Home(off and UIParent or frame)
+            on = "column " .. ns.Get("prdComboSide")
+        elseif away then
             Home(UIParent)
             combo:SetHeight(height)
             on = "away"
@@ -608,6 +641,7 @@ local function ComboSet()
     ComboPoints()
     local changed = want ~= comboShown or moved
     comboShown, comboAway = want, away
+    if want and column then PlaceUpright() end
     ComboListen()
     return changed
 end
@@ -744,9 +778,10 @@ end
 
 -- The row under the display while it shows (combo points or energy, never
 -- both), so a layout counts it as part of the display. Not the combo points
--- while they're away from it (R:AwayRoom has their room then).
+-- while they're away from it (R:AwayRoom has their room then), nor standing
+-- as a column beside your bars.
 function R:ComboRow()
-    return comboShown and not comboAway and combo or energyShown and energy or nil
+    return comboShown and not comboAway and not combo.column and combo or energyShown and energy or nil
 end
 
 -- Text on the display's bars -------------------------------------------------------
@@ -1110,6 +1145,169 @@ local function TryText()
     if not ok then TextFault(err) end
 end
 
+-- Vertical ---------------------------------------------------------------------------
+-- Your power bar and combo points standing upright beside your bars (a
+-- player's idea, Look page: the power bar's under Health and power text's
+-- Set up, the combo points' under their own Set up). Off unless ticked.
+-- Blizzard's display can't be turned on its side (its bars are never
+-- rotated, sized, shown, hidden or written on), so the power bar is one of
+-- the addon's own, like the druids' energy bar: the game fills it from the
+-- bottom, your power and the most it can be handed to it as they come,
+-- never read. The display's own power bar stays as it is: Edit Mode's Hide
+-- Power Bar hides it. Each stands on the side picked, as tall as your bars
+-- stacked by a layout (or the display alone without one), the layout's
+-- space between rows apart from them; both on one side, the power bar
+-- nearest. On the display, so they show and fade with it, or on the screen
+-- while it's switched off.
+local VERT_EDGE = 1 -- the restyle's 1px edge round each, outside the bar
+local VERT_LEAST = 8 -- shorter than this, there's nothing to stand beside
+local MANA_BLUE = { 0, 0, 1 }
+local vert -- the bar, made the first time it's ticked
+local vertShown = false
+local vertEvents -- its listener, made with it
+local vertHearing = false
+R.VERT_EDGE = VERT_EDGE -- (for the tests)
+
+-- The power bar's colour: yours for the display's power bar, else the one
+-- Blizzard gave the restyled bar, else your power's own (a word the game
+-- won't say: mana's).
+local function VertColour()
+    local key = ns.ColourKey("prdPower")
+    if key ~= "default" then return Style:BarColour(key) end
+    local frame = _G.PersonalResourceDisplayFrame
+    local state = frame and bars[frame.PowerBar]
+    if state and state.blizzard then return state.blizzard end
+    local _, token = UnitPowerType("player")
+    local info = Plain(token) and type(PowerBarColor) == "table" and PowerBarColor[token] or nil
+    if type(info) == "table" and type(info.r) == "number" then return { info.r, info.g, info.b } end
+    return MANA_BLUE
+end
+
+local function VertLook()
+    if not vert then return end
+    local texture = Style:BarTexture()
+    local retexture = vert.texture ~= texture
+    vert.texture = texture
+    OwnLook(vert, VertColour(), texture, retexture, true)
+end
+
+-- Your power now and the most it can be, straight from the game.
+local function VertFill()
+    if not (vert and vert:IsShown()) then return end
+    local kind = PowerType()
+    vert:SetMinMaxValues(0, UnitPowerMax("player", kind))
+    vert:SetValue(UnitPower("player", kind))
+end
+
+-- While it shows: your power, its most, your power type (its colour) and
+-- loading screens; nothing at all while it doesn't.
+local function VertListen()
+    if not vertEvents or vertHearing == vertShown then return end
+    vertHearing = vertShown
+    vertEvents:UnregisterAllEvents()
+    if not vertShown then return end
+    for _, event in ipairs(POWER_EVENTS) do vertEvents:RegisterUnitEvent(event, "player") end
+    vertEvents:RegisterEvent(TEXT_REFRESH)
+end
+
+local function MakeVert()
+    vert = MakeOwn(UIParent, Style:BarTexture())
+    R.vertical = vert -- (for the tests)
+    vert.texture = Style:BarTexture()
+    vert:SetOrientation("VERTICAL")
+    vert:SetMinMaxValues(0, 1)
+    vert:SetValue(0)
+    vert:Hide()
+    vertEvents = CreateFrame("Frame")
+    vertEvents:SetScript("OnEvent", function(_, event)
+        if event == "UNIT_DISPLAYPOWER" or event == TEXT_REFRESH then VertLook() end
+        VertFill()
+    end)
+    VertLook()
+end
+
+-- How many of the screen's units one of frame's is.
+local function Units(frame)
+    local mine, screen = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if type(mine) == "number" and mine > 0 and type(screen) == "number" and screen > 0 then return screen / mine end
+    return 1
+end
+
+-- One bar standing beside your bars: on side, out from their edge, width
+-- wide, as tall as them (or share of that, from their top: the power bar's
+-- Height, Squirt 3 Dec 2026), its edges inside theirs.
+local function Beside(bar, side, out, width, share)
+    local span, k = vertSpan, Units(bar)
+    local x = side == "left" and span.left - out or span.right + out
+    local tall = (span.top - span.bottom - 2 * VERT_EDGE) * (share or 1)
+    bar:ClearAllPoints()
+    bar:SetPoint(side == "left" and "TOPRIGHT" or "TOPLEFT", UIParent, "CENTER", x * k, (span.top - VERT_EDGE) * k)
+    bar:SetSize(width * k, math.max(VERT_LEAST, tall) * k)
+end
+
+-- Both bars beside your bars, each clear of its neighbour's edge by the gap.
+PlaceUpright = function()
+    if not vertSpan then return end
+    local gap, width = vertSpan.gap or 0, ns.Get("prdVertWidth")
+    local side = ns.Get("prdVertSide")
+    if vertShown then Beside(vert, side, gap + VERT_EDGE, width, (ns.Get("prdVertHeight") or 100) / 100) end
+    if comboShown and combo.column then
+        local own, out = ns.Get("prdComboSide"), gap + VERT_EDGE
+        if vertShown and own == side then out = out + width + 2 * VERT_EDGE + gap end
+        Beside(combo, own, out, R:ComboHeight())
+        ComboLayout()
+    end
+end
+
+-- Shows or hides the power bar as ticked, once there's a spot for it, on
+-- the display or the screen, and puts both bars in place.
+local function VertUpdate()
+    local want = ns.Get("prdVertical") == true and vertSpan ~= nil
+    if want and not vert then MakeVert() end
+    if not vert then return end
+    if want then
+        local frame = _G.PersonalResourceDisplayFrame
+        local home = frame and not DisplayOff() and frame or UIParent
+        if vert:GetParent() ~= home then vert:SetParent(home) end
+    end
+    vertShown = want
+    vert:SetShown(want)
+    VertListen()
+    VertFill()
+    PlaceUpright()
+end
+
+-- Hide the flat bar (Squirt, 3 Dec 2026: two power bars is one too many,
+-- and players shouldn't need Edit Mode for it): with the vertical power bar
+-- on, the display's own power bar is made invisible, its alpha only. Its
+-- space stays, nothing of Blizzard's is hidden or moved, and Edit Mode's own
+-- Hide Power Bar is never set from here (Edit Mode taint). Put back only if
+-- this made it invisible.
+local flatHidden = false
+local function FlatAlpha()
+    local frame = _G.PersonalResourceDisplayFrame
+    local power = frame and frame.PowerBar
+    if not power then return end
+    if ns.Get("prdVertical") == true and ns.Get("prdHideFlat") == true then
+        power:SetAlpha(0)
+        flatHidden = true
+    elseif flatHidden then
+        power:SetAlpha(1)
+        flatHidden = false
+    end
+end
+R.FlatAlpha = FlatAlpha -- (for the tests)
+
+-- Your bars' edges from the middle of the screen, in the screen's units
+-- (Layout.lua L:Stack: left, right, top and bottom, and the gap between
+-- rows), or nil with nothing to stand beside. Both bars go there.
+function R:PlaceVertical(span)
+    if span and not (span.top - span.bottom >= VERT_LEAST and span.right > span.left) then span = nil end
+    vertSpan = span
+    if combo and ns.Get("prdComboColumn") then ComboSet() end
+    VertUpdate()
+end
+
 -- The width the display was given to match your rows, while it's matching.
 local matched
 
@@ -1190,6 +1388,8 @@ local function Hook()
         ExtraMana(self)
         ComboUpdate()
         EnergyUpdate()
+        VertLook() -- (Blizzard has just coloured its power bar for your power)
+        FlatAlpha() -- (and may have shown it again)
         -- Blizzard has just tinted the spent flash again, setting the power
         -- bar up, and what a cast will cost if your power type changed.
         local power = Part(self, "PowerBar")
@@ -1226,6 +1426,9 @@ function R:Apply()
     ComboUpdate()
     EnergyLook()
     EnergyUpdate()
+    VertLook()
+    VertUpdate()
+    FlatAlpha()
     TryText()
 end
 

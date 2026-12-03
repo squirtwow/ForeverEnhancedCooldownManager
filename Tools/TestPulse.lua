@@ -1476,13 +1476,15 @@ local w = FECMFrame
 local page = w.pages.pulse
 do
     local function Top(item) return -S[item].points[1][3] end
-    Equal(S[w.nav.pulse.label].text, "Cooldown pulse", "Cooldown pulse in the window's list")
-    -- (Each 28 under the one before since Presets came first in the list.)
-    Equal(Top(w.nav.raid) .. " " .. Top(w.nav.pulse), "398 426", "under More, right after Raid Timers")
+    local function At(item) return S[item].points[1][2] .. "," .. -S[item].points[1][3] end
+    Equal(S[w.nav.pulse.label].text, "Pulse", "Pulse on its tile in the window's list")
+    -- (Tiles two to a row since 2 Dec 2026: Raid Timers left, Pulse right.)
+    Equal(At(w.nav.raid) .. " " .. At(w.nav.pulse), "8,311 92,311", "under More, beside Raid Timers")
     local news = S[w.news].points[1]
     Equal(Top(w.nav.pulse) + S[w.nav.pulse].height <= 489 - news[3] - S[w.news].height, true,
         "clear of the What's new button at the foot of the list")
-    Equal(w.nav.pulse.hint, "A big icon in the middle of your screen when a cooldown is ready.", "it says what it's for on hover")
+    Equal(w.nav.pulse.hint, "Cooldown pulse: a big icon in the middle of your screen when a cooldown is ready.",
+        "its full name and what it's for on hover")
     w.nav.pulse:Click()
     Equal(tostring(S[page].shown) .. " " .. tostring(S[w.pages.raid].shown) .. " " .. tostring(S[w.nav.pulse.fill].shown),
         "true false true", "clicked: its page, and it's the one highlighted")
@@ -1691,6 +1693,24 @@ do
     clock = clock + 60
     Done(bash)
     Equal(P:Showing(), "Bash", "done a minute after it showed: it pulses")
+    Finish(P)
+    -- Your cast kicked (Fate): the school's lockout reads as a cooldown on
+    -- every spell of it. One that starts just after the interrupt passes
+    -- without a pulse; the next real cooldown pulses again.
+    Equal(tostring(S[P.driver].events.UNIT_SPELLCAST_INTERRUPTED), "true", "an interrupted cast of yours is heard")
+    clock = clock + 5
+    Fire("UNIT_SPELLCAST_INTERRUPTED", "player")
+    bash:Hide()
+    bash:Show()
+    clock = clock + 4
+    Done(bash)
+    Equal(tostring(P:Showing()), "nil", "a lockout from a kick ending: no pulse")
+    clock = clock + 5
+    bash:Hide()
+    bash:Show()
+    clock = clock + 60
+    Done(bash)
+    Equal(P:Showing(), "Bash", "a real cooldown after the lockout: it pulses")
     Finish(P)
     -- Early resets too: a cooldown counting that a talent brings back early
     -- (the game hands a zero duration and the watcher stops) pulses then.
@@ -3047,19 +3067,22 @@ end
     for key in pairs(tns.DEFAULTS) do before[#before + 1] = key .. "=" .. tostring(tns.Get(key)) end
     table.sort(before)
     local BAR = "ADD SPELLS, THIS BAR'S OPTIONS"
-    local SPELL = BAR .. ", HEALTHSTONES AND POTIONS, DIM WHEN READY, DIM ON COOLDOWN, SWAP YOUR ICONS, AN ICON'S OWN SETTINGS, EXTRA BARS | 8"
+    -- (The next update's steps, 3 Dec 2026: Hide when on every bar's page,
+    -- My layouts, Window size, Bar options per profile, Vertical power bar.)
+    local SPELL = BAR .. ", HEALTHSTONES AND POTIONS, DIM WHEN READY, DIM ON COOLDOWN, SWAP YOUR ICONS, AN ICON'S OWN SETTINGS, EXTRA BARS,"
+        .. " HIDE WHEN | 9"
     local expected = {
         cd = SPELL .. " | cd true",
         util = SPELL .. " | util true",
-        buff = BAR .. ", GLOW WHEN MISSING, ONLY WHEN MISSING, AN ICON'S OWN SETTINGS, EXTRA BARS, MISSING ONES GREYED,"
-            .. " ONLY MISSING ONES, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 10 | buff true",
-        debuff = BAR .. ", COUNT TICKS, AN ICON'S OWN SETTINGS, EXTRA BARS, MISSING ONES GREYED, JOIN TWO INTO ONE,"
-            .. " YOUR DEBUFFS ON YOU | 8 | debuff true",
+        buff = BAR .. ", GLOW WHEN MISSING, ONLY WHEN MISSING, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MISSING ONES GREYED,"
+            .. " ONLY MISSING ONES, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 11 | buff true",
+        debuff = BAR .. ", COUNT TICKS, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MISSING ONES GREYED, JOIN TWO INTO ONE,"
+            .. " YOUR DEBUFFS ON YOU | 9 | debuff true",
         look = "THE LOOK, KEYBINDS ON ICONS, FONT AND BAR TEXTURE, READY GLOW, COLOUR SWATCH, ICON DETAILS, BLOCK DESIGN,"
-            .. " COLOUR FADE | 8 | look true",
-        layout = "LAYOUTS, LIVE PREVIEW, ALL BARS, GROW ARROWS | 4 | layout true",
+            .. " COLOUR FADE, VERTICAL POWER BAR | 9 | look true",
+        layout = "LAYOUTS, LIVE PREVIEW, ALL BARS, GROW ARROWS, MY LAYOUTS | 5 | layout true",
         cast = "CAST BAR, TICK SOUND, COLOURS, HEIGHT AND PARTS | 4 | cast true",
-        general = "SWITCH YOUR BARS ON, ONE ICON EACH, MINIMAP BUTTON, HELP | 4 | general true",
+        general = "SWITCH YOUR BARS ON, ONE ICON EACH, WINDOW SIZE, MINIMAP BUTTON, HELP | 5 | general true",
         raid = "RAID TIMERS, SIZES, EDIT MODE | 3 | raid true",
         pulse = "TURN IT ON, PICK YOUR COOLDOWNS, QUICK AND LONG, WHERE IT SHOWS | 4 | pulse true",
         presets = "OFFICIAL PRESETS, COMMUNITY SETUPS, HOW TO IMPORT | 3 | presets true",
@@ -3193,8 +3216,9 @@ end)()
     -- the left, + Add a bar under Buffs, or Buffs' own row while that waits
     -- for a spell.)
     local plus = w.navPlus.buff
+    -- (The next update's Hide when, at its button, after Extra bars.)
     local parts = { bp.listPanel, bp.optionsArea, bp.listPanel, bp.listPanel, bp.tray, plus:IsShown() and plus or w.nav.buff,
-        bp.options.showMissing, bp.options.onlyMissing, bp.tray, bp.options.showSelf }
+        bp.hideWhen, bp.options.showMissing, bp.options.onlyMissing, bp.tray, bp.options.showSelf }
     local right = 0
     for i, part in ipairs(parts) do
         local o, p = S[box.outline].points, S[box].points[1]
@@ -3210,19 +3234,21 @@ end)()
                 .. " and its icon shows only while that buff is missing, so you see what to cast again.",
                 "1.9.0's Only when missing, on the list too")
         elseif i == 7 then
+            Equal(S[box.title].text, "HIDE WHEN", "the next update's Hide when, at its button")
+        elseif i == 8 then
             Equal(S[box.text].text, "Ticked, each buff keeps its spot, greyed while it's missing from you. Unticked, only the ones up show, in one row.",
                 "the Buffs bar's missing ones: from you")
-        elseif i == 8 then
+        elseif i == 9 then
             Equal(S[box.title].text .. " | " .. S[box.text].text, "ONLY MISSING ONES | Ticked, a buff shows only while it's not on you,"
                 .. " so you see what to cast again. Changes in a fight show once it ends.",
                 "then Only show missing, in plain words, with its in-combat limit")
-        elseif i == 10 then
+        elseif i == 11 then
             Equal(S[box.text].text, "Shows debuffs you put on yourself, like Weakened Soul or Recently Bandaged, after your buffs."
                 .. " Not with missing buffs greyed or Only show missing.", "the Buffs bar's debuffs on you: not with either")
         end
         box.next:Click()
     end
-    Equal(right, 10, "every Buffs step outlines its own part, there to see, the box hung from it")
+    Equal(right, 11, "every Buffs step outlines its own part, there to see, the box hung from it")
     -- Look: 1.9.0's four each outline their own part (the colour's swatch,
     -- Icon details, the designs, Colour fade), the box hung from it.
     w:Select("look")
@@ -3241,8 +3267,8 @@ end)()
         "on the Look page, 1.9.0's steps each outline their own part, the box hung from it, inside the page and clear of it")
     w:Select("debuff")
     help:Click()
-    -- Past Add spells, This bar's options, 1.8.1's Count ticks and 1.10.0's two.
-    for _ = 1, 5 do box.next:Click() end
+    -- Past Add spells, This bar's options, 1.8.1's Count ticks, 1.10.0's two and the next update's Hide when.
+    for _ = 1, 6 do box.next:Click() end
     Equal(S[box.text].text, "Ticked, each debuff keeps its spot, greyed while it's missing from your target."
         .. " Unticked, only the ones up show, in one row.", "the Debuffs bar's: from your target")
     -- Its own Your debuffs on you, at the end of the bar.

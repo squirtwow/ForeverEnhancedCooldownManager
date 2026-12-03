@@ -323,6 +323,11 @@ local BAR_CHECKS = {
     debuffKeys = Bool,
     anyCaster = Bool,
     closeGaps = Bool,
+    -- Hide when's ticks, its forms picked as kept ("1,5": Core.lua
+    -- ns.HideForms) and Any of these or All of these.
+    hideMounted = Bool, hideTaxi = Bool, hideResting = Bool, hideForm = Bool, hideNoTarget = Bool,
+    hideForms = function(v) return type(v) == "string" and ns.HideForms(v) == v end,
+    hideMatch = function(v) return ns.HIDE_MATCH_NAMES[v] ~= nil end,
 }
 P.BAR_CHECKS = BAR_CHECKS
 local BAR_DEFAULTS = { size = ns.BAR_LIMITS.size[3], heightPct = ns.BAR_LIMITS.heightPct[3], spacing = ns.BAR_LIMITS.spacing[3],
@@ -332,7 +337,9 @@ local BAR_DEFAULTS = { size = ns.BAR_LIMITS.size[3], heightPct = ns.BAR_LIMITS.h
     showAuras = false, showGCD = false, selfDebuffs = false, grow = "centre", wrap = "down",
     tickAt = "TOPLEFT", tickSize = ns.TICK_SIZE[3], tickColour = "white", tickFrom = 1, tickEdge = false, tickCustom = "",
     glowProcs = false, onlyShort = false, keepColour = false, hidePet = false, hideOutside = false,
-    missingColour = false, debuffKeys = false, anyCaster = false, closeGaps = false }
+    missingColour = false, debuffKeys = false, anyCaster = false, closeGaps = false,
+    hideMounted = false, hideTaxi = false, hideResting = false, hideForm = false, hideNoTarget = false, hideForms = "",
+    hideMatch = "any" }
 -- A bar setting only some bars have, and which: Glow for more procs and Show
 -- only when I can't afford it are a cooldown bar's (Cooldowns, Utility, and
 -- their extra bars). On any other bar a string's is left out and counted,
@@ -383,8 +390,8 @@ local LAYOUT_DEFAULTS = { on = false, gap = ns.ROW_GAP[3], spacing = ns.ICON_GAP
 -- bar -> name -> true), each entry's own ticks (ns.SHARE_TICKS, each under
 -- its letter: k Count ticks, o Glow when missing, v Glow while active, h
 -- Others only, d Dim until Warn at, e the entry a joined icon shows while
--- none is up, u Hide with my pet, b Only in instances, C Cooldown only
--- (every small letter was taken by then); bar -> name ->
+-- none is up, u Hide with my pet, b Only in instances, C Cooldown only, M
+-- Mine only (every small letter was taken by then); bar -> name ->
 -- true), how big the buffs' glows while up
 -- are (s: Glow size, a percent), each entry's sound (y: bar -> name ->
 -- sound key, Play a sound) and the aura bars' entries coloured by time
@@ -432,12 +439,14 @@ end
 -- kind that has it: Count ticks a tick pace in the game's data (Buffs.lua
 -- ns.TICK_PERIODS, every class's), Others only a hand's enchant, Glow while
 -- active a buff in its icon, and on a Buffs bar Dim until Warn at too (the
--- panel greys both for weapon enchants alone). So an edited string can't
--- tick any of them where it would do nothing. (key: its bar; list and
--- joins: that bar's.)
+-- panel greys both for weapon enchants alone), and Mine only any entry but a
+-- weapon enchant (which plays no sound). So an edited string can't tick any
+-- of them where it would do nothing. (key: its bar; list and joins: that
+-- bar's.)
 local NEEDS = {
     countTicks = function(name) return ns.Bars ~= nil and ns.Bars:TickPace(name) ~= nil end,
     handOthers = function(name) return ns.Spells.HAND_KEYS ~= nil and ns.Spells.HAND_KEYS[name] == true end,
+    mineOnly = function(name) return not Enchant(name) end,
     glowActive = function(name, key, list, joins) return ns.BAR_KIND[key] ~= "buff" or IconHasBuff(list, joins, name) end,
     dimUntilWarn = function(name, key, list, joins) return ns.BAR_KIND[key] ~= "buff" or IconHasBuff(list, joins, name) end,
 }
@@ -504,7 +513,11 @@ end
 -- bar's as it is, and says nothing else, as the Debuffs bars' and the rest
 -- travelled before it. A Debuffs bar's Light up for anyone's debuffs (a
 -- player's idea) is carried from then too, so the same strings leave yours
--- alone.
+-- alone. And the vertical power bar's and combo points' look (side, width,
+-- standing as a column: a player's idea), carried only since the update
+-- after 1.10.23; the vertical power bar's own tick is a part. Each bar's
+-- Hide when (a player's idea) is carried from then too, so a string from
+-- 1.10.23 or before leaves every bar's as it is.
 local CARRIED_AFTER = "1.10.13"
 local HEIGHT_AFTER = "1.10.14"
 local SOUND_AFTER = "1.10.15"
@@ -516,17 +529,27 @@ local NEW_LOOK = { "pulseResets" }
 local NEWER_LOOK = { "pulseProcSound" }
 local NEWEST_LOOK = { "prdOwnWidth", "prdWidth", "prdComboHeight", "prdComboAt" }
 local NEW_COOLDOWN = { "tickAt", "tickSize", "tickColour", "tickFrom", "tickEdge", "tickCustom" }
+local VERTICAL_AFTER = "1.10.23"
+local VERTICAL_LOOK = { "prdComboColumn", "prdComboSide", "prdVertSide", "prdVertWidth", "prdVertHeight", "prdHideFlat" }
+local HIDE_BAR = { "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideForms", "hideNoTarget", "hideMatch" }
 local function Kept(version)
-    if ns.CompareVersions(version, BUFF_COLOUR_AFTER) == 1 then return nil end
-    -- A string after 1.10.20 carries everything; up to it, only a Buffs
-    -- bar's In colour is left as it is, and up to 1.10.18 the rest too.
+    if ns.CompareVersions(version, VERTICAL_AFTER) == 1 then return nil end
+    -- A string after 1.10.23 carries everything; up to it, the vertical
+    -- bars' look and every bar's Hide when are left as they are, up to
+    -- 1.10.20 a Buffs bar's In colour too, and up to 1.10.18 the rest too.
+    local keep = { look = {}, bars = {} }
+    for _, key in ipairs(VERTICAL_LOOK) do keep.look[key] = true end
+    for _, key in ipairs(ns.ALL_BAR_KEYS) do
+        keep.bars[key] = {}
+        for _, field in ipairs(HIDE_BAR) do keep.bars[key][field] = true end
+    end
+    if ns.CompareVersions(version, BUFF_COLOUR_AFTER) == 1 then return keep end
     local colour = ns.CompareVersions(version, COLOUR_AFTER) ~= 1
     local older = ns.CompareVersions(version, CARRIED_AFTER) ~= 1
     local tall = ns.CompareVersions(version, HEIGHT_AFTER) ~= 1
     local quiet = ns.CompareVersions(version, SOUND_AFTER) ~= 1
     local ideas = ns.CompareVersions(version, IDEAS_AFTER) ~= 1
     local stacks = ns.CompareVersions(version, STACKS_AFTER) ~= 1
-    local keep = { look = {}, bars = {} }
     if stacks then
         keep.look.bigStacks, keep.look.prdHideSpent = true, true
         for _, key in ipairs(ns.TOTEM_LOOK) do keep.look[key] = true end
@@ -541,7 +564,7 @@ local function Kept(version)
         for _, key in ipairs(NEW_LOOK) do keep.look[key] = true end
     end
     for _, key in ipairs(ns.ALL_BAR_KEYS) do
-        local own = {}
+        local own = keep.bars[key] -- (Hide when's, above)
         -- A Buffs bar's In colour and a Debuffs bar's Light up for anyone's
         -- debuffs: since 1.10.20 too.
         if ns.BAR_KIND[key] == "buff" then own.missingColour = true end
@@ -624,7 +647,7 @@ local function Setup(g, Skip, swap, version)
         local check = LAYOUT_CHECKS[field]
         if check then
             if check(value) then layout[field] = value else Skip() end
-        elseif field ~= "above" and field ~= "below" and field ~= "hidden" then
+        elseif field ~= "above" and field ~= "below" and field ~= "hidden" and field ~= "beside" then
             Skip()
         end
     end
@@ -636,9 +659,12 @@ local function Setup(g, Skip, swap, version)
         end
         layout[place] = rows
     end
-    layout.hidden = {}
-    for key, out in pairs(Table(saved.hidden)) do
-        if BarKey(key) and out == true then layout.hidden[key] = true else Skip() end
+    -- Taken out, and (only if any do) sharing the row of the bar before them.
+    for _, field in ipairs({ "hidden", saved.beside ~= nil and "beside" or nil }) do
+        layout[field] = {}
+        for key, on in pairs(Table(saved[field])) do
+            if BarKey(key) and on == true then layout[field][key] = true else Skip() end
+        end
     end
     -- Tracked Bar colours (k), and for each in Custom its own colour (h).
     local count, hexes = 0, Table(g.h)
@@ -1089,6 +1115,10 @@ local function SetupNow()
     end
     layout.above, layout.below = Entries(saved.above), Entries(saved.below) -- (the Totems bar's row too; its settings are in the look)
     for key in pairs(saved.hidden) do layout.hidden[key] = true end
+    if next(saved.beside) then
+        layout.beside = {}
+        for key in pairs(saved.beside) do layout.beside[key] = true end
+    end
     local picked, custom, hexes = ns.BarColours()
     for id, colour in pairs(picked) do
         if ID(id) then colours[id] = colour end

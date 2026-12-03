@@ -7,7 +7,8 @@
 -- to your widest row or a width of your own (Resource.lua). A bar dragged by
 -- hand leaves the layout. A shaman's Totems bar can take a row too (Stack it
 -- with my bars, on its page: ns.TOTEM_ROW), placed like a bar's but with its
--- own size and icons across, set on its page.
+-- own size and icons across, set on its page. Two bars can share a row, side
+-- by side (layout.beside), and a layout of your own can be saved by name.
 local _, ns = ...
 
 local L = {}
@@ -225,6 +226,43 @@ local function Placed(layout, place)
     return keys
 end
 
+-- The same as the rows you see (a player's idea): one bar, or two sharing a
+-- row side by side. A bar sharing (layout.beside) goes with the one right
+-- before it in the list; while that one's taken out, it has the row alone.
+local function Lines(layout, place)
+    local lines, before = {}, nil
+    for _, key in ipairs(layout[place]) do
+        if In(layout, key) then
+            local line = lines[#lines]
+            if layout.beside[key] and line and line[1] == before then
+                line[2] = key
+            else
+                lines[#lines + 1] = { key }
+            end
+        end
+        before = key
+    end
+    return lines
+end
+L.Lines = Lines -- and for the Layout page's drawing
+
+-- The bar sharing this one's row, and whether that's to its left; or nil.
+function L:Partner(key)
+    local layout = ns.LayoutData()
+    for _, place in ipairs({ "above", "below" }) do
+        for _, line in ipairs(Lines(layout, place)) do
+            if line[2] == key then return line[1], true end
+            if line[2] and line[1] == key then return line[2], false end
+        end
+    end
+end
+
+-- The room between two bars sharing a row: Row spacing, or Icon spacing
+-- while that's more.
+function L.Between(layout)
+    return math.max(layout.gap, layout.spacing)
+end
+
 -- How wide the Totems bar's row is: its spots across, at their size.
 local function TotemsWidth()
     local data = ns.Totems:Data()
@@ -238,13 +276,18 @@ end
 function L:WidestRow()
     local layout, widest = ns.LayoutData(), 0
     for _, place in ipairs({ "above", "below" }) do
-        for _, key in ipairs(Placed(layout, place)) do
-            local data = key ~= ns.TOTEM_ROW and ns.BarData(key)
-            if not data then
-                widest = math.max(widest, TotemsWidth())
-            elseif type(data.spells) == "table" and #data.spells > 0 then
-                widest = math.max(widest, data.perRow * ns.IconSize(data) + (data.perRow - 1) * data.spacing)
+        for _, line in ipairs(Lines(layout, place)) do
+            local wide
+            for _, key in ipairs(line) do
+                local data, own = key ~= ns.TOTEM_ROW and ns.BarData(key), nil
+                if not data then
+                    own = TotemsWidth()
+                elseif type(data.spells) == "table" and #data.spells > 0 then
+                    own = data.perRow * ns.IconSize(data) + (data.perRow - 1) * data.spacing
+                end
+                if own then wide = wide and wide + L.Between(layout) + own or own end
             end
+            widest = math.max(widest, wide or 0)
         end
     end
     return widest > 0 and widest or nil
@@ -275,6 +318,58 @@ local function LetGo()
     ns.Totems:Place()
 end
 
+-- The vertical power bar and combo points (a player's idea) stand beside
+-- your bars (Resource.lua R:PlaceVertical): your bars' outer edges from the
+-- middle of the screen, the display's to start with, then each row's as
+-- it's placed, and the layout's space between rows to keep from them.
+-- Without a layout, the display's alone.
+local function Span(display, gap)
+    return { left = display.x - display.width / 2, right = display.x + display.width / 2,
+        top = display.y + display.height / 2, bottom = display.y - display.height / 2, gap = gap or 0 }
+end
+
+-- A row's width, centred on the display, or a bar beside it (x is its
+-- inner edge, top its top), taken into the edges.
+local function Across(span, x, width)
+    if type(width) ~= "number" or width <= 0 then return end
+    span.left, span.right = math.min(span.left, x - width / 2), math.max(span.right, x + width / 2)
+end
+
+local function Aside(span, side, x, top, bar)
+    local width, height = bar:GetWidth(), bar:GetHeight()
+    if type(width) ~= "number" or type(height) ~= "number" or width <= 0 then return end
+    if side == "left" then span.left = math.min(span.left, x - width) else span.right = math.max(span.right, x + width) end
+    span.top, span.bottom = math.max(span.top, top), math.min(span.bottom, top - height)
+end
+
+local function RowWidth(key)
+    local bar = key == ns.TOTEM_ROW and ns.Totems.bar or ns.Bars:Get(key)
+    return bar and bar:GetWidth()
+end
+
+-- A spot under your bars for another addon to sit in
+-- (ForeverEnhancedCooldownManagerAPI.DockAnchor, for Forever Enhanced Mana
+-- Bar, 2 Dec 2026): a frame of this addon's own on the screen, as wide as
+-- your bars and level with their foot, moved each time they're stacked.
+-- Nothing is drawn on it and it takes no mouse.
+local function Dock(span)
+    if not span then return end
+    local dock = ns.dockFrame
+    if not dock then
+        dock = CreateFrame("Frame", nil, UIParent)
+        dock:EnableMouse(false)
+        ns.dockFrame = dock
+    end
+    dock:ClearAllPoints()
+    dock:SetPoint("TOPLEFT", UIParent, "CENTER", span.left, span.bottom)
+    dock:SetSize(math.max(1, span.right - span.left), 1)
+end
+
+local function Upright(span)
+    Dock(span)
+    if ns.Resource and ns.Resource.PlaceVertical then ns.Resource:PlaceVertical(span) end
+end
+
 function L:Stack()
     -- Combo points onto the display or off it first, should it have just
     -- been switched on or off.
@@ -283,6 +378,8 @@ function L:Stack()
         if ns.Resource then ns.Resource:Match() end
         if ns.CastBar then ns.CastBar:Place() end
         LetGo()
+        local display, layout = self:Display(), ns.LayoutData()
+        Upright(display and Span(display, layout and layout.gap) or nil)
         return false
     end
     if InCombatLockdown() then self.pending = true end
@@ -328,32 +425,64 @@ function L:Stack()
     end
     local y = display.y + display.height / 2 + gap
     if ns.CastBar then y = y + ns.CastBar:RoomAbove(display) end
-    local above = Placed(layout, "above")
-    for i = #above, 1, -1 do
-        local key, room = above[i], nil
-        if key == ns.TOTEM_ROW then
-            room = Totems("BOTTOM", y)
-        else
-            local data = Grow(key, "centre", "up")
-            -- Names hang under the icons, so the bar sits above them.
-            B:PlaceAt(key, "BOTTOM", display.x, y + Names(data))
-            room = Room(key, data)
+    local span = Span(display, gap)
+    span.top = y - gap
+    -- A row, its edge nearest the display at `at`: its room, if it has any,
+    -- with how wide it is taken into the edges. Two bars sharing it grow away
+    -- from the room between them, the pair centred; one with nothing on it
+    -- leaves the other the row.
+    local function Line(line, edge, wrap, at)
+        local up = edge == "BOTTOM"
+        if line[1] == ns.TOTEM_ROW then
+            local room = Totems(edge, at)
+            if room then Across(span, display.x, RowWidth(line[1])) end
+            return room
         end
-        if room then y = y + room + gap end
+        local pair = line[2] ~= nil
+        for _, key in ipairs(line) do pair = pair and Room(key, ns.BarData(key)) ~= nil end
+        if not pair then
+            local most
+            for _, key in ipairs(line) do
+                local data = Grow(key, "centre", wrap)
+                -- Names hang under the icons, so the bar sits above them.
+                B:PlaceAt(key, edge, display.x, up and at + Names(data) or at)
+                local room = Room(key, data)
+                if room then
+                    Across(span, display.x, RowWidth(key))
+                    most = math.max(most or 0, room)
+                end
+            end
+            return most
+        end
+        local left, right = Grow(line[1], "left", wrap), Grow(line[2], "right", wrap)
+        local names, between = math.max(Names(left), Names(right)), L.Between(layout)
+        local base = up and at + names or at
+        local leftWide, rightWide = RowWidth(line[1]) or 0, RowWidth(line[2]) or 0
+        local wide = leftWide + between + rightWide
+        local x = display.x - wide / 2
+        B:PlaceAt(line[1], edge .. "RIGHT", x + leftWide, base)
+        B:PlaceAt(line[2], edge .. "LEFT", x + leftWide + between, base)
+        Across(span, display.x, wide)
+        return math.max(B:Get(line[1]):GetHeight(), B:Get(line[2]):GetHeight()) + names
+    end
+    local above = Lines(layout, "above")
+    for i = #above, 1, -1 do
+        local room = Line(above[i], "BOTTOM", "up", y)
+        if room then
+            span.top = y + room
+            y = y + room + gap
+        end
     end
     local bottom = display.y - display.height / 2
     if ns.CastBar then bottom = ns.CastBar:Under(display) end
+    span.bottom = bottom
     y = bottom - gap
-    for _, key in ipairs(Placed(layout, "below")) do
-        local room
-        if key == ns.TOTEM_ROW then
-            room = Totems("TOP", y)
-        else
-            local data = Grow(key, "centre", "down")
-            B:PlaceAt(key, "TOP", display.x, y)
-            room = Room(key, data)
+    for _, line in ipairs(Lines(layout, "below")) do
+        local room = Line(line, "TOP", "down", y)
+        if room then
+            span.bottom = y - room
+            y = y - room - gap
         end
-        if room then y = y - room - gap end
     end
     for _, side in ipairs({ "left", "right" }) do
         local key = layout[side]
@@ -361,27 +490,38 @@ function L:Stack()
             local data = Grow(key, side, "down")
             local x = side == "left" and display.x - display.width / 2 - gap or display.x + display.width / 2 + gap
             -- (The first row's middle level with the display's: as tall as its icons, Icon height.)
-            B:PlaceAt(key, side == "left" and "TOPRIGHT" or "TOPLEFT", x, display.y + ns.IconHeight(data, ns.IconSize(data)) / 2)
+            local top = display.y + ns.IconHeight(data, ns.IconSize(data)) / 2
+            B:PlaceAt(key, side == "left" and "TOPRIGHT" or "TOPLEFT", x, top)
+            local bar = B:Get(key)
+            if bar and (bar.count > 0 or B:IsUnlocked()) then Aside(span, side, x, top, bar) end
         end
     end
     if held then self.totemsPlaced = true else LetGo() end
+    Upright(span)
     return true
+end
+
+-- What a layout changes on each bar, as it is now.
+local function BarsNow()
+    local bars = {}
+    for _, key in ipairs(ns.BAR_KEYS) do
+        local data, saved = ns.BarData(key), {}
+        for _, field in ipairs(FIELDS) do saved[field] = data[field] end
+        bars[key] = saved
+    end
+    return bars
 end
 
 -- Everything a layout changes, for Undo.
 local function Snapshot()
-    local copy = { bars = {}, useBars = ns.Get("useBars") }
-    for _, key in ipairs(ns.BAR_KEYS) do
-        local data, saved = ns.BarData(key), {}
-        for _, field in ipairs(FIELDS) do saved[field] = data[field] end
-        copy.bars[key] = saved
-    end
+    local copy = { bars = BarsNow(), useBars = ns.Get("useBars") }
     local layout = ns.LayoutData()
-    local hidden = {}
+    local hidden, beside = {}, {}
     for key in pairs(layout.hidden) do hidden[key] = true end
+    for key in pairs(layout.beside) do beside[key] = true end
     copy.layout = { on = layout.on, preset = layout.preset, base = layout.base, above = Copy(layout.above),
         below = Copy(layout.below), left = layout.left, right = layout.right, gap = layout.gap,
-        spacing = layout.spacing, hidden = hidden }
+        spacing = layout.spacing, hidden = hidden, beside = beside }
     return copy
 end
 
@@ -395,7 +535,7 @@ function L:Apply(key)
     self.undo, self.moved = Snapshot(), nil
     local totems = self:TotemsStacked()
     local layout = ns.LayoutData()
-    layout.above, layout.below, layout.left, layout.right = {}, {}, nil, nil
+    layout.above, layout.below, layout.left, layout.right, layout.beside = {}, {}, nil, nil, {}
     for _, row in ipairs(preset.rows) do
         local data = ns.BarData(row.bar)
         data.perRow, data.spacing = row.across, layout.spacing
@@ -533,11 +673,14 @@ end
 
 -- Whether swapping these two rows moves the Totems bar's past the display
 -- instead: it never goes beside it, so with a row beside the display it
--- goes past it (and past the rows beside it), which stay.
+-- goes past it (and past the rows beside it), which stay. With two bars
+-- sharing the row on the display's other side, it goes past it too.
 function L:Hops(key, other)
-    local layout = ns.LayoutData()
-    return (key == ns.TOTEM_ROW or other == ns.TOTEM_ROW) and (layout.left == key or layout.right == key
-        or layout.left == other or layout.right == other)
+    if key ~= ns.TOTEM_ROW and other ~= ns.TOTEM_ROW then return false end
+    local layout, bar = ns.LayoutData(), key == ns.TOTEM_ROW and other or key
+    if layout.left == bar or layout.right == bar then return true end
+    return self:Partner(bar) ~= nil
+        and (IndexOf(layout.above, bar) ~= nil) ~= (IndexOf(layout.above, ns.TOTEM_ROW) ~= nil)
 end
 
 -- What swapping two bars' rows does to how many fit across each: rows keep
@@ -570,20 +713,125 @@ function L:Swap(key, delta)
         self:Stack()
         return true, "Totems moved " .. (from == "above" and "down" or "up") .. " past the display."
     end
-    local function Trade(value)
-        if value == key then return other elseif value == other then return key end
-        return value
+    local partner = self:Partner(other)
+    local function Switch(a, b)
+        local function Trade(value)
+            if value == a then return b elseif value == b then return a end
+            return value
+        end
+        for _, place in ipairs({ "above", "below" }) do
+            for i, value in ipairs(layout[place]) do layout[place][i] = Trade(value) end
+        end
+        layout.left, layout.right = Trade(layout.left), Trade(layout.right)
     end
-    for _, place in ipairs({ "above", "below" }) do
-        for i, value in ipairs(layout[place]) do layout[place][i] = Trade(value) end
-    end
-    layout.left, layout.right = Trade(layout.left), Trade(layout.right)
+    Switch(key, other)
     if key ~= ns.TOTEM_ROW and other ~= ns.TOTEM_ROW then
-        local a, b = ns.BarData(key), ns.BarData(other)
+        local a, b, beside = ns.BarData(key), ns.BarData(other), layout.beside
         a.perRow, b.perRow = b.perRow, a.perRow
+        -- A shared row stays shared, by the bars on it now.
+        beside[key], beside[other] = beside[other], beside[key]
+    elseif key == ns.TOTEM_ROW and partner then
+        Switch(key, partner) -- past both bars of a shared row
     end
     ns.Bars:Rebuild()
-    return true, self:Name(key) .. " and " .. self:Name(other) .. " swapped rows." .. self:Widths(key, other)
+    return true, self:Name(key) .. " and " .. self:Name(other) .. (partner == key and " swapped places." or " swapped rows.")
+        .. self:Widths(key, other)
+end
+
+-- Two bars on one row (a player's idea): whether this bar can share the row
+-- above it, on its side of the display, or go back to a row of its own.
+-- True, and the bar it would join or leave; or false, and why not.
+function L:CanPair(key)
+    local layout, partner = ns.LayoutData(), self:Partner(key)
+    if partner then return true, partner end
+    local place = IndexOf(layout.above, key) and "above" or IndexOf(layout.below, key) and "below"
+    if not place then return false, "A bar beside the display can't share a row." end
+    local before
+    for _, line in ipairs(Lines(layout, place)) do
+        if line[1] == key then break end
+        before = line
+    end
+    if not before then
+        return false, self:Name(key) .. " is the first row " .. place .. " the display: no row over it to share."
+    end
+    if before[1] == ns.TOTEM_ROW then return false, "The Totems bar keeps its row to itself." end
+    if before[2] then return false, "The row over it already has two bars." end
+    return true, before[1]
+end
+
+function L:Pair(key)
+    if InCombatLockdown() then return false, "Finish combat first." end
+    local can, other = self:CanPair(key)
+    if not can then return false, other end
+    local partner, left = self:Partner(key)
+    local layout = Edited()
+    if partner then
+        layout.beside[left and key or partner] = nil
+    else
+        local list = IndexOf(layout.above, key) and layout.above or layout.below
+        table.remove(list, IndexOf(list, key))
+        table.insert(list, IndexOf(list, other) + 1, key)
+        layout.beside[key] = true
+    end
+    ns.Bars:Rebuild()
+    if partner then return true, self:Name(key) .. " and " .. self:Name(partner) .. " have a row each again." end
+    return true, self:Name(key) .. " shares a row with " .. self:Name(other) .. "."
+end
+
+-- Layouts of your own, saved by name (a player's idea): your rows as they
+-- are now, or your bars where you dragged them, and how many fit across
+-- each. Your spells and icon sizes aren't part of it. Every character's.
+local function Saved(name)
+    for i, saved in ipairs(ns.SavedLayouts()) do
+        if saved.name:lower() == name:lower() then return saved, i end
+    end
+end
+
+function L:HasSaved(name)
+    return Saved(name) ~= nil
+end
+
+function L:Save(name)
+    name = (name or ""):match("^%s*(.-)%s*$")
+    if name == "" then return false, "Type a name for it first." end
+    if #name > ns.LAYOUT_NAME_MOST then return false, "That name is too long." end
+    local list, _, at = ns.SavedLayouts(), Saved(name)
+    if not at and #list >= ns.LAYOUTS_MOST then
+        return false, "You have " .. ns.LAYOUTS_MOST .. " saved. Delete one first."
+    end
+    local layout = ns.CopyLayout(ns.LayoutData())
+    layout.display = nil -- where the display was last seen isn't part of it
+    list[at or #list + 1] = { name = name, bars = BarsNow(), layout = layout }
+    return true, name .. " is saved."
+end
+
+function L:UseSaved(name)
+    if InCombatLockdown() then return false, "Finish combat first." end
+    local saved = Saved(name)
+    if not saved then return false end
+    self.undo, self.moved = Snapshot(), nil
+    for key, fields in pairs(saved.bars) do
+        if ns.BAR_NAMES[key] and ns.HasBar(key) and type(fields) == "table" then
+            local data = ns.BarData(key)
+            for _, field in ipairs(FIELDS) do data[field] = fields[field] end
+            ns.BarData(key)
+        end
+    end
+    local layout, copy = ns.LayoutData(), ns.CopyLayout(saved.layout)
+    copy.display = layout.display
+    for field in pairs(layout) do layout[field] = nil end
+    for field, value in pairs(copy) do layout[field] = value end
+    ns.LayoutData()
+    local note = not ns.Bars:Enabled() and ns.SetBars(true) or nil
+    ns.Bars:Rebuild()
+    return true, note or (saved.name .. " is set up.")
+end
+
+function L:DeleteSaved(name)
+    local saved, at = Saved(name)
+    if not saved then return false end
+    table.remove(ns.SavedLayouts(), at)
+    return true, saved.name .. " is deleted."
 end
 
 -- The Totems bar's row ---------------------------------------------------------------------
@@ -631,7 +879,7 @@ function L:MoveDisplay(delta)
     if not self:CanMoveDisplay(delta) then return false end
     local layout = Edited()
     local moved
-    repeat
+    local function Move()
         if delta < 0 then
             moved = table.remove(layout.above)
             table.insert(layout.below, 1, moved)
@@ -639,7 +887,11 @@ function L:MoveDisplay(delta)
             moved = table.remove(layout.below, 1)
             table.insert(layout.above, moved)
         end
-    until In(layout, moved)
+    end
+    repeat Move() until In(layout, moved)
+    -- A bar sharing that row goes with it.
+    local after = layout.below[1]
+    if delta < 0 and layout.beside[moved] or delta > 0 and after and layout.beside[after] then Move() end
     self:Stack()
     return true
 end

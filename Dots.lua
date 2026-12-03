@@ -966,6 +966,7 @@ local function Look(anchor)
         count:SetFontObject(Style:Count(anchor.size or 28))
         button:SetApplicationCount(count)
         anchor.parts = { cooldown = cooldown, count = count, icon = icon }
+        anchor.counted = anchor.size or 28 -- what the count was made at (FitCount)
     end
 end
 
@@ -1223,6 +1224,40 @@ local function Place()
     frame:SetPoint(point, UIParent, "CENTER", ns.Get("dotX"), ns.Get("dotY"))
 end
 
+-- The stack count on the game's icon, sized to the row's icon. That count is
+-- a font string of ours handed to the game's icon (Look), and once handed it
+-- is the game's: every custom aura icon is made to refuse addon code while
+-- auras are secret, which is the whole of a fight
+-- (DenyTaintedAccessWhenAurasAreSecret, Blizzard_CustomAuraContainer.lua),
+-- and the rest of the addon sets the game's icons out of a fight only for
+-- that reason (Buffs.lua, IconAuras.lua). This file did it on every lay-out,
+-- in a fight too, and before the row was shown: the refusal stopped Lay with
+-- the anchor already moved, so the game's icon sat on the row's spot while the
+-- row itself, its name, bar, seconds and figure, never showed, and the cast
+-- that laid it out stopped before its draw, its clock and its opacity (Squirt,
+-- 27 Nov 2026: "6 seconds for it to pop up and it only did an icon"). So in a
+-- fight it waits for the fight to end (state.pending.counts), out of one it is
+-- only set when the size really changed, and even then a refusal is kept
+-- quiet: the count's size is the one thing on a row that can wait.
+local function Sealed()
+    if InCombatLockdown() or state.inCombat then return true end
+    local secrets = C_Secrets
+    local ask = type(secrets) == "table" and secrets.ShouldAurasBeSecret
+    if type(ask) ~= "function" then return false end
+    local ok, secret = pcall(ask)
+    return not (ok and Open(secret) and secret == false)
+end
+
+local function FitCount(anchor, size)
+    local count = anchor.parts and anchor.parts.count
+    if not count or anchor.counted == size then return end
+    if Sealed() then
+        state.pending.counts = true
+        return
+    end
+    if pcall(count.SetFontObject, count, Style:Count(size)) then anchor.counted = size end
+end
+
 -- Every row sized, placed and filled in as chosen. Called when the list
 -- changes and when a choice on the page does, in a fight as well as out of
 -- one: every frame here is ours.
@@ -1280,6 +1315,10 @@ local function Lay()
             row.name:SetText(entry.name)
             row.time:SetShown(timer)
             row.damage:SetShown(figures)
+            -- The row is shown before anything of the game's icon is touched,
+            -- so nothing the game refuses there can ever keep the row itself
+            -- off screen (FitCount, below).
+            row:Show()
             -- The icon is the container's where that spell has a slot: its
             -- anchor comes here and our own picture stays out of the way.
             -- Where it has none (one a hit set off, or a game without the
@@ -1290,12 +1329,11 @@ local function Lay()
                 anchor:SetSize(size, size)
                 anchor:ClearAllPoints()
                 anchor:SetPoint("CENTER", row.icon, "CENTER")
-                if anchor.parts then anchor.parts.count:SetFontObject(Style:Count(size)) end
                 row.icon:SetTexture(nil)
+                FitCount(anchor, size)
             else
                 row.icon:SetTexture(entry.icon or 134400)
             end
-            row:Show()
         end
     end
     -- An anchor whose spell is not in the list goes out of sight.
@@ -1321,10 +1359,21 @@ local function Seconds(row, left)
     if left == nil then
         row.time:SetText("")
     elseif left >= 10 then
-        row.time:SetText(("%d"):format(left))
+        -- Whole seconds by math.floor rather than by leaving %d to cut the
+        -- fraction off, which a stricter Lua refuses outright.
+        row.time:SetText(("%d"):format(math.floor(left)))
     else
         row.time:SetText(("%.1f"):format(left))
     end
+end
+
+-- The school a row's own spell deals its damage in, out of its own text (its
+-- reading, kept per spell ID and never asked for in a fight), or nothing
+-- where its text named none. A spell a hit sets off still has its school
+-- read here, since the colour is not a figure.
+local function SchoolOf(entry)
+    local reading = Figures(entry.id)
+    return reading and reading.school or nil
 end
 
 -- Each row drawn again off our clock: its bar's share of the time left, its
@@ -1339,6 +1388,10 @@ local function Draw(now)
     -- purple and went amber the moment Immolate was cast beside it (seen in
     -- game 27 Nov 2026). A colour chosen by hand still paints every row the
     -- same, which is what picking one means.
+    -- Each row's school is its own spell's reading's (SchoolOf). The first
+    -- fix for the above looked it up as entry.school, which nothing ever
+    -- set, so every row fell back to the physical colour and a shadow spell
+    -- like Bane of Agony did not draw as shadow (Squirt, 27 Nov 2026).
     local key = ns.ColourKey("dotBandColour")
     local colour = D:Colour("dotBandColour", key)
     local amber = ns.Get("dotAmber") == true
@@ -1347,7 +1400,7 @@ local function Draw(now)
         if entry then
             local left = Left(entry, now)
             local going = amber and left ~= nil and left <= AMBER_AT
-            local own = key == "default" and D.SCHOOLS[entry.school or D.NO_SCHOOL] or colour
+            local own = key == "default" and D.SCHOOLS[SchoolOf(entry) or D.NO_SCHOOL] or colour
             local shade = going and AMBER or own
             row.bar:SetMinMaxValues(0, entry.lasts or 1)
             row.bar:SetValue(left or entry.lasts or 1)
@@ -1682,6 +1735,11 @@ local function OnEvent(self, event, unit, _, id)
     elseif event == "PLAYER_REGEN_ENABLED" then
         state.inCombat = false
         if state.pending.slots then Slots() end
+        -- A count on the game's icons that a fight held back (FitCount).
+        if state.pending.counts then
+            state.pending.counts = nil
+            Lay()
+        end
         state.tries = 0
         Reconcile()
         -- Anything the fight would not let us read, read now: a change that

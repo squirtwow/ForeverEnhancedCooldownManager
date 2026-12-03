@@ -1866,7 +1866,7 @@ end)()
     local box = FECMTour
     Step(w, 0)
     Equal(tostring(db.helpSeen) .. " " .. S[box.title].text .. " " .. S[box.count].text .. " | " .. Nudge(w),
-        "true THE LOOK 1 of 8 | false false", "? clicked: the Look page's walkthrough, the pulse and note gone, saved")
+        "true THE LOOK 1 of 9 | false false", "? clicked: the Look page's walkthrough, the pulse and note gone, saved")
     box.skip:Click()
     Step(w, 0)
     Equal(Nudge(w) .. " " .. tostring(w.helpNudge.driver:IsVisible()), "false false false", "gone for good after it")
@@ -2384,6 +2384,156 @@ end)()
     Equal(#printed, 0, "no errors")
 end)()
 
+-- The side menu as tiles (Squirt's pick, 2 Dec 2026) ----------------------------------------------
+-- Bars 39 high on a 41 step, a + Add a bar line under each kind as before;
+-- Look to General, and the pages under More, as tiles two to a row (80 x
+-- 26 at 8 and 92, rows 28 apart), flowing with no gap where a page isn't
+-- there. With every page under More (a shaman's Totems too) and a + under
+-- all four bars, it all fits: 486 of the list's 489, nothing scrolls,
+-- nothing on What's new. Each tile opens its page and only it is lit.
+-- More bars: rows shorter first, the list scrolling only past that.
+;(function()
+    -- Where each tile sits in the list (x,y down from the list's top), and
+    -- the list's own fit checks.
+    local function Tiles(w, keys)
+        local out = {}
+        for _, key in ipairs(keys) do
+            local item = w.nav[key]
+            if item then
+                local p = S[item].points[1]
+                out[#out + 1] = ("%s %d,%d %dx%d"):format(key, p[2], -p[3], S[item].width, S[item].height)
+            end
+        end
+        return table.concat(out, ", ")
+    end
+    -- How far down the list the lowest part under the bars ends, and What's new's top.
+    local function Lowest(w)
+        local lowest = 0
+        for _, part in ipairs(w.under) do
+            local s = S[part[1]]
+            local bottom = -s.points[1][3] + (s.height > 0 and s.height or 12)
+            if bottom > lowest then lowest = bottom end
+        end
+        return lowest, 489 - S[w.news].points[1][3] - S[w.news].height
+    end
+    local ALL = { "look", "layout", "cast", "general", "raid", "pulse", "totems", "fill", "dots" }
+    local function Spells(ns, on)
+        ns.Bars:Assign("Moonfire", on and "cd" or nil)
+        ns.Bars:Assign("Thorns", on and "util" or nil)
+        ns.Bars:SetAura("buff", "Thorns", on)
+        ns.Bars:SetAura("debuff", "Moonfire", on)
+    end
+
+    -- (b) No Totems (a druid): Fill and DoTs move up into its place, no gap.
+    local ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true })
+    for _, timer in ipairs(timers) do timer() end
+    Spells(ns, true)
+    SlashCmdList.FECM("")
+    local w = FECMFrame
+    local lowest, news = Lowest(w)
+    Equal(Tiles(w, ALL) .. " | " .. tostring(w.barScrolls) .. " " .. w.barRoom .. " " .. w.barHeight .. " | " .. lowest .. " " .. news
+        .. " | " .. Fit.Problems(w.navFrame) .. Fit.BarList(w),
+        "look 8,288 80x26, layout 92,288 80x26, cast 8,316 80x26, general 92,316 80x26, raid 8,367 80x26, pulse 92,367 80x26,"
+        .. " fill 8,395 80x26, dots 92,395 80x26 | false 251 220 | 421 455 | ",
+        "no Totems: two tiles to a row, Fill and DoTs flowing into its place with no gap; the four bars and their + lines fit"
+        .. " (220 in 251), nothing scrolls, all clear of What's new")
+    Equal(#printed, 0, "no errors")
+
+    -- (a) A shaman: all five pages under More.
+    -- (Totems' files, as the .toc loads them, for this window only.)
+    local added = {}
+    local function Add(file, after)
+        for i, name in ipairs(FILES) do
+            if name == after then
+                table.insert(FILES, i + 1, file)
+                added[#added + 1] = file
+                return
+            end
+        end
+    end
+    Add("Totems.lua", "FillBars.lua")
+    Add("TotemsPage.lua", "PulsePage.lua")
+    ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local druid, totemInfo = _G.UnitClass, _G.GetTotemInfo
+    for _, timer in ipairs(timers) do timer() end
+    _G.UnitClass = function() return "Shaman", "SHAMAN", 7 end
+    _G.GetTotemInfo = _G.GetTotemInfo or function() return false, "", 0, 0, 0 end
+    Spells(ns, true)
+    SlashCmdList.FECM("")
+    w = FECMFrame
+    local plus = {}
+    for _, kind in ipairs(ns.BASE_BAR_KEYS) do plus[#plus + 1] = tostring(w.navPlus[kind]:IsVisible()) end
+    lowest, news = Lowest(w)
+    Equal(Tiles(w, ALL) .. " | " .. tostring(w.barScrolls) .. " " .. w.barRoom .. " " .. w.barHeight .. " " .. S[w.nav.cd].height
+        .. " | " .. table.concat(plus, " ") .. " | " .. lowest .. " " .. news .. " " .. (lowest + 489 - news + 3) .. " | "
+        .. Fit.Problems(w.navFrame) .. Fit.BarList(w),
+        "look 8,288 80x26, layout 92,288 80x26, cast 8,316 80x26, general 92,316 80x26, raid 8,367 80x26, pulse 92,367 80x26,"
+        .. " totems 8,395 80x26, fill 92,395 80x26, dots 8,423 80x26 | false 223 220 39 | true true true true | 449 455 486 | ",
+        "a shaman with all five pages under More and a + under each bar: rows 39 high, three rows of tiles, 486 of 489,"
+        .. " nothing scrolls, nothing on What's new or on anything else")
+
+    -- (b, c) Each tile: centred name, the accent's mark along its foot;
+    -- clicked, its page shows and only it is lit.
+    local wrong = {}
+    for _, key in ipairs(ALL) do
+        local item = w.nav[key]
+        local mark = S[item.mark]
+        if Last(item.label, "SetJustifyH") ~= "CENTER" then wrong[#wrong + 1] = key .. "'s name not centred" end
+        if mark.points[1][1] ~= "BOTTOMRIGHT" or mark.points[2][1] ~= "BOTTOMLEFT" or mark.height ~= 2 then
+            wrong[#wrong + 1] = key .. "'s mark not along its foot"
+        end
+        item:Click()
+        local lit = {}
+        for other, nav in pairs(w.nav) do
+            if nav.fill:IsShown() or nav.glow:IsShown() or nav.mark:IsShown() then lit[#lit + 1] = other end
+        end
+        local shown = {}
+        for name, page in pairs(w.pages) do
+            if page:IsShown() then shown[#shown + 1] = name end
+        end
+        if w.selected ~= key or table.concat(lit, " ") ~= key or table.concat(shown, " ") ~= key then
+            wrong[#wrong + 1] = key .. ": " .. w.selected .. ", lit " .. table.concat(lit, " ") .. ", showing " .. table.concat(shown, " ")
+        end
+    end
+    Equal(table.concat(wrong, "; ") .. " | " .. S[w.nav.pulse.label].text .. " | " .. w.nav.pulse.hint, " | Pulse | Cooldown pulse:"
+        .. " a big icon in the middle of your screen when a cooldown is ready.",
+        "every tile's name centred, its mark along its foot; clicked, its own page and only it lit; Pulse on its tile, its full"
+        .. " name in its note")
+
+    -- (d, e) Spells on Cooldowns and Debuffs only: + Add a bar under those
+    -- two. Clicked under Cooldowns: Cooldowns 2 made and opened. Five bars
+    -- with two + lines: every row shorter (37), filling the room, nothing
+    -- scrolling yet; one more bar: rows the least (32), and only then the
+    -- list scrolls, the tiles staying under the bars' room.
+    ns.Bars:Assign("Thorns", nil)
+    ns.Bars:SetAura("buff", "Thorns", false)
+    w:Refresh()
+    local lines = {}
+    for _, kind in ipairs(ns.BASE_BAR_KEYS) do lines[#lines + 1] = tostring(w.navPlus[kind]:IsVisible()) end
+    w.navPlus.cd:Click()
+    local five = table.concat(ns.BAR_KEYS, " ") .. " " .. w.selected .. " " .. tostring(w.nav.cd2.fill:IsShown()) .. " "
+        .. tostring(w.barScrolls) .. " " .. S[w.nav.cd].height .. " " .. S[w.nav.cd2].height .. " " .. S[w.nav.cd.icons[1]].width
+        .. " " .. w.barHeight .. " " .. Tiles(w, { "look" }) .. " " .. Fit.Problems(w.navFrame) .. Fit.BarList(w)
+    w.navPlus.debuff:Click()
+    lowest, news = Lowest(w)
+    Equal(table.concat(lines, " ") .. " | " .. five .. " | " .. table.concat(ns.BAR_KEYS, " ") .. " " .. w.selected .. " "
+        .. tostring(w.barScrolls) .. " " .. S[w.nav.cd].height .. " " .. w.barHeight .. " " .. Tiles(w, { "look" }) .. " "
+        .. tostring(lowest <= news) .. " " .. Fit.Problems(w.navFrame) .. Fit.BarList(w),
+        "true false false true | cd cd2 util buff debuff cd2 true false 37 37 12 223 look 8,291 80x26  | cd cd2 util buff debuff"
+        .. " debuff2 debuff2 true 32 232 look 8,291 80x26 true ",
+        "a + under the two bars with spells; clicked, Cooldowns 2 made and opened; five bars: rows shorter (37, 12 px icons), all"
+        .. " in the room, no scrolling; six: rows 32, the least, and only then the list scrolls; the tiles stay put, clear of"
+        .. " What's new")
+
+    for i = #FILES, 1, -1 do
+        for _, file in ipairs(added) do
+            if FILES[i] == file then table.remove(FILES, i) end
+        end
+    end
+    _G.UnitClass, _G.GetTotemInfo = druid, totemInfo
+    Equal(#printed, 0, "no errors")
+end)()
+
 -- The Cooldown pulse page with Procs too -----------------------------------------------------------
 -- Its tick right under Trinkets and potions too, Master volume moved under
 -- it, the options 156 tall: everything clear of the next control. Its hover
@@ -2638,6 +2788,32 @@ end)()
         "the box shows the font picked in its face; the list has the fonts shipped with the addon too")
     fonts:Click()
     Check("size 14 in Arial Narrow")
+    -- Vertical power bar (a player's idea): its row under the bars' own
+    -- ticks, off to start with, Side and Width greyed and saying why; ticked,
+    -- saved, both usable, each hover in two lines; the panel still fits.
+    do
+        local function G(n) return string.format("%g", n or -1) end
+        local function Clicked(button) S[button].scripts.OnClick(button) end
+        local vertOff = table.concat({ tostring(panel.vertical:GetChecked()), S[panel.vertical.text].text, tostring(panel.vertSide.selected),
+            G(S[panel.vertSide].alpha), S[panel.vertWidth.label].text, tostring(S[panel.vertWidth.value].text), Note(panel.vertWidth) }, " ")
+        Clicked(panel.vertical)
+        Clicked(panel.vertSide.buttons[2])
+        panel.vertWidth:Choose(16)
+        local long = {}
+        for _, control in ipairs({ panel.vertical, panel.vertSide.buttons[1], panel.vertSide.buttons[2], panel.vertWidth }) do
+            local hint = Note(control)
+            if Fit.Wide(hint, "GameFontHighlightSmall") > 2 * S[w.note].width then long[#long + 1] = hint end
+        end
+        Equal(vertOff .. " | " .. table.concat({ tostring(ns.Get("prdVertical")), ns.Get("prdVertSide"), ns.Get("prdVertWidth"),
+            tostring(panel.vertSide.selected), G(S[panel.vertSide].alpha), tostring(S[panel.vertWidth.value].text),
+            Note(panel.vertSide.buttons[2]) }, " ") .. " | " .. table.concat(long, "; "),
+            "false Vertical power bar left 0.35 Width 10 Tick Vertical power bar first. | true right 16 right 1 16 Right of your bars,"
+            .. " nearer than vertical combo points on the same side. | ",
+            "Vertical power bar: off to start, Side and Width greyed saying why; ticked, each saved and usable, every hover in two lines")
+        Check("vertical power bar")
+        Clicked(panel.vertical)
+        Equal(tostring(ns.Get("prdVertical")) .. " " .. G(S[panel.vertSide].alpha), "false 0.35", "unticked: off, greyed again")
+    end
     local healthNote = Note(Row("prdHealthAt").buttons[2])
     PickBar("power")
     Equal(healthNote .. " | " .. Note(Row("prdPowerLeft").buttons[3]) .. " | " .. Note(Row("prdTextNumbers").buttons[2])
@@ -2828,7 +3004,7 @@ end)()
         "the tick's shorter label, Set up right of it, left of the text's tick, inside the choices (1 up), which stay 198 tall")
     Equal(Note(w.combo) .. " | " .. Note(setUp), "Five segments as wide as the display, for rogues and druids in cat form. The game's own go"
         .. " see-through while these show. Set up: their height and spot. | How tall the combo points are, and whether they go under or"
-        .. " over the display.", "the tick's and Set up's hovers")
+        .. " over the display or stand in a column beside your bars.", "the tick's and Set up's hovers")
     setUp:Click()
     local pop = w.comboSetUp
     -- While it's up the window's name stands for it (Escape closes it alone);
@@ -2842,7 +3018,8 @@ end)()
         S[pop.spot.buttons[1].label].text, S[pop.spot.buttons[2].label].text }, " "),
         "true 0.00 4.00 true COMBO POINTS Reset Height Spot Below Above", "under Set up, inside the window, each part named")
     local found = {}
-    local parts = { { pop.title, "heading" }, { pop.reset, "Reset" }, { pop.height, "Height" }, { pop.spotLabel, "Spot" }, { pop.spot, "pills" } }
+    local parts = { { pop.title, "heading" }, { pop.reset, "Reset" }, { pop.height, "Height" }, { pop.spotLabel, "Spot" }, { pop.spot, "pills" },
+        { pop.vertical, "Vertical" }, { pop.sideLabel, "Side" }, { pop.side, "side pills" } }
     for i, part in ipairs(parts) do
         local l, t, r, b = Fit.Rect(part[1])
         if l < pl or r > pr or t < pt or b > pb then found[#found + 1] = part[2] .. " out of the pop-up" end
@@ -2852,10 +3029,16 @@ end)()
     end
     local label, track = S[pop.height.label], S[pop.height.track].points
     if Fit.Wide(label.text, label.template) + 5 + 3 > track[1][2] then found[#found + 1] = "Height's label on its track" end
-    for _, control in ipairs({ pop, pop.reset, pop.height, pop.spot.buttons[1], pop.spot.buttons[2], w.combo, setUp }) do
-        local hint = type(control.hint) == "function" and control.hint(control) or control.hint
-        if Fit.Wide(hint, "GameFontHighlightSmall") > 2 * S[w.note].width then found[#found + 1] = "a hover over two lines: " .. hint end
+    -- (Each hover as it reads in a row and in a column: Vertical, a player's idea.)
+    for _, column in ipairs({ false, true }) do
+        ns.Set("prdComboColumn", column)
+        for _, control in ipairs({ pop, pop.reset, pop.height, pop.spot.buttons[1], pop.spot.buttons[2], w.combo, setUp, pop.vertical,
+            pop.side.buttons[1], pop.side.buttons[2] }) do
+            local hint = type(control.hint) == "function" and control.hint(control) or control.hint
+            if Fit.Wide(hint, "GameFontHighlightSmall") > 2 * S[w.note].width then found[#found + 1] = "a hover over two lines: " .. hint end
+        end
     end
+    ns.Set("prdComboColumn", false)
     Equal(table.concat(found, "; ") .. " | " .. tostring(escape == pop), " | true",
         "every part inside the pop-up and none on another; every hover in two lines; Escape is the pop-up's")
     _G.FECMFrame = escape
@@ -2863,6 +3046,25 @@ end)()
         "As tall as your power bar again, under the display. | How tall the combo points are. Until you move this, they're as tall as"
         .. " your power bar. | Under the display's lowest bar, as before. | Over the display's health bar. Rows above, and your cast"
         .. " bar when it's set above too, go over them.", "each part's hover")
+    -- Vertical (a player's idea): off to start with, the side greyed; ticked,
+    -- the slider's a width, the spot greyed and saying why, the side usable;
+    -- Reset puts it back in a row.
+    local function G(n) return string.format("%g", n or -1) end
+    local before = table.concat({ tostring(pop.vertical:GetChecked()), S[pop.vertical.text].text, S[pop.sideLabel].text,
+        S[pop.side.buttons[1].label].text, S[pop.side.buttons[2].label].text, tostring(pop.side.selected), G(S[pop.side].alpha),
+        Note(pop.side.buttons[1]) }, " ")
+    pop.vertical:Click()
+    local after = table.concat({ tostring(ns.Get("prdComboColumn")), S[pop.height.label].text, G(S[pop.spot].alpha), G(S[pop.side].alpha) }, " ")
+    pop.side.buttons[1]:Click()
+    Equal(before .. " | " .. after .. " | " .. ns.Get("prdComboSide") .. " " .. tostring(pop.side.selected) .. " | " .. Note(pop.height)
+        .. " | " .. Note(pop.spot.buttons[2]) .. " | " .. Note(pop.side.buttons[1]),
+        "false Vertical Side Left Right right 0.35 Tick Vertical first. | true Width 0.35 1 | left left | How wide the column is. Until you"
+        .. " move this, it's as wide as your power bar is tall. | Standing in a column beside your bars: untick Vertical to put them under"
+        .. " or over the display. | Left of your bars. The vertical power bar, on the same side, stands nearer.",
+        "Vertical: the side greyed until ticked; ticked, a width, the spot greyed saying why, the side picked")
+    pop.reset:Click()
+    Equal(tostring(ns.Get("prdComboColumn")) .. " " .. ns.Get("prdComboSide") .. " " .. S[pop.height.label].text .. " "
+        .. tostring(pop.vertical:GetChecked()), "false right Height false", "Reset: back in a row, on the right if ticked again")
     setUp:Click()
     Equal(tostring(pop:IsVisible()) .. " " .. #printed, "false 0", "clicked again, it closes; no errors")
 end)()
@@ -4224,6 +4426,7 @@ end)()
         .. " target, in a fight too. Another player's same debuff plays it too: the game can't tell whose it is.",
         "Play a sound on the Debuffs page too, saying any player's same debuff plays it; ten rows")
     Check(panel, "Debuffs, Play a sound")
+    Equal(tostring(panel.mine:IsVisible()), "false", "no Mine only on the Debuffs page: it's for your own buffs")
     panel.ticks:Click()
     Equal(tostring(B:CountsTicks("debuff", "Moonfire")) .. " " .. tostring(panel.ticks:GetChecked()) .. " " .. tostring(RowOf("Moonfire").ticks:GetChecked()),
         "true true true", "Count ticks from the panel: on the bar, and on its row in the list")
@@ -4597,8 +4800,10 @@ end)()
         .. " | Tick Play a sound first, then pick its sound here.",
         "Play a sound under Glow size, unticked, saying any player's same buff plays it; its sound greyed beside it saying so; the arrows do nothing yet")
     Check(panel, "Buffs, Play a sound")
+    -- (Mine only beside it, greyed until Play a sound is ticked.)
+    local mineGreyed = tostring(panel.mine:IsVisible()) .. " " .. tostring(panel.mine.usable) .. " | " .. Note(panel.mine)
     panel.sound:Click()
-    local soundTicked = table.concat({ tostring(B:AuraSound("buff", "Thorns")), tostring(panel.sound:GetChecked()), S[pick.name].text,
+    local soundTicked =table.concat({ tostring(B:AuraSound("buff", "Thorns")), tostring(panel.sound:GetChecked()), S[pick.name].text,
         tostring(S[pick].alpha), table.concat(heard, ",") }, " ") .. " | " .. Note(pick.back)
     pick.next:Click()
     local stepped = tostring(B:AuraSound("buff", "Thorns")) .. " " .. S[pick.name].text
@@ -4611,6 +4816,24 @@ end)()
         .. " Cooldown pulse page counts here too. | bell Bell | anvil Anvil | 316447 SFX,316493 SFX,316447 SFX,316528 SFX,316528 SFX",
         "ticked: Chime kept and played once; > Bell, played; < twice, Chime then round to Anvil (never None); its name plays it again")
     Check(panel, "Buffs, Play a sound ticked")
+    -- Mine only (Oleg's ask, Squirt's yes, 27 Nov 2026) beside the sound in
+    -- its row: on a Buffs bar, off by default, usable once Play a sound is
+    -- ticked; its hover says, in Squirt's words, that it only works out of
+    -- combat. Ticked, it's kept and Play a sound's hover says so too.
+    local mine = panel.mine
+    local mineShown = table.concat({ tostring(mine:IsVisible()), S[mine.text].text, tostring(mine:GetChecked()), tostring(mine.usable),
+        Row(mine), tostring(Fit.Clear(pick, mine)) }, " ") .. " | " .. Note(mine)
+    mine:Click()
+    local mineTicked = tostring(B:MineOnly("buff", "Thorns")) .. " " .. tostring(mine:GetChecked()) .. " | " .. Note(panel.sound)
+    Check(panel, "Buffs, Mine only ticked")
+    mine:Click()
+    local WHY = " It only works out of combat, since the addon can't see your own buffs during a fight."
+    Equal(mineGreyed .. " | " .. mineShown .. " | " .. mineTicked .. " | " .. tostring(B:MineOnly("buff", "Thorns")),
+        "true false | Tick Play a sound first." .. WHY .. " | true Mine only false true 324," .. (glowY - 28) .. " true | Plays the sound"
+        .. " only when the buff is yours, never for another player's same buff." .. WHY .. " | true true | Plays a sound the moment you"
+        .. " put this buff on yourself, never for another player's. With Mine only ticked it only works out of combat. | false",
+        "Mine only beside the sound: greyed until Play a sound is ticked, then off and usable, saying it only works out of combat;"
+        .. " ticked, kept, and Play a sound's hover says so; unticked again")
     -- Each of its hovers says what it does, within two lines of the footer, no dashes.
     local plain = 0
     for _, control in ipairs({ panel.sound, pick.back, pick.play, pick.next }) do
@@ -5759,6 +5982,214 @@ end)()
     Equal(typed .. " | " .. w.selected .. " " .. tostring(page:IsShown()), "true presets true | presets true",
         "/ccm presets opens the window on Presets, in any case, with spaces round it")
     Equal(#printed, 0, "no errors from Presets")
+end)()
+
+-- Hide when: its button beside Out of combat, and its pop-up -------------------------------------
+-- A player's idea: Hide when, beside each bar's Out of combat choice, opens
+-- a small pop-up of the window's own: Mounted, On a flight path, Resting, No
+-- target, In a form (a druid's forms under it to pick, greyed until it's
+-- ticked), and Any of these or All of these. Every piece inside it and none
+-- on another, the pop-up under its button and inside the window; the button
+-- lit in the accent while anything is ticked. Plain words, no em dash.
+
+;(function()
+    local ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true })
+    for _, timer in ipairs(timers) do timer() end
+    -- A druid who knows every form.
+    for _, form in ipairs({ { "Cat Form", 768 }, { "Travel Form", 783 }, { "Aquatic Form", 1066 }, { "Bear Form", 5487 },
+        { "Dire Bear Form", 9634 }, { "Moonkin Form", 24858 } }) do
+        table.insert(book[2].items, { name = form[1], spellID = form[2], iconID = 1 })
+    end
+    Fire("SPELLS_CHANGED")
+    for _, timer in ipairs(timers) do timer() end
+    SlashCmdList.FECM("")
+    local w = FECMFrame
+    w:Select("cd")
+    local bp = w.pages.bar
+    local button = bp.hideWhen
+    local function Note(control)
+        S[control].scripts.OnEnter(control)
+        local text = S[w.note].text
+        S[control].scripts.OnLeave(control)
+        return text
+    end
+    local p = S[button].points[1]
+    local off = S[button.label].colour
+    Equal(S[button.label].text .. " " .. p[1] .. " " .. p[2] .. " " .. p[3] .. " | " .. Note(button), "Hide when TOPLEFT 536 0 | More times this"
+        .. " bar hides out of combat: mounted, on a flight path, resting, in a form, or with no target.",
+        "the button beside Out of combat, saying what it's for")
+    Equal(Fit.Problems(bp), "", "the bar's page still clear: Out of combat's choices and Hide when side by side, inside the page")
+    button:Click()
+    local popup = w.hideWhenPanel
+    Equal(tostring(popup:IsVisible()) .. " " .. tostring(S[popup].parent == w) .. " " .. table.concat({ S[popup].points[1][1],
+        tostring(S[popup].points[1][2] == button), S[popup].points[1][3] }, " "), "true true TOPRIGHT true BOTTOMRIGHT",
+        "clicked: its pop-up, the window's own (so it sizes with it), under the button")
+    local labels = {}
+    for _, field in ipairs({ "hideMounted", "hideTaxi", "hideResting", "hideNoTarget", "hideForm" }) do
+        labels[#labels + 1] = S[popup.ticks[field].text].text
+    end
+    local picks = {}
+    for _, check in ipairs(popup.forms) do
+        if check:IsVisible() then picks[#picks + 1] = S[check.text].text .. "=" .. tostring(check.usable) end
+    end
+    Equal(table.concat(labels, ", ") .. " | " .. table.concat(picks, ", ") .. " | " .. S[popup.match.buttons[1].label].text .. ", "
+        .. S[popup.match.buttons[2].label].text .. " " .. tostring(popup.match.selected),
+        "Mounted, On a flight path, Resting, No target, In a form | Cat Form=false, Travel Form=false, Aquatic Form=false,"
+        .. " Dire Bear Form=false, Moonkin Form=false | Any of these, All of these any",
+        "the ticks, a druid's forms to pick (greyed until In a form is ticked), and Any of these picked")
+    -- (While a pop-up is up the window's name stands for it, for Escape:
+    -- the window's own frame is where Fit measures from.)
+    local function Fits()
+        local named = _G.FECMFrame
+        _G.FECMFrame = w
+        local l, t, r, b = Fit.Rect(popup)
+        local inside = l >= 0 and r <= 820 and t >= 42 and b <= 532
+        local problems = Fit.Problems(popup)
+        _G.FECMFrame = named
+        return problems .. " | " .. (inside and "inside" or ("%.0f %.0f %.0f %.0f"):format(l, t, r, b))
+    end
+    Equal(Fits(), " | inside", "every piece inside the pop-up, none on another, and the pop-up inside the window over the footer")
+    popup.ticks.hideForm:Click()
+    local bear, cat = popup.forms[4], popup.forms[1]
+    bear:Click()
+    cat:Click()
+    popup.match.buttons[2]:Click()
+    local data = ns.BarData("cd")
+    local on = S[button.label].colour
+    Equal(tostring(data.hideForm) .. " " .. data.hideForms .. " " .. data.hideMatch .. " " .. tostring(bear.usable) .. " "
+        .. tostring(on[1] ~= off[1]), "true 1,5 all true true",
+        "In a form ticked: the picks usable; Dire Bear and Cat picked, All of these; the button lit")
+    Equal(Fits(), " | inside", "still clear with everything picked")
+    local notes = { Note(popup.ticks.hideMounted), Note(popup.ticks.hideForm), Note(bear), Note(popup.match.buttons[2]) }
+    Equal(table.concat(notes, " | "), "Hides this bar while you're on a mount. | Hides this bar while you're in a form. Tick the ones below"
+        .. " to pick which. | Hides this bar in Dire Bear Form. | The bar hides only while"
+        .. " every one you ticked is so, like mounted with no target.", "each part says what it does, in plain words")
+    local plain = true
+    for _, note in ipairs(notes) do plain = plain and not note:find("\226\128\148", 1, true) and not note:find("xperimental", 1, true) end
+    Equal(plain, true, "no em dash, no experimental label")
+    -- Another bar's page: the pop-up closes (one at a time, as the window's pop-ups are).
+    w:Select("util")
+    Equal(tostring(popup:IsShown()) .. " " .. tostring(S[button.label].colour[1] == off[1]),
+        "false true", "another page: the pop-up closes; Utility, with nothing ticked, unlit")
+    -- Apply to all bars (Squirt, 3 Dec 2026): the Cooldowns bar's choices on
+    -- every other bar you have in one click, the pop-up still clear.
+    w:Select("cd")
+    w.pages.bar.hideWhen:Click()
+    popup.everyBar:Click()
+    local copied = {}
+    for _, key in ipairs({ "util", "buff", "debuff" }) do
+        local d = ns.BarData(key)
+        copied[#copied + 1] = key .. " " .. tostring(d.hideForm) .. " " .. d.hideForms .. " " .. d.hideMatch .. " " .. tostring(d.hideMounted)
+    end
+    Equal(table.concat(copied, " | ") .. " || " .. Note(popup.everyBar), "util true 1,5 all false | buff true 1,5 all false | debuff true"
+        .. " 1,5 all false || Copy these Hide when choices to every other bar you have. Each can still be changed on its own after.",
+        "Apply to all bars: every other bar takes these choices")
+    Equal(Fits(), " | inside", "the pop-up still clear with its button")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- Window size: the window with its pop-ups and panels, bigger or smaller ---------------------------
+-- A player's ask: on the General page, beside the minimap button, Window
+-- size from 80 to 130% (100 as it's always been) sizes the window, and with
+-- it everything in it: its pop-ups, panels and the tour are its own, so
+-- they size and line up with it. The small strip, the ?'s tooltip and the
+-- link box sit on the screen, so each takes the same size as it shows. The
+-- window keeps its middle where it was, and stays clamped to the screen.
+-- Dragged, the size waits for the mouse to let go (the window would resize
+-- under the slider); the wheel changes it at once. Saved for the account,
+-- never in a shared profile (the window's own, like its accent).
+
+;(function()
+    local ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true })
+    for _, timer in ipairs(timers) do timer() end
+    SlashCmdList.FECM("")
+    local w, T = FECMFrame, ns.Theme
+    w:Select("general")
+    local size = w.windowSize
+    local function Scale(frame)
+        local scale = Last(frame, "SetScale")
+        return type(scale) == "number" and ("%g"):format(scale) or tostring(scale)
+    end
+    Equal(tostring(ns.Get("windowScale")) .. " " .. S[size.value].text .. " " .. S[size.label].text .. " " .. Scale(w) .. " "
+        .. tostring(Last(w, "SetClampedToScreen")), "100 100% Size 1 true", "100% to start: the window at its usual size, kept on screen")
+    Equal(Fit.Problems(w.pages.general), "", "the General page clear with it")
+    -- The wheel: at once, round the window's middle.
+    S[w].cx, S[w].cy = 683, 424
+    S[size].scripts.OnMouseWheel(size, 1)
+    local at = S[w].points[1]
+    Equal(tostring(ns.Get("windowScale")) .. " " .. S[size.value].text .. " " .. Scale(w) .. " " .. Scale(w.small) .. " | " .. at[1] .. " "
+        .. tostring(at[2] == UIParent) .. " " .. at[3] .. " " .. Num(at[4]) .. " " .. Num(at[5]), "105 105% 1.05 1.05 | CENTER true BOTTOMLEFT"
+        .. " 650.48 403.81", "the wheel: 105% at once, the small strip with it, the middle where it was on the screen")
+    -- Dragged: saved as it goes, the window sized as the mouse lets go.
+    _G.IsMouseButtonDown = function() return true end
+    S[size.track].scripts.OnMouseDown(size.track)
+    local held = tostring(ns.Get("windowScale")) .. " " .. Scale(w)
+    _G.IsMouseButtonDown = nil
+    S[size.track].scripts.OnMouseUp(size.track)
+    Equal(held .. " | " .. tostring(ns.Get("windowScale")) .. " " .. Scale(w), "70 1.05 | 70 0.7",
+        "dragged to 70: the window waits for the mouse to let go, then sizes")
+    S[size].scripts.OnMouseWheel(size, -1)
+    for _ = 1, 12 do S[size].scripts.OnMouseWheel(size, 1) end
+    Equal(tostring(ns.Get("windowScale")) .. " " .. Scale(w) .. " " .. tostring(ForeverEnhancedCooldownManagerDB.windowScale),
+        "130 1.3 130", "never under 70 or over 130, and saved")
+    -- The small strip: at the window's size, its top left on the window's.
+    rawset(w, "GetLeft", function() return 100 end)
+    rawset(w, "GetTop", function() return 600 end)
+    rawset(w, "GetEffectiveScale", function() return 1.3 end)
+    rawset(w.small, "GetEffectiveScale", function() return 1.3 end)
+    w.smallButton:Click()
+    local spot = S[w.small].points[1]
+    Equal(Scale(w.small) .. " " .. spot[1] .. " " .. spot[3] .. " " .. Num(spot[4]) .. " " .. Num(spot[5]) .. " " .. tostring(S[w].shown),
+        "1.3 TOPLEFT BOTTOMLEFT 100.00 600.00 false", "the small strip at the window's size, right where its title bar was")
+    rawset(w, "GetLeft", nil)
+    rawset(w, "GetTop", nil)
+    rawset(w, "GetEffectiveScale", nil)
+    rawset(w.small, "GetEffectiveScale", nil)
+    w.small.open:Click()
+    -- Its pop-ups, panels, the tour and the side menu are the window's own,
+    -- so they size with it and stay lined up.
+    w:Select("look")
+    w.barColour:Click()
+    local colours = w.barColour.popup
+    w:Select("cd")
+    w.pages.bar.hideWhen:Click()
+    local hide = w.hideWhenPanel
+    ns.Tour:StartPage("general")
+    local own = {}
+    for _, part in ipairs({ { colours, "colour pop-up" }, { hide, "Hide when" }, { w.profilePanel, "profile menu" },
+        { FECMTour, "tour" }, { w.navFrame, "side menu" }, { w.helpNudge, "help note" } }) do
+        if not Fit.Inside(part[1], w) then own[#own + 1] = part[2] end
+    end
+    FECMTour.skip:Click()
+    Equal(table.concat(own, ", "), "", "pop-ups, panels, the tour and the side menu all inside the window, so they size with it")
+    -- The ?'s tooltip and the link box, on the screen: the window's size as they show.
+    S[w.help].scripts.OnEnter(w.help)
+    local tip = Scale(T.tip)
+    S[w.help].scripts.OnLeave(w.help)
+    T:ShowTip(w.news, "What's new", "What changed.")
+    local plainTip = Scale(T.tip)
+    T:HideTip()
+    ns.ShowDiscord()
+    Equal(tip .. " " .. plainTip .. " " .. Scale(FECMCopyLink), "1.3 1 1.3",
+        "the ?'s tooltip and the link box at the window's size; a tooltip given no size at its usual one")
+    FECMCopyLink:Hide()
+    -- Closed mid-drag: the size picked takes as it opens again.
+    _G.IsMouseButtonDown = function() return true end
+    w:Select("general")
+    S[size.track].scripts.OnMouseDown(size.track)
+    w:Hide()
+    _G.IsMouseButtonDown = nil
+    SlashCmdList.FECM("")
+    Equal(tostring(ns.Get("windowScale")) .. " " .. Scale(w), "70 0.7", "closed mid-drag: the size picked takes as it opens again")
+    -- After a reload: made at the size saved; a size out of its range is 100.
+    local again = Start({ useBars = true, notesSeen = "dev", helpSeen = true, windowScale = 120 })
+    SlashCmdList.FECM("")
+    local sized = Scale(FECMFrame) .. " " .. tostring(again.Get("windowScale"))
+    local odd = Start({ useBars = true, notesSeen = "dev", helpSeen = true, windowScale = 200 })
+    SlashCmdList.FECM("")
+    Equal(sized .. " | " .. Scale(FECMFrame) .. " " .. tostring(odd.Get("windowScale")), "1.2 120 | 1 100",
+        "after a reload: the size saved; one out of its range is 100")
+    Equal(#printed, 0, "no errors")
 end)()
 
 Equal(#printed, 0, "no errors")

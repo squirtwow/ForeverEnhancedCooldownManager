@@ -14,7 +14,7 @@ local T = ns.Theme
 
 local CARD_W, CARD_H, CARD_GAP = 80, 66, 6
 local TILE_GAP = 2
-local EDGE = 118 -- room beside a row for its name and buttons
+local EDGE = 140 -- room beside a row for its name and buttons
 local CLEAR = 28 -- room kept at the top of the drawing's box for its hint, and at the foot for its buttons
 local UNDER = 108 -- room under the box for the four rows of controls there
 -- Along the box's foot from the left: the Live preview tick, then "Put
@@ -26,6 +26,7 @@ local LABEL_ROOM, ALL_BARS_ROOM, TRACK = 100, 190, 100
 local SCALE = .7 -- the drawing's largest scale
 local HEALTH, POWER = { .1, .8, .1 }, { 0, .5, 1 } -- Blizzard's own colours
 local HINT = "- and + change how many fit across; the arrows swap rows. Drag an icon onto another to swap them, to another row, or off to remove it."
+local SAVED_W, SAVED_ROW = 236, 24 -- My layouts' box, and each one saved in it
 
 -- A small square button with an arrow on it, in the accent.
 local function Arrow(parent, up)
@@ -38,6 +39,19 @@ local function Arrow(parent, up)
     art:SetDesaturated(true)
     T:Paint(function(accent) art:SetVertexColor(accent[1], accent[2], accent[3]) end)
     button.art = art
+    return button
+end
+
+-- A small square button with two bars side by side on it, in the accent:
+-- sharing a row.
+local function PairButton(parent)
+    local button = T:Square(parent, "")
+    for _, x in ipairs({ -3, 3 }) do
+        local art = button:CreateTexture(nil, "ARTWORK")
+        art:SetSize(4, 8)
+        art:SetPoint("CENTER", x, 0)
+        T:Paint(function(accent) T:Fill(art, accent) end)
+    end
     return button
 end
 
@@ -263,6 +277,91 @@ local function SizeBox(window)
     return box
 end
 
+-- My layouts (a player's idea): your own, saved by name (Layout.lua L:Save).
+-- A click on one sets it up (Undo puts back what it changed), x deletes it
+-- (it asks first), and the box at the foot saves your rows as they are now.
+local function SavedBox(window, Done)
+    local L = ns.Layout
+    local box = ns.PagePopup(window, SAVED_W, 100)
+    local title = T:Heading(box, "My layouts")
+    title:SetPoint("TOPLEFT", 10, -10)
+    -- A way out of its own, in the title's row (Squirt, 3 Dec 2026: there was
+    -- no button to close it, only a click somewhere else).
+    local close = T:Square(box, "x")
+    close:SetSize(16, 16)
+    close:SetPoint("TOPRIGHT", -8, -8)
+    close:SetScript("OnClick", function() box:Close() end)
+    window:Hint(close, "Close My layouts.")
+    local none = T:Text(box, "GameFontHighlightSmall", T.MUTED)
+    none:SetPoint("TOPLEFT", 10, -32)
+    none:SetText("None saved yet.")
+    local name = T:Input(box, "Name it", SAVED_W - 20 - 60)
+    name:SetPoint("BOTTOMLEFT", 10, 10)
+    name:SetMaxLetters(ns.LAYOUT_NAME_MOST)
+    local save = T:Button(box, "Save", 54, 20)
+    save:SetPoint("BOTTOMRIGHT", -10, 10)
+    local rows = {}
+    local function Row(i)
+        if rows[i] then return rows[i] end
+        local row = T:Button(box, "", SAVED_W - 20 - 22, 20)
+        row:SetPoint("TOPLEFT", 10, -30 - (i - 1) * SAVED_ROW)
+        row:SetScript("OnClick", function(self)
+            box:Close()
+            Done(L:UseSaved(self.saved))
+        end)
+        window:Hint(row, function(self)
+            return "Set up " .. self.saved .. ": its rows and how many fit across. Your spells and icon sizes stay."
+        end)
+        row.delete = T:Square(box, "x", true)
+        row.delete:SetPoint("LEFT", row, "RIGHT", 4, 0)
+        row.delete:SetScript("OnClick", function()
+            local saved = row.saved
+            window:Ask("Delete " .. saved .. "?", "Your bars stay as they are now.", "Delete", function() Done(L:DeleteSaved(saved)) end)
+        end)
+        window:Hint(row.delete, function() return "Delete " .. row.saved .. ". It asks first." end)
+        rows[i] = row
+        return row
+    end
+    function box:Sync()
+        local list = ns.SavedLayouts()
+        for i, saved in ipairs(list) do
+            local row = Row(i)
+            row.saved = saved.name
+            row:SetLabel(saved.name)
+            row:Show()
+            row.delete:Show()
+        end
+        for i = #list + 1, #rows do
+            rows[i]:Hide()
+            rows[i].delete:Hide()
+        end
+        none:SetShown(#list == 0)
+        self:SetHeight(30 + math.max(1, #list) * SAVED_ROW + 8 + 30)
+    end
+    local function Save()
+        local text = name:GetText() or ""
+        local function Do()
+            local ok, message = L:Save(text)
+            if ok then name:SetText("") end
+            name:ClearFocus()
+            box:Sync()
+            -- Saved: done here, so it closes (a refusal keeps it open to fix).
+            if ok then box:Close() end
+            Done(ok, message)
+        end
+        local typed = text:match("^%s*(.-)%s*$")
+        if not L:HasSaved(typed) then return Do() end
+        window:Ask("Replace " .. typed .. "?", "You have a layout by that name. Your rows as they are now take its place.", "Replace", Do)
+    end
+    save:SetScript("OnClick", Save)
+    name:SetScript("OnEnterPressed", Save)
+    window:Hint(box, "Your own layouts. The x, Escape or a click elsewhere closes this.")
+    window:Hint(name, "A name for your rows as they are now. Then Enter, or Save.")
+    window:Hint(save, "Save your rows as they are now under that name. Every character can use it.")
+    box.title, box.none, box.name, box.save, box.rows, box.close = title, none, name, save, rows, close
+    return box
+end
+
 function ns.BuildLayoutPage(window, page, width, height)
     local L, B = ns.Layout, ns.Bars
     local inner = width - 32
@@ -347,7 +446,7 @@ function ns.BuildLayoutPage(window, page, width, height)
     page.box = box
     local boxWidth, boxHeight = inner - 16, height - top - UNDER
 
-    local DRAG = "Drag spells or items onto a row. Hover a row to change it."
+    local DRAG = "Drag spells onto a row. Hover it to change it."
     local drag = T:Text(box, "GameFontHighlightSmall", T.MUTED)
     drag:SetPoint("TOPLEFT", 12, -10)
     drag:SetText(DRAG)
@@ -403,8 +502,20 @@ function ns.BuildLayoutPage(window, page, width, height)
     local Pick
     local MAX_RESULTS = 8
     local FIND = "Your class's debuffs: pick one, then click its spot in the Debuffs row."
-    local search = T:Input(box, "Find a debuff to track", 200)
+    local search = T:Input(box, "Find a debuff to track", 150)
     search:SetPoint("TOPRIGHT", -12, -6)
+    local savedBox = SavedBox(window, Done)
+    local mine = T:Button(box, "My layouts", 84, 20)
+    mine:SetPoint("RIGHT", search, "LEFT", -6, 0)
+    mine:SetScript("OnClick", function(self)
+        if savedBox:IsOpen() then return savedBox:Close() end
+        savedBox:ClearAllPoints()
+        savedBox:SetPoint("TOPRIGHT", self, "BOTTOMRIGHT", 0, -2)
+        savedBox:Sync()
+        savedBox:Open(self)
+    end)
+    window:Hint(mine, "Save your own layouts by name, and set one up again.")
+    page.mine, page.savedBox = mine, savedBox
     window:Hint(search, FIND)
     local cancel = T:Button(box, "Cancel", 70, 20)
     cancel:SetPoint("TOPRIGHT", -12, -6)
@@ -545,7 +656,8 @@ function ns.BuildLayoutPage(window, page, width, height)
         row.hover:SetShown(on)
         row.buttons:SetShown(on)
         if row.name then
-            local named = not (on and row.place ~= "stack")
+            -- (A shared row's buttons sit above it, clear of its name.)
+            local named = not (on and row.place ~= "stack" and not row.paired)
             row.name:SetShown(named)
             row.across:SetShown(named)
         end
@@ -600,6 +712,11 @@ function ns.BuildLayoutPage(window, page, width, height)
         end
         local name, way = L:Name(key), delta < 0 and "up" or "down"
         if not other then return name .. " is already at the " .. (delta < 0 and "top." or "bottom.") end
+        -- The bar sharing its row.
+        if L:Partner(key) == other then
+            return "Move " .. name .. (delta < 0 and " left" or " right") .. ", swapping places with " .. L:Name(other) .. "."
+                .. L:Widths(key, other, true)
+        end
         -- The Totems bar's row goes past the display, never beside it (L:Hops).
         if L:Hops(key, other) then
             return "Move Totems " .. ((key == ns.TOTEM_ROW) == (delta < 0) and "up" or "down") .. " the stack, past the display."
@@ -610,6 +727,13 @@ function ns.BuildLayoutPage(window, page, width, height)
             or (", " .. PLACES[to])
         return "Move " .. name .. " " .. way .. how .. ", swapping places with " .. L:Name(other) .. "."
             .. L:Widths(key, other, true)
+    end
+    -- Sharing a row: which bar it would join, or leave.
+    local function PairNote(key)
+        local can, other = L:CanPair(key)
+        if not can then return other end
+        if L:Partner(key) then return "Give " .. ns.BAR_NAMES[key] .. " and " .. L:Name(other) .. " a row each again." end
+        return "Put " .. ns.BAR_NAMES[key] .. " on the same row as " .. L:Name(other) .. ", beside it."
     end
     -- - and +: one fewer or more across, and how many now.
     local function AcrossNote(key, delta)
@@ -626,8 +750,11 @@ function ns.BuildLayoutPage(window, page, width, height)
         if delta < 0 then first, last, step = #list, 1, -1 end
         for i = first, last, step do
             if L.In(layout, list[i]) then
-                return "Move your resource display " .. (delta < 0 and "up" or "down") .. " the stack, past "
-                    .. L:Name(list[i]) .. "."
+                -- (A bar sharing that row goes with it.)
+                local partner, left = L:Partner(list[i])
+                local names = L:Name(list[i])
+                if partner then names = left and L:Name(partner) .. " and " .. names or names .. " and " .. L:Name(partner) end
+                return "Move your resource display " .. (delta < 0 and "up" or "down") .. " the stack, past " .. names .. "."
             end
         end
         return "Your resource display is already at the " .. (delta < 0 and "top." or "bottom.")
@@ -723,7 +850,7 @@ function ns.BuildLayoutPage(window, page, width, height)
     end
     ghost:SetScript("OnUpdate", function(self)
         local x, y = GetCursorPosition()
-        local scale = UIParent:GetEffectiveScale()
+        local scale = self:GetEffectiveScale() -- (its own: the window's Window size included)
         self:ClearAllPoints()
         self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale, y / scale)
         Track()
@@ -851,7 +978,7 @@ function ns.BuildLayoutPage(window, page, width, height)
         T:Paint(function(accent) row.target:SetBackdropBorderColor(accent[1], accent[2], accent[3], 1) end)
         row.target:EnableMouse(false)
         row.target:Hide()
-        local Button = Buttons(row, 106)
+        local Button = Buttons(row, 128)
         row.fewer = Button(T:Square(row.buttons, "-", true), 0, function()
             Done(L:SetAcross(key, ns.BarData(key).perRow - 1))
         end, function() return AcrossNote(key, -1) end)
@@ -862,8 +989,9 @@ function ns.BuildLayoutPage(window, page, width, height)
             function() return MoveNote(key, -1) end)
         row.down = Button(Arrow(row.buttons, false), 66, function() Done(L:Swap(key, 1)) end,
             function() return MoveNote(key, 1) end)
+        row.pair = Button(PairButton(row.buttons), 88, function() Done(L:Pair(key)) end, function() return PairNote(key) end)
         -- Taking a bar out asks first.
-        row.out = Button(T:Square(row.buttons, "x", true), 88, function()
+        row.out = Button(T:Square(row.buttons, "x", true), 110, function()
             window:Ask("Take " .. ns.BAR_NAMES[key] .. " out of your layout?",
                 "It won't show until you put it back. Its spells stay.", "Take out",
                 function() Done(L:TakeOut(key)) end)
@@ -1047,6 +1175,7 @@ function ns.BuildLayoutPage(window, page, width, height)
         row.wider:SetUsable(data.perRow < ns.BAR_LIMITS.perRow[2])
         row.up:SetUsable(L:CanSwap(row.key, -1))
         row.down:SetUsable(L:CanSwap(row.key, 1))
+        row.pair:SetUsable((L:CanPair(row.key)))
     end
 
     -- The Totems row's tiles: each element's art in the order picked, as many
@@ -1080,7 +1209,7 @@ function ns.BuildLayoutPage(window, page, width, height)
     -- (high: its tiles' height, Icon height; tall: the row's, its lines of
     -- them, for the Totems bar's.)
     local function Stacked(row, y, tile, high, tall)
-        row.place = "stack"
+        row.place, row.paired = "stack", nil
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -y)
         row:SetSize(boxWidth, tall or high)
@@ -1097,10 +1226,13 @@ function ns.BuildLayoutPage(window, page, width, height)
         if row.key == ns.TOTEM_ROW then FillTotems(row, tile, high) else Fill(row, tile, false, high) end
     end
 
-    -- A row beside the display: tiles against it, name and buttons outside.
-    local function Beside(row, side, y, tile, lineHeight, displayWidth, gap, high)
-        row.place = side
-        local rowWidth = (boxWidth - displayWidth) / 2 - gap
+    -- A row beside the display, or beside the bar it shares a row with: tiles
+    -- against it, name and buttons outside. paired: sharing a row with
+    -- another bar, where there's little room outside its tiles, so its
+    -- buttons sit just above the row instead, clear of its "+2" and its name
+    -- (Squirt, 3 Dec 2026: the buttons hid Buffs' count beside Utility).
+    local function Beside(row, side, y, tile, lineHeight, rowWidth, high, paired)
+        row.place, row.paired = side, paired or nil
         row:ClearAllPoints()
         row:SetSize(rowWidth, lineHeight)
         row.strip:ClearAllPoints()
@@ -1113,14 +1245,22 @@ function ns.BuildLayoutPage(window, page, width, height)
             row.strip:SetPoint("RIGHT")
             row.name:SetPoint("LEFT", 10, 0)
             row.across:SetPoint("LEFT", row.name, "RIGHT", 5, 0)
-            row.buttons:SetPoint("LEFT", 8, 0)
+            if paired then
+                row.buttons:SetPoint("BOTTOMLEFT", row, "TOPLEFT", 8, 0)
+            else
+                row.buttons:SetPoint("LEFT", 8, 0)
+            end
             row.more:SetPoint("RIGHT", row.strip, "LEFT", -6, 0)
         else
             row:SetPoint("TOPRIGHT", box, "TOPRIGHT", -8, -y)
             row.strip:SetPoint("LEFT")
             row.across:SetPoint("RIGHT", -10, 0)
             row.name:SetPoint("RIGHT", row.across, "LEFT", -5, 0)
-            row.buttons:SetPoint("RIGHT", -8, 0)
+            if paired then
+                row.buttons:SetPoint("BOTTOMRIGHT", row, "TOPRIGHT", -8, 0)
+            else
+                row.buttons:SetPoint("RIGHT", -8, 0)
+            end
             row.more:SetPoint("LEFT", row.strip, "RIGHT", 6, 0)
         end
         Fill(row, tile, side == "left", high)
@@ -1130,10 +1270,9 @@ function ns.BuildLayoutPage(window, page, width, height)
         local layout = ns.LayoutData()
         -- Only the bars in the layout are drawn; taken-out ones get a button.
         -- (An extra bar you don't have now isn't drawn at all.)
+        -- Each line is one bar, or two sharing a row.
         local function In(key) return L.In(layout, key) end
-        local above, below, sides = {}, {}, {}
-        for _, key in ipairs(layout.above) do if In(key) then above[#above + 1] = key end end
-        for _, key in ipairs(layout.below) do if In(key) then below[#below + 1] = key end end
+        local above, below, sides = L.Lines(layout, "above"), L.Lines(layout, "below"), {}
         for _, side in ipairs({ "left", "right" }) do if In(layout[side]) then sides[side] = layout[side] end end
         -- The Totems bar's row goes by its own choices: its four spots, as
         -- many across as its page says, in lines.
@@ -1148,6 +1287,10 @@ function ns.BuildLayoutPage(window, page, width, height)
         local function Real(key) return Across(key) * Size(key) + (Across(key) - 1) * Data(key).spacing end
         -- A row's lines of icons, all of them: one, but for the Totems bar's.
         local function Tall(key) return Lines(key) * High(key) + (Lines(key) - 1) * Data(key).spacing end
+        -- A line's bars together.
+        local between = L.Between(layout)
+        local function Wide(line) return Real(line[1]) + (line[2] and between + Real(line[2]) or 0) end
+        local function Most(line, of) return line[2] and math.max(of(line[1]), of(line[2])) or of(line[1]) end
         -- The display: as wide as the widest row when it's to match, or
         -- your own width, so it's right before the game has resized it;
         -- otherwise as it is now.
@@ -1165,14 +1308,14 @@ function ns.BuildLayoutPage(window, page, width, height)
         -- fits across the box, and down it too, for big icons.
         local widest, middle = displayReal, displayReal
         for _, list in ipairs({ above, below }) do
-            for _, key in ipairs(list) do widest = math.max(widest, Real(key)) end
+            for _, row in ipairs(list) do widest = math.max(widest, Wide(row)) end
         end
         for _, key in pairs(sides) do middle = middle + layout.gap + Real(key) end
         local line = displayTall
         for _, key in pairs(sides) do line = math.max(line, High(key)) end
         local tall = math.max(line, (line + displayTall) / 2 + (castRoom and 4 + castRoom or 0))
         for _, list in ipairs({ above, below }) do
-            for _, key in ipairs(list) do tall = tall + Tall(key) + layout.gap end
+            for _, row in ipairs(list) do tall = tall + Most(row, Tall) + layout.gap end
         end
         local scale = math.min(SCALE, (boxWidth - 2 * EDGE) / math.max(1, widest, middle),
             (boxHeight - 2 * CLEAR) / math.max(1, tall))
@@ -1191,7 +1334,7 @@ function ns.BuildLayoutPage(window, page, width, height)
         local lineBottom = math.max(lineHeight, (lineHeight + displayHeight) / 2 + castGap + castHeight)
         local total = lineBottom
         for _, list in ipairs({ above, below }) do
-            for _, key in ipairs(list) do total = total + RowHigh(key) + gap end
+            for _, row in ipairs(list) do total = total + Most(row, RowHigh) + gap end
         end
         for _, row in pairs(rows) do row:Hide() end
         if totemRow then totemRow:Hide() end
@@ -1207,11 +1350,27 @@ function ns.BuildLayoutPage(window, page, width, height)
             TotemRow():Show()
             return totemRow
         end
-        local y = math.max(CLEAR, math.floor((boxHeight - total) / 2))
-        for _, key in ipairs(above) do
-            Stacked(Drawn(key), y, Tile(key), TileHigh(key), RowHigh(key))
-            y = y + RowHigh(key) + gap
+        -- A line of the stack: one row across the middle, or two sharing it,
+        -- each against the room between them, the pair in the middle, and
+        -- level at the edge nearest the display (up: its foot). How tall it is.
+        local function Strip(key) return Across(key) * Tile(key) + (Across(key) - 1) * TILE_GAP end
+        local function DrawLine(line, at, up)
+            local high = Most(line, RowHigh)
+            if not line[2] then
+                Stacked(Drawn(line[1]), at, Tile(line[1]), TileHigh(line[1]), RowHigh(line[1]))
+                return high
+            end
+            local space = math.max(TILE_GAP, math.floor(between * scale + .5))
+            local edge = (boxWidth - Strip(line[1]) - space - Strip(line[2])) / 2
+            for i, side in ipairs({ "left", "right" }) do
+                local key = line[i]
+                local own = TileHigh(key)
+                Beside(Draws(Row(key)), side, at + (up and high - own or 0), Tile(key), own, edge + Strip(key), own, true)
+            end
+            return high
         end
+        local y = math.max(CLEAR, math.floor((boxHeight - total) / 2))
+        for _, row in ipairs(above) do y = y + DrawLine(row, y, true) + gap end
         -- The cast bar over the display (if chosen) takes the same room at the
         -- top of its line as it otherwise does at the bottom.
         local castOver = castRoom and ns.Get("castAbove")
@@ -1236,7 +1395,7 @@ function ns.BuildLayoutPage(window, page, width, height)
         -- Switched off, it's drawn faintly where it would be.
         display:SetAlpha(L:DisplayOff() and .3 or 1)
         for side, key in pairs(sides) do
-            Beside(Draws(Row(key)), side, lineTop, Tile(key), lineHeight, displayWidth, gap, TileHigh(key))
+            Beside(Draws(Row(key)), side, lineTop, Tile(key), lineHeight, (boxWidth - displayWidth) / 2 - gap, TileHigh(key))
         end
         castStrip:SetShown(castRoom ~= nil)
         if castRoom then
@@ -1251,10 +1410,7 @@ function ns.BuildLayoutPage(window, page, width, height)
             T:Fill(castStrip, ns.CastBar:Colour())
         end
         y = y + lineBottom + gap
-        for _, key in ipairs(below) do
-            Stacked(Drawn(key), y, Tile(key), TileHigh(key), RowHigh(key))
-            y = y + RowHigh(key) + gap
-        end
+        for _, row in ipairs(below) do y = y + DrawLine(row, y) + gap end
         local health, power = ns.ColourKey("prdHealth"), ns.ColourKey("prdPower")
         T:Fill(display.health, health ~= "default" and ns.Style:BarColour(health) or HEALTH)
         T:Fill(display.power, power ~= "default" and ns.Style:BarColour(power) or POWER)
@@ -1279,6 +1435,7 @@ function ns.BuildLayoutPage(window, page, width, height)
         -- While a found debuff waits for its spot, the box says so.
         drag:SetText(placing and ("Click a spot in the Debuffs row for " .. placing .. ".") or DRAG)
         search:SetShown(placing == nil)
+        mine:SetShown(placing == nil)
         cancel:SetShown(placing ~= nil)
         -- An icon's size box, while its tile still holds it (and no debuff
         -- waits for its spot).

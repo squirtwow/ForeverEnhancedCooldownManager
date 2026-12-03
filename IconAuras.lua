@@ -738,8 +738,11 @@ end
 
 -- An icon's totem time, made the first time it's wanted: over the icon, in
 -- the same look as a buff's time over it (Look, above), taking no mouse.
-local function TotemParts(icon)
-    local parts = icon.totemParts
+-- field: where the icon keeps it ("totemParts", or "castParts" for a time
+-- taken from your cast: Cast times, below).
+local function TotemParts(icon, field)
+    field = field or "totemParts"
+    local parts = icon[field]
     if parts then return parts end
     local frame = CreateFrame("Frame", nil, icon)
     frame:SetAllPoints(icon)
@@ -758,12 +761,12 @@ local function TotemParts(icon)
     cooldown:SetReverse(true)
     cooldown:SetDrawBling(false)
     Style:CooldownLook(cooldown)
-    -- Its time run out: gone until the next totem.
+    -- Its time run out: gone until the next totem (or cast).
     cooldown:SetScript("OnCooldownDone", function() frame:Hide() end)
     frame:Hide()
     parts = { frame = frame, art = art, cooldown = cooldown, edge = edge, gold = false,
         shape = Style:ShapeKit(frame, art, { cooldown }) }
-    icon.totemParts = parts
+    icon[field] = parts
     return parts
 end
 
@@ -871,6 +874,102 @@ function A:TotemReport()
     return table.concat(list, ", ")
 end
 
+-- Cast times --------------------------------------------------------------------------
+-- (A player's report, 30 Nov 2026: Death Wish went straight to its cooldown.)
+-- Seen on Squirt's own server on 3 Dec 2026: Death Wish's aura is hidden from
+-- addons altogether (no buff, no debuff, no aura container sees it), though
+-- the game's own buff frame shows it. Your own cast's spell ID is plain on
+-- UNIT_SPELLCAST_SUCCEEDED, in a fight too (12328 on a dummy), so for these
+-- spells the icon goes by your cast instead (Squirt's idea): their time from
+-- the moment you cast, over the icon in the same look and gold edge as a
+-- buff's time, then the icon's own cooldown again. Ending the buff early
+-- can't be seen; dying clears it. Only on a bar with Show buff and debuff
+-- time ticked, and never on an icon ticked Cooldown only.
+A.CAST_TIMED = { ["Death Wish"] = 30 }
+local casts = { at = {}, hearing = false }
+
+-- The spell ID's name in CAST_TIMED, by every rank's ID (ns.RANKS), so the
+-- game is never asked for a name in a fight.
+local function CastName(id)
+    if not casts.ids then
+        casts.ids = {}
+        for name in pairs(A.CAST_TIMED) do
+            for _, rank in ipairs(ns.RANKS and ns.RANKS[name] or {}) do casts.ids[rank] = name end
+        end
+    end
+    return casts.ids[id]
+end
+
+-- One cooldown bar's timed icons: each with its time left while it runs.
+local function CastBar(bar)
+    if not (bar and bar.kind == "cooldown" and bar.icons) then return end
+    local on, now = A:On(bar) and ns.Bars:Enabled(), GetTime()
+    for i, icon in ipairs(bar.icons) do
+        local name = on and i <= (bar.count or 0) and icon.spellID and type(icon.name) == "string"
+            and not ns.CooldownOnly(bar.key, icon.name) and (icon.name:gsub("@.*$", ""))
+        local lasts, at = name and A.CAST_TIMED[name], name and casts.at[name]
+        if lasts and at and now < at + lasts then
+            local data = bar.data or ns.BarData(bar.key)
+            local parts = TotemParts(icon, "castParts")
+            local size = icon.size or ns.IconSize(data)
+            Style:CooldownLook(parts.cooldown)
+            Draw(parts, size, true, ns.IconRatio(data, size))
+            parts.cooldown:SetCountdownFont(Style:Countdown(icon.face or size, icon.look))
+            parts.cooldown:SetHideCountdownNumbers(data.showTimer == false)
+            Style:AuraNumbers(parts)
+            local art = C_Spell.GetSpellTexture(icon.spellID)
+            if art then parts.art:SetTexture(art) end
+            parts.cooldown:SetCooldown(at, lasts)
+            parts.frame:Show()
+        elseif icon.castParts then
+            icon.castParts.frame:Hide()
+        end
+    end
+end
+
+-- Every cooldown bar's timed icons again.
+function A:Casts()
+    for _, key in ipairs(ns.BAR_KEYS) do CastBar(ns.Bars and ns.Bars:Get(key)) end
+end
+
+-- Your casts heard only while a cooldown bar shows buff and debuff times.
+local function HearCasts()
+    local want = false
+    if ns.Bars and ns.Bars:Enabled() then
+        for _, key in ipairs(ns.BAR_KEYS) do
+            if A:On(ns.Bars:Get(key)) then want = true break end
+        end
+    end
+    if casts.hearing == want then return end
+    casts.hearing = want
+    local events = casts.events
+    if not events then
+        if not want then return end
+        events = CreateFrame("Frame")
+        events:SetScript("OnEvent", function(_, event, ...)
+            if event == "UNIT_SPELLCAST_SUCCEEDED" then
+                -- (The unit, the cast's GUID, then its spell ID.)
+                local id = select(3, ...)
+                if not (Open(id) and type(id) == "number") then return end
+                local name = CastName(id)
+                if not name then return end
+                casts.at[name] = GetTime()
+            else -- PLAYER_DEAD: nothing of yours is running any more
+                casts.at = {}
+            end
+            A:Casts()
+        end)
+        casts.events = events
+    end
+    if want then
+        pcall(events.RegisterUnitEvent, events, "UNIT_SPELLCAST_SUCCEEDED", "player")
+        pcall(events.RegisterEvent, events, "PLAYER_DEAD")
+    else
+        events:UnregisterAllEvents()
+        casts.at = {}
+    end
+end
+
 -- After a bar's icons are laid out (Bars.lua): made if needed, told what's
 -- where, and placed over the icons. Its glows for more procs first.
 function A:Layout(bar, data)
@@ -880,6 +979,9 @@ function A:Layout(bar, data)
     local on = TotemsOn()
     HearTotems(on)
     TotemBar(bar, on and StandingTotems() or nil)
+    -- And the times taken from your casts (Cast times).
+    HearCasts()
+    CastBar(bar)
     self:ApplyGlows(bar)
     if self:On(bar) and not Create(bar) then
         -- First ticked during a fight: made as it ends.

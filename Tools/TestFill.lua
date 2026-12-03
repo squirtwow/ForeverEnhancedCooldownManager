@@ -2539,6 +2539,23 @@ end)()
     S[page.tray].scripts.OnUpdate(page.tray, .8)
     Equal(tostring(Level(page.samples[2].fill)) .. " " .. tostring(Level(page.samples[4].fill) ~= rising), "0.45 true",
         "the set levels stay put while the last one fills up as you watch")
+    -- In the colour of the power you use: rage on a warrior, energy on a
+    -- rogue, mana on a caster, following a druid's form as it changes, and
+    -- mana for a power the fill has no row for.
+    local was = PowerKind
+    local seen = {}
+    for _, kind in ipairs({ 1, 3, 0, 2 }) do
+        PowerKind = kind
+        S[page.tray].scripts.OnUpdate(page.tray, .1)
+        local power = ns.FILL_POWERS[1]
+        for _, row in ipairs(ns.FILL_POWERS) do
+            if sample.colour == F:Colour(row) then power = row end
+        end
+        seen[#seen + 1] = power.key .. (page.samples[4].fill.colour == sample.colour and "" or "!")
+    end
+    PowerKind = was
+    Equal(table.concat(seen, " "), "rage energy mana mana",
+        "the preview fills in your own power's colour, every icon alike, mana where the fill has no row")
     -- Unticked again: nothing is left on an icon, nothing is heard, and
     -- nothing runs frame by frame.
     local reads = PowerReads

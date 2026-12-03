@@ -118,9 +118,10 @@ end
 -- the accent, a heading in the accent and a line of text. One, shared.
 -- Above its owner; placement "below" puts it under it instead, lined up
 -- with its right edge, for a button at the right of a title bar. Either
--- way it's kept on screen.
+-- way it's kept on screen. scale: its size, for one in a window made bigger
+-- or smaller (the /ccm window's Window size); 1 unless given.
 local TIP_WIDTH = 220
-function T:ShowTip(owner, title, text, placement)
+function T:ShowTip(owner, title, text, placement, scale)
     local tip = self.tip
     if not tip then
         tip = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
@@ -145,6 +146,7 @@ function T:ShowTip(owner, title, text, placement)
     tip.text:SetText(text)
     tip:SetSize(width + 24, 38 + (tip.text:GetStringHeight() or 12))
     tip.owner = owner
+    tip:SetScale(type(scale) == "number" and scale > 0 and scale or 1)
     tip:ClearAllPoints()
     if placement == "below" then
         tip:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, -6)

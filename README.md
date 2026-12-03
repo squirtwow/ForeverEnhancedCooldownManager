@@ -38,6 +38,11 @@ EraUI.
   Thick edges for a bolder 2px edge, and a Darkness slider for the empty part
   of your bars, right down to solid black (Look page)
 - Keybinds on the icons, from your action bars (off by default)
+- Colour by time left: a countdown turns green, yellow then red as it runs out,
+  at times you pick, set per spell by clicking its icon. Warn at does the same
+  for the last second or two only (off by default)
+- Keep colour: a bar's icons stay in colour while they're on cooldown instead
+  of greying out (off by default)
 - Visual only: Blizzard still decides what shows and when, and Edit Mode keeps
   positions and sizes
 
@@ -83,7 +88,9 @@ EraUI.
   when a reactive ability like Overpower or Riposte is ready, and whenever the
   game lights a spell up on your action bars
 - Cooldowns and Utility bars can show a spell's buff or debuff time, like
-  Shadow Word: Pain on your target (off by default)
+  Shadow Word: Pain on your target (off by default). Cooldown only, in a
+  spell's own panel, leaves one icon out of that, so a spell whose debuff
+  outlasts its cooldown still counts its cooldown down (off by default)
 - Buffs bar: your buffs and class procs with time left and stacks; buffs from
   other players count at any rank. It can also show your debuffs on you, like
   Weakened Soul, or with Only show missing just the buffs you're missing, so
@@ -104,7 +111,17 @@ EraUI.
 - Play a sound: tick it in a buff's or debuff's own panel and pick a sound; the
   game plays it as that buff or debuff lands, in a fight too (off by default)
 - Only when missing: tick it beside a buff and its icon shows only while that
-  buff is missing from you (off by default)
+  buff is missing from you (off by default). In colour keeps those missing
+  icons in full colour instead of grey, on the Buffs and Debuffs bars (off by
+  default)
+- Elixirs, flasks and food: type a consumable's name on a Buffs page, like
+  elixir, flask or mongoose, and the buff it gives you goes on the bar
+- Light up for anyone's debuffs: a Debuffs bar lights its icons for the debuffs
+  anyone cast, not just yours, so you can see a raid curse is already on the
+  target (off by default)
+- Hide with my pet and Only in instances: a whole Buffs bar, or one buff in its
+  own panel, can hide while your pet or demon is out, or show only in dungeons,
+  raids and battlegrounds (off by default)
 - Count ticks: tick it beside a debuff and its icon counts its ticks like
   stacks, like Bane of Agony, in the spot, size and colour you pick, inside the
   icon or on its edge (off by default)
@@ -154,6 +171,8 @@ EraUI.
 - Change it row by row: how many icons fit across, which bar goes in which row
   and where the display sits; drag icons between rows, onto each other to swap them, or off to remove them;
   take a whole bar out; Reset or Undo
+- Two bars can share a row, side by side
+- My layouts: save your own by name and set one up again on any character
 - Click an icon to change just that icon's size
 - All bars: one slider sizes every bar together; Live preview shows your look
   and keybinds on the icons
@@ -187,6 +206,27 @@ EraUI.
   countdown numbers, out of combat show, fade or hide, and drag it anywhere
 - Stack it with my bars (off by default): the Totems bar becomes a row of your
   layout, ordered on the Layout page like your bars
+
+## Resource fill
+- A spell you can't pay for right now goes dark and fills up from the bottom
+  with the mana, rage, energy or focus it needs, as that power comes back, so
+  one look tells you how close you are to casting it. Find it under More in the
+  settings (off by default)
+- It flashes once the moment you can pay for it, and goes bright again
+- It reads as liquid in the icon, with the spell still showing through the fill
+- Five looks, all drawn by us: Liquid (a wave rolling across the surface with
+  bubbles rising), Flat, Frost (ice standing still), Ember (a flickering
+  burning surface with sparks) and Arcane (a slow glow with motes)
+- How much it moves, how strong the fill is, how dark the spell goes, a bright
+  line on the surface and what it costs on the icon
+- A colour of your own for mana, rage, energy and focus, with one click back to
+  the game's own. A druid's icons follow the form, since the form decides what
+  a spell costs
+- Your own bars' icons, in a fight too
+- Fill my action bars too (off by default): the same fill on your action bars'
+  buttons, Blizzard's bars and the common bar addons. The keybind, the count
+  and the cooldown swipe all stay on top of it, and nothing of your bars is
+  touched
 
 ## Raid Timers
 - Blizzard's pull and battleground start countdown, raid warnings, boss emotes

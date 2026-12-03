@@ -2628,11 +2628,15 @@ end)()
     taken[#taken + 1] = B:SetWarnAt("debuff3", "Moonfire", 3)
     taken[#taken + 1] = B:SetDimUntilWarn("debuff3", "Moonfire", true)
     taken[#taken + 1] = B:SetOwnSize("debuff3", "Moonfire", 120)
+    -- (Mine only, under Play a sound: Oleg's ask, Squirt's yes, 27 Nov 2026.)
+    B:SetAuraSound("buff3", "Thorns", "chime")
+    taken[#taken + 1] = B:SetMineOnly("buff3", "Thorns", true)
     local function Choices(p)
         local out = {}
-        for i, field in ipairs({ "onlyWhenMissing", "glowMissing", "handOthers", "countTicks", "warnAt", "dimUntilWarn", "iconSize" }) do
+        for i, field in ipairs({ "onlyWhenMissing", "glowMissing", "handOthers", "mineOnly", "countTicks", "warnAt", "dimUntilWarn",
+            "iconSize" }) do
             local sets = type(p[field]) == "table" and p[field] or {}
-            out[#out + 1] = field .. "=" .. H.Text(sets[i <= 3 and "buff3" or "debuff3"])
+            out[#out + 1] = field .. "=" .. H.Text(sets[i <= 4 and "buff3" or "debuff3"])
         end
         return table.concat(out, " ") .. " | " .. H.Text(p.buff3) .. " " .. H.Text(p.debuff3)
     end
@@ -2642,10 +2646,10 @@ end)()
         return table.concat(out, " ")
     end
     local want = 'onlyWhenMissing={["Thorns"]=true} glowMissing={["Thorns"]=true} handOthers={["hand:main"]=true}'
-        .. ' countTicks={["Moonfire"]=true} warnAt={["Moonfire"]=3} dimUntilWarn={["Moonfire"]=true} iconSize={["Moonfire"]=120}'
+        .. ' mineOnly={["Thorns"]=true} countTicks={["Moonfire"]=true} warnAt={["Moonfire"]=3} dimUntilWarn={["Moonfire"]=true} iconSize={["Moonfire"]=120}'
         .. ' | {[1]="Thorns",[2]="hand:main",[3]="trinket:1"} {[1]="Moonfire"}'
     Equal(table.concat({ Taken(), H.Keys(ns), S[B:Get("buff3").container].unit, S[B:Get("debuff3").container].unit,
-        Choices(ns.ProfileLists()) }, " | "), "true true true true true true true | cd util buff buff2 buff3 debuff debuff2 debuff3"
+        Choices(ns.ProfileLists()) }, " | "), "true true true true true true true true | cd util buff buff2 buff3 debuff debuff2 debuff3"
         .. " | player | target | " .. want, "Buffs 3 watching you and Debuffs 3 your target, each entry's choices there taken and kept")
     -- Over a reload, then copied.
     ns = Start(ForeverEnhancedCooldownManagerDB)
@@ -2654,7 +2658,7 @@ end)()
     local from = ns.ProfileLists()
     ns.CopyProfile("Copy")
     local copy, shared = ns.ProfileLists(), {}
-    for _, field in ipairs({ "onlyWhenMissing", "glowMissing", "handOthers", "countTicks", "warnAt", "dimUntilWarn", "iconSize" }) do
+    for _, field in ipairs({ "onlyWhenMissing", "glowMissing", "handOthers", "mineOnly", "countTicks", "warnAt", "dimUntilWarn", "iconSize" }) do
         for _, key in ipairs({ "buff3", "debuff3" }) do
             local a, b = from[field] and from[field][key], copy[field] and copy[field][key]
             if a ~= nil and a == b then shared[#shared + 1] = field .. "." .. key end
@@ -2681,15 +2685,16 @@ end)()
     B:RemoveBar("debuff3")
     local store = ns.ProfileLists()
     Equal(table.concat({ H.Keys(ns), tostring(store.buff3), tostring(store.debuff3), tostring(store.onlyWhenMissing.buff3),
-        tostring(store.warnAt and store.warnAt.debuff3), tostring(store.iconSize and store.iconSize.debuff3), H.Text(store.extraBars) }, " | "),
-        "cd util buff buff2 debuff debuff2 | nil | nil | nil | nil | nil | {[\"buff2\"]=true,[\"debuff2\"]=true}",
+        tostring(store.warnAt and store.warnAt.debuff3), tostring(store.iconSize and store.iconSize.debuff3), H.Text(store.extraBars),
+        tostring(store.mineOnly.buff3) }, " | "),
+        "cd util buff buff2 debuff debuff2 | nil | nil | nil | nil | nil | {[\"buff2\"]=true,[\"debuff2\"]=true} | nil",
         "Buffs 3 and Debuffs 3 removed: their lists and choices gone")
     ns.UseProfile("Copy")
     store = ns.ProfileLists()
     Equal(table.concat({ H.Keys(ns), tostring(store.handOthers.buff3 and store.handOthers.buff3["hand:main"]),
         tostring(store.dimUntilWarn.debuff3 and store.dimUntilWarn.debuff3.Moonfire), tostring(store.countTicks.debuff3 and store.countTicks.debuff3.Moonfire),
-        tostring(store.glowMissing.buff3 and store.glowMissing.buff3.Thorns) }, " | "),
-        "cd util buff buff2 buff3 debuff debuff2 debuff3 | true | true | true | true", "the copy still has them all")
+        tostring(store.glowMissing.buff3 and store.glowMissing.buff3.Thorns), tostring(store.mineOnly.buff3 and store.mineOnly.buff3.Thorns) },
+        " | "), "cd util buff buff2 buff3 debuff debuff2 debuff3 | true | true | true | true | true", "the copy still has them all")
     -- /ccm debug names the extra bars.
     Equal(ns.DebugReport():match("Extra bars: [^|]*"), "Extra bars: buff2, buff3, debuff2, debuff3 ", "/ccm debug lists the four")
     Equal(#printed, 0, "no errors")
@@ -2771,14 +2776,15 @@ end)()
 -- the four's (its name, count and a preview of its icons), never set in,
 -- each kind's together; under a kind's last bar its + Add a bar line, once
 -- the bar has spells or an extra bar of its kind is there. No spells and no
--- extra bar: the four exactly as always. They share the four's room (192,
--- 56 under the list's top, under Presets and the Your bars heading since
--- Presets came first in the list): as + lines and bars come, every row a little
--- shorter with smaller icons, down to 32 high with 12 px icons (the four
--- with a + under each); past that the rows stay so and the list scrolls in
--- that room (Squirt's complaint was one-line rows with no previews: never
--- again, any number of bars). The rule, Look and the rest never move and
--- nothing reaches What's new. In a list that scrolls, the lit bar comes
+-- extra bar: the four exactly as always (39 high on a 41 step since the
+-- pages went to tiles, 2 Dec 2026). They share the bars' room (279 here,
+-- with Raid Timers and Cooldown pulse under More; 56 under the list's top,
+-- under Presets and the Your bars heading): rows as always while they fit,
+-- the tiles under them following; past that every row a little shorter
+-- with smaller icons, down to 32 high with 12 px icons; past that the rows
+-- stay so and the list scrolls in that room (Squirt's complaint was
+-- one-line rows with no previews: never again, any number of bars).
+-- Nothing reaches What's new. In a list that scrolls, the lit bar comes
 -- into sight (with its kind's + under it), the wheel scrolls it and a
 -- refresh leaves it there. An extra bar's row opens its page, lit there;
 -- another profile's extras swap in; none again: the four as always.
@@ -2788,9 +2794,9 @@ end)()
     SlashCmdList.FECM("")
     local w = FECMFrame
     local list = w.barList
-    -- The game measures the list as pinned: 192 high (the mock keeps no
-    -- sizes from anchors).
-    S[list].height = 192
+    -- The game measures the list as pinned: as high as its view (the mock
+    -- keeps no sizes from anchors).
+    rawset(list, "GetHeight", function() return w.barView end)
     -- The list from the top: each bar's row (its top as if unscrolled, TOP
     -- being the list's top, +height, x, its name's anchor, previews
     -- showing) and each + line (its top, x), in order.
@@ -2845,10 +2851,11 @@ end)()
         return table.concat(wrong, "; ")
     end
     -- Nothing in the list on anything else in it, all of it inside its
-    -- content; the view ending above the rule (252), the content all in
-    -- sight unless the list scrolls; nothing under it on anything else or
-    -- on What's new (its top 455 down the list), and Look where it always
-    -- is (260 since Presets came first); Presets over the Your bars heading.
+    -- content; the view ending above the rule, the content all in sight
+    -- unless the list scrolls; nothing under it on anything else (a tile
+    -- beside another is clear of it) or on What's new (its top 455 down the
+    -- list), and Look's tile 12 under the bars' room, Layout's beside it;
+    -- Presets over the Your bars heading.
     local function Fits()
         local inList, under, wrong = {}, {}, {}
         for key, item in pairs(w.nav) do
@@ -2861,13 +2868,23 @@ end)()
             if line:IsShown() then inList[#inList + 1] = { line, "+" .. kind } end
             if S[line].parent ~= list.content then wrong[#wrong + 1] = "+" .. kind .. " outside the list" end
         end
+        -- (Left and right: a part with no width of its own runs across the list.)
+        local function Across(part)
+            local s = S[part]
+            if s.width == 0 then return 0, 180 end
+            return s.points[1][2], s.points[1][2] + s.width
+        end
         local function Clear(parts)
             for i, a in ipairs(parts) do
                 local top = -S[a[1]].points[1][3]
                 local bottom = top + S[a[1]].height
+                local left, right = Across(a[1])
                 for j = i + 1, #parts do
                     local other = -S[parts[j][1]].points[1][3]
-                    if top < other + S[parts[j][1]].height and other < bottom then wrong[#wrong + 1] = a[2] .. " on " .. parts[j][2] end
+                    local l, r = Across(parts[j][1])
+                    if top < other + S[parts[j][1]].height and other < bottom and left < r and l < right then
+                        wrong[#wrong + 1] = a[2] .. " on " .. parts[j][2]
+                    end
                 end
             end
         end
@@ -2892,7 +2909,11 @@ end)()
         for _, a in ipairs(under) do
             if -S[a[1]].points[1][3] + S[a[1]].height > news then wrong[#wrong + 1] = a[2] .. " on What's new" end
         end
-        if S[w.nav.look].points[1][3] ~= -260 then wrong[#wrong + 1] = "Look moved to " .. -S[w.nav.look].points[1][3] end
+        local look, layout = S[w.nav.look].points[1], S[w.nav.layout].points[1]
+        if -look[3] ~= TOP + view + 12 or look[2] ~= 8 or layout[3] ~= look[3] or layout[2] ~= 92 then
+            wrong[#wrong + 1] = ("Look at %d,%d and Layout at %d,%d, the bars' room ending %d"):format(look[2], -look[3], layout[2], -layout[3],
+                TOP + view)
+        end
         return table.concat(wrong, "; ")
     end
     local function Icon(key, i)
@@ -2923,26 +2944,26 @@ end)()
     for _, timer in ipairs(timers) do timer() end
     Equal(four .. " | " .. Icon("cd", 2) .. " " .. S[w.nav.cd.count].text .. " " .. tostring(w.nav.cd2) .. " | " .. Fits() .. " | "
         .. tostring(part == w.nav.cd) .. " " .. beside .. " | " .. built .. " | " .. tostring(View() == built),
-        "cd 56+46 0 TOPLEFT14,-9 0, util 104+46 0 TOPLEFT14,-9 0, buff 152+46 0 TOPLEFT14,-9 0, debuff 200+46 0 TOPLEFT14,-9 0 |"
-        .. " TOPLEFT30,-26 14 0 nil |  | true TOPLEFT true TOPRIGHT | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT0,-248 | 192 of 192, 180 wide,"
-        .. " thumb false, at 0 | true", "no spells, no extra bar: the four exactly as always, no + line, nothing made for an extra bar,"
-        .. " the list the four's 192, the list's full width, no thumb; the tour's Extra bars step points at Cooldowns in the list;"
-        .. " the list pinned again as the window shows")
+        "cd 56+39 0 TOPLEFT14,-6 0, util 97+39 0 TOPLEFT14,-6 0, buff 138+39 0 TOPLEFT14,-6 0, debuff 179+39 0 TOPLEFT14,-6 0 |"
+        .. " TOPLEFT30,-21 14 0 nil |  | true TOPLEFT true TOPRIGHT | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT0,-220 | 164 of 164, 180 wide,"
+        .. " thumb false, at 0 | true", "no spells, no extra bar: the four exactly as always (39 high, 14 px icons), no + line, nothing"
+        .. " made for an extra bar, the list the four's 164 with the tiles under it, the list's full width, no thumb; the tour's Extra"
+        .. " bars step points at Cooldowns in the list; the list pinned again as the window shows")
     -- Spells on Cooldowns and Debuffs: a + under each of those only; the
-    -- four rows a little shorter (39), icons 12, the + lines in their room.
+    -- four rows as always, the + lines between them, the tiles following.
     B:Assign("Moonfire", "cd")
     B:SetAura("debuff", "Moonfire", true)
     w:Refresh()
     Equal(List() .. " | " .. Icon("cd", 2) .. " " .. Icon("cd", 1) .. " | " .. Fits() .. " | " .. Previews() .. " | " .. View(),
-        "cd 56+39 0 TOPLEFT14,-7 1, +cd 97 20, util 111+39 0 TOPLEFT14,-7 0, buff 152+39 0 TOPLEFT14,-7 0, debuff 193+39 0 TOPLEFT14,-7 1,"
-        .. " +debuff 234 20 | TOPLEFT28,-22 12 TOPLEFT14,-22 12 |  |  | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT0,-248 | 192 of 192, 180 wide,"
-        .. " thumb false, at 0", "spells on two bars: + Add a bar under those two only, set in; every row the same, a little shorter,"
-        .. " its preview kept; all in sight, no scrolling; Look in place")
+        "cd 56+39 0 TOPLEFT14,-6 1, +cd 97 20, util 111+39 0 TOPLEFT14,-6 0, buff 152+39 0 TOPLEFT14,-6 0, debuff 193+39 0 TOPLEFT14,-6 1,"
+        .. " +debuff 234 20 | TOPLEFT30,-21 14 TOPLEFT14,-21 14 |  |  | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT0,-248 | 192 of 192, 180 wide,"
+        .. " thumb false, at 0", "spells on two bars: + Add a bar under those two only, set in; every row as always, its preview"
+        .. " kept; all in sight, no scrolling; the tiles under them")
     -- Spells on all four and one extra bar (the review's case: one-line rows
     -- with no previews before): Cooldowns 2 a row like the others, its own
     -- preview, at the same x and name's place as Cooldowns; the + under it,
-    -- not under Cooldowns. Every row 32 high with its 12 px icons; the list
-    -- scrolls (226 in 192), the thumb in its room at the right.
+    -- not under Cooldowns. Five bars and four + lines still fit as always
+    -- (261 in 279): no scrolling.
     B:AddBar("cd")
     B:Assign("Wrath", "cd2")
     B:Assign("Overpower", "util")
@@ -2950,26 +2971,34 @@ end)()
     w:Select("cd2")
     Equal(List() .. " | " .. Icon("cd2", 1) .. " " .. Icon("cd", 1) .. " " .. S[w.nav.cd2.count].text .. " " .. tostring(w.nav.cd2.fill:IsShown())
         .. " " .. tostring(w.nav.cd.fill:IsShown()) .. " " .. H.Note(w.nav.cd2) .. " | " .. Fits() .. " | " .. Previews() .. " | " .. View(),
-        "cd 56+32 0 TOPLEFT14,-4 1, cd2 90+32 0 TOPLEFT14,-4 1, +cd 124 20, util 138+32 0 TOPLEFT14,-4 1, +util 172 20, buff 186+32 0"
-        .. " TOPLEFT14,-4 1, +buff 220 20, debuff 234+32 0 TOPLEFT14,-4 1, +debuff 268 20 | TOPLEFT14,-18 12 TOPLEFT14,-18 12 1 true false"
-        .. " Your Cooldowns 2 bar: its icons, how it shows, and your spells to tick onto it. |  |  | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT-8,-248"
-        .. " | 192 of 226, 172 wide, thumb true, at 0", "Cooldowns 2: a full row like Cooldowns (same x, no indent, its own count and"
-        .. " preview), lit on its page; the + under it now; every row keeps its preview; the list scrolls in the bars' room; Look in place")
-    -- Debuffs' page: its row and the + under it scrolled into sight (no
-    -- further); a refresh leaves it; Cooldowns' page: back to the top.
+        "cd 56+39 0 TOPLEFT14,-6 1, cd2 97+39 0 TOPLEFT14,-6 1, +cd 138 20, util 152+39 0 TOPLEFT14,-6 1, +util 193 20, buff 207+39 0"
+        .. " TOPLEFT14,-6 1, +buff 248 20, debuff 262+39 0 TOPLEFT14,-6 1, +debuff 303 20 | TOPLEFT14,-21 14 TOPLEFT14,-21 14 1 true false"
+        .. " Your Cooldowns 2 bar: its icons, how it shows, and your spells to tick onto it. |  |  | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT0,-317"
+        .. " | 261 of 261, 180 wide, thumb false, at 0", "Cooldowns 2: a full row like Cooldowns (same x, no indent, its own count and"
+        .. " preview), lit on its page; the + under it now; five rows as always, all in sight, the tiles under them")
+    -- Debuffs' page with all in sight: nothing to scroll.
     w:Select("debuff")
     local debuff = list:GetVerticalScroll()
     w:Refresh()
     local kept = list:GetVerticalScroll()
     w:Select("cd")
-    Equal(debuff .. " " .. kept .. " " .. list:GetVerticalScroll(), "32 32 0",
-        "a bar's page scrolls its row and + into sight in the list, a refresh leaves it there, Cooldowns' page back to the top")
+    Equal(debuff .. " " .. kept .. " " .. list:GetVerticalScroll(), "0 0 0", "all in sight: a bar's page never scrolls the list")
+    -- A sixth bar (Utility 2): too many to fit as always, so every row a
+    -- little shorter (35) with 12 px icons, filling the room, before the
+    -- list would ever scroll.
+    B:AddBar("util")
+    w:Refresh()
+    Equal(List() .. " | " .. Icon("cd", 1) .. " | " .. Fits() .. " | " .. Previews() .. " | " .. View() .. " | " .. tostring(w.barScrolls),
+        "cd 56+35 0 TOPLEFT14,-5 1, cd2 93+35 0 TOPLEFT14,-5 1, +cd 130 20, util 144+35 0 TOPLEFT14,-5 1, util2 181+35 0 TOPLEFT14,-5 0,"
+        .. " +util 218 20, buff 232+35 0 TOPLEFT14,-5 1, +buff 269 20, debuff 283+35 0 TOPLEFT14,-5 1, +debuff 320 20 | TOPLEFT14,-20 12"
+        .. " |  |  | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT0,-335 | 279 of 278, 180 wide, thumb false, at 0 | false",
+        "six bars: every row shorter (35, 12 px icons), each keeping its preview, all in sight in the bars' room; no scrolling yet")
     -- The most the list holds: four extra bars and every kind's + line.
     -- Every row alike as the four's with a + under each (no indent, its
-    -- own preview), the + lines still there; the list scrolls (328 in 192);
-    -- nothing overlaps, nothing on What's new, Look in place.
+    -- own preview), 32 high, the least; the + lines still there; past that
+    -- the list scrolls (328 in 279); nothing overlaps, nothing on What's
+    -- new, the tiles under the bars' room.
     B:AddBar("cd")
-    B:AddBar("util")
     B:AddBar("debuff")
     w:Refresh()
     local alphas = {}
@@ -2980,27 +3009,27 @@ end)()
         .. tostring(part == w.navPlus.cd) .. " " .. beside, "cd 56+32 0 TOPLEFT14,-4 1, cd2 90+32 0 TOPLEFT14,-4 1, cd3 124+32 0"
         .. " TOPLEFT14,-4 0, +cd 158 20, util 172+32 0 TOPLEFT14,-4 1, util2 206+32 0 TOPLEFT14,-4 0, +util 240 20, buff 254+32 0"
         .. " TOPLEFT14,-4 1, +buff 288 20, debuff 302+32 0 TOPLEFT14,-4 1, debuff2 336+32 0 TOPLEFT14,-4 0, +debuff 370 20 |  |  | 2"
-        .. " TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT-8,-248 | 192 of 328, 172 wide, thumb true, at 0 | 0.45 0.45 0.45 0.45 | true TOPLEFT true"
+        .. " TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT-8,-335 | 279 of 328, 172 wide, thumb true, at 0 | 0.45 0.45 0.45 0.45 | true TOPLEFT true"
         .. " TOPRIGHT", "eight bars and four + lines: every row alike, 32 high, no indent, its own preview; the + lines (greyed: four"
         .. " in all) still under each kind; the list scrolls in the bars' room, so all fits above What's new; the tour's Extra bars"
         .. " step points at the + under Cooldowns' bars, its box beside it")
     -- Debuffs 2's page: its row and the + under it at the foot of the view;
-    -- the wheel scrolls up and a refresh leaves it; Cooldowns 3's row,
-    -- half out of sight above, clicked: in sight, at the top. The thumb
-    -- inside the list on the left, clear of the rows.
+    -- the wheel scrolls up and a refresh leaves it; Cooldowns' row, just
+    -- out of sight above, clicked: in sight, at the top. The thumb inside
+    -- the list on the left, clear of the rows.
     w:Select("debuff2")
     local foot = list:GetVerticalScroll()
     S[list].scripts.OnMouseWheel(list, 1)
     local wheel = list:GetVerticalScroll()
     w:Refresh()
     local after = list:GetVerticalScroll()
-    w.nav.cd3:Click()
+    w.nav.cd:Click()
     local thumb = S[list.thumb]
     Equal(foot .. " " .. wheel .. " " .. after .. " " .. list:GetVerticalScroll() .. " | " .. w.selected .. " "
-        .. tostring(w.nav.cd3.fill:IsShown()) .. " " .. tostring(w.pages.bar:IsShown()) .. " | " .. thumb.points[1][1] .. " "
+        .. tostring(w.nav.cd.fill:IsShown()) .. " " .. tostring(w.pages.bar:IsShown()) .. " | " .. thumb.points[1][1] .. " "
         .. tostring(thumb.points[1][2] == list) .. " " .. thumb.points[1][3] .. " " .. thumb.points[1][4] .. " " .. thumb.width,
-        "134 90 90 68 | cd3 true true | TOPLEFT true TOPRIGHT 4 3", "Debuffs 2's row and its + scrolled into sight; the wheel"
-        .. " scrolls the list, a refresh leaves it; Cooldowns 3's row opens its page, lit, scrolled into sight; the thumb 4 right of"
+        "47 3 3 0 | cd true true | TOPLEFT true TOPRIGHT 4 3", "Debuffs 2's row and its + scrolled into sight; the wheel"
+        .. " scrolls the list, a refresh leaves it; Cooldowns' row opens its page, lit, scrolled into sight; the thumb 4 right of"
         .. " the list's 172, 3 wide: inside the list on the left (180)")
     -- Another profile, with an extra bar of its own (Buffs 2): its list;
     -- yours back, then that one's again, each laid out afresh.
@@ -3018,10 +3047,10 @@ end)()
     ns.UseProfile("Plain")
     w:Refresh()
     Equal(plain .. " || " .. other .. " || " .. tostring(back == eight) .. " || " .. tostring(List() .. " | " .. View() == other) .. " "
-        .. Fits() .. " | " .. Previews(), "cd 56+46 0 TOPLEFT14,-9 0, util 104+46 0 TOPLEFT14,-9 0, buff 152+46 0 TOPLEFT14,-9 0,"
-        .. " debuff 200+46 0 TOPLEFT14,-9 0 | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT0,-248 | 192 of 192, 180 wide, thumb false, at 0 || cd"
-        .. " 56+33 0 TOPLEFT14,-4 0, util 91+33 0 TOPLEFT14,-4 0, buff 126+33 0 TOPLEFT14,-4 1, buff2 161+33 0 TOPLEFT14,-4 0, +buff 196"
-        .. " 20, debuff 210+33 0 TOPLEFT14,-4 0 | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT0,-248 | 192 of 189, 180 wide, thumb false, at 0 ||"
+        .. Fits() .. " | " .. Previews(), "cd 56+39 0 TOPLEFT14,-6 0, util 97+39 0 TOPLEFT14,-6 0, buff 138+39 0 TOPLEFT14,-6 0,"
+        .. " debuff 179+39 0 TOPLEFT14,-6 0 | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT0,-220 | 164 of 164, 180 wide, thumb false, at 0 || cd"
+        .. " 56+39 0 TOPLEFT14,-6 0, util 97+39 0 TOPLEFT14,-6 0, buff 138+39 0 TOPLEFT14,-6 1, buff2 179+39 0 TOPLEFT14,-6 0, +buff 220"
+        .. " 20, debuff 234+39 0 TOPLEFT14,-6 0 | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT0,-275 | 219 of 219, 180 wide, thumb false, at 0 ||"
         .. " true || true  | ", "a new profile: the four as always, the list back to its full width, no thumb, at the top; Buffs 2"
         .. " added there: its own row, the + under it, all in sight; yours: your eight again; back: Buffs 2's list again, the others'"
         .. " rows gone")
@@ -3040,12 +3069,12 @@ end)()
     B:SetAura("debuff", "Moonfire", false)
     w:Refresh()
     Equal(plus .. " || " .. List() .. " | " .. Icon("cd", 2) .. " " .. tostring(w.nav.cd2:IsShown()) .. " | " .. Fits() .. " | " .. View(),
-        "134 | cd 56+32 0 TOPLEFT14,-4 1, +cd 90 20, util 104+32 0 TOPLEFT14,-4 1, +util 138 20, buff 152+32 0 TOPLEFT14,-4 1, +buff 186"
-        .. " 20, debuff 200+32 0 TOPLEFT14,-4 1, +debuff 234 20 |  |  | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT0,-248 | 192 of 192, 180 wide,"
-        .. " thumb false, at 0 || cd 56+46 0 TOPLEFT14,-9 0, util 104+46 0 TOPLEFT14,-9 0, buff 152+46 0 TOPLEFT14,-9 0, debuff 200+46 0"
-        .. " TOPLEFT14,-9 0 | TOPLEFT30,-26 14 false |  | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT0,-248 | 192 of 192, 180 wide, thumb false,"
-        .. " at 0", "every extra removed: four rows and four + lines, laid out again, all in sight at the list's full width, back"
-        .. " at the top; no spells: the four exactly as always, icons back to 14")
+        "47 | cd 56+39 0 TOPLEFT14,-6 1, +cd 97 20, util 111+39 0 TOPLEFT14,-6 1, +util 152 20, buff 166+39 0 TOPLEFT14,-6 1, +buff 207"
+        .. " 20, debuff 221+39 0 TOPLEFT14,-6 1, +debuff 262 20 |  |  | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT0,-276 | 220 of 220, 180 wide,"
+        .. " thumb false, at 0 || cd 56+39 0 TOPLEFT14,-6 0, util 97+39 0 TOPLEFT14,-6 0, buff 138+39 0 TOPLEFT14,-6 0, debuff 179+39 0"
+        .. " TOPLEFT14,-6 0 | TOPLEFT30,-21 14 false |  | 2 TOPLEFT0,-56 BOTTOMRIGHTTOPRIGHT0,-220 | 164 of 164, 180 wide, thumb false,"
+        .. " at 0", "every extra removed: four rows as always and four + lines, laid out again, all in sight at the list's full"
+        .. " width, back at the top; no spells: the four exactly as always")
     Equal(#printed, 0, "no errors")
 end)()
 
@@ -3348,6 +3377,155 @@ end)()
     Equal(table.concat(touched, ", "), "", "each button only asked its state: nothing else read on it, nothing set or written to it")
     C_Spell.GetSpellName = spellName
     _G.ActionButton1, _G.MultiBarBottomLeftButton1 = nil, nil
+    Equal(#printed, 0, "no errors")
+end)()
+
+
+-- Two bars on one row, and layouts of your own (a player's idea, 3 Dec 2026) ----------------------
+;(function()
+    local ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local B, L = ns.Bars, ns.Layout
+    B:Assign("Moonfire", "cd")
+    B:Assign("Wrath", "util")
+    B:SetAura("buff", "Thorns", true)
+    B:SetAura("debuff", "Moonfire", true)
+    L:Apply("pyramid")
+    local function Rows()
+        local out = {}
+        for _, place in ipairs({ "above", "below" }) do
+            local lines = {}
+            for _, line in ipairs(L.Lines(ns.LayoutData(), place)) do lines[#lines + 1] = table.concat(line, "+") end
+            out[#out + 1] = table.concat(lines, ",")
+        end
+        return table.concat(out, "|")
+    end
+    local function Held(key)
+        local data = ns.BarData(key)
+        return data.point .. " " .. data.grow .. " " .. data.wrap
+    end
+    local function Wide(key) return B:Get(key):GetWidth() end
+    Equal(Rows() .. " " .. tostring((L:CanPair("util"))) .. " " .. tostring((L:CanPair("cd"))), "cd|util,buff,debuff false false",
+        "a row each; the first row on each side has none over it to share")
+    Equal(select(2, L:CanPair("util")), "Utility is the first row below the display: no row over it to share.", "and says so")
+
+    -- Buffs beside Utility, the two level, the pair centred, the row under them closing up.
+    local before = ns.BarData("debuff").y
+    local ok, message = L:Pair("buff")
+    Equal(tostring(ok) .. " " .. message .. " " .. Rows(), "true Buffs shares a row with Utility. cd|util+buff,debuff", "Buffs shares Utility's row")
+    local util, buff = ns.BarData("util"), ns.BarData("buff")
+    Equal(Held("util") .. " | " .. Held("buff"), "TOPRIGHT left down | TOPLEFT right down", "each grows away from the room between them")
+    local display = ns.LayoutData().display
+    local middle = (util.x - Wide("util") + buff.x + Wide("buff")) / 2
+    Equal(tostring(util.y == buff.y) .. " " .. tostring(math.abs(middle - (display and display.x or 0)) < .2)
+        .. " " .. tostring(buff.x - util.x == L.Between(ns.LayoutData())), "true true true", "level, centred, the room between them kept")
+    Equal(tostring(ns.BarData("debuff").y > before), "true", "Debuffs closes up under them")
+    Equal(tostring(ns.LayoutData().preset) .. " " .. L:Partner("util") .. " " .. L:Partner("buff"), "nil buff util",
+        "your own layout now; each knows the other")
+    L:SetGap(10)
+    Equal(ns.BarData("buff").x - ns.BarData("util").x, 10, "Row spacing between the two as well")
+    L:SetGap(0)
+    Equal(select(2, L:CanPair("debuff")), "The row over it already has two bars.", "two bars to a row at most")
+
+    -- As wide as both, for the display to match.
+    local function Full(data) return data.perRow * ns.IconSize(data) + (data.perRow - 1) * data.spacing end
+    Equal(L:WidestRow(), math.max(Full(ns.BarData("cd")), Full(util) + L.Between(ns.LayoutData()) + Full(buff)), "the widest row counts both")
+
+    -- The two swap; with another swapped in, the row stays shared.
+    ok, message = L:Swap("buff", -1)
+    Equal(Rows() .. " " .. message:match("^[^.]+%."), "cd|buff+util,debuff Buffs and Utility swapped places.", "left and right swap")
+    L:Swap("buff", 1)
+    L:Swap("debuff", -1)
+    Equal(Rows(), "cd|util+debuff,buff", "Debuffs swapped in: the row is still shared")
+    L:Swap("debuff", 1)
+    Equal(Rows(), "cd|util+buff,debuff", "and back")
+
+    -- The display goes past both, and they stay together.
+    L:MoveDisplay(1)
+    Equal(Rows() .. " | " .. Held("util") .. " | " .. Held("buff"), "cd,util+buff|debuff | BOTTOMRIGHT left up | BOTTOMLEFT right up",
+        "past both, still sharing, growing up now")
+    L:MoveDisplay(-1)
+    Equal(Rows(), "cd|util+buff,debuff", "and back under it")
+
+    -- One taken out leaves the other the row, in the middle; back, they share again.
+    L:TakeOut("util")
+    Equal(Rows() .. " " .. Held("buff"), "cd|buff,debuff TOP centre down", "Utility out: Buffs alone in the middle")
+    L:PutBack("util")
+    Equal(Rows() .. " " .. Held("buff"), "cd|util+buff,debuff TOPLEFT right down", "back: shared again")
+
+    -- Saved by name.
+    Equal(select(2, L:Save("  ")), "Type a name for it first.", "a name is needed")
+    ok, message = L:Save(" Raid ")
+    Equal(tostring(ok) .. " " .. message .. " " .. #ns.SavedLayouts() .. " " .. tostring(L:HasSaved("raid")), "true Raid is saved. 1 true", "saved")
+    ok, message = L:Pair("buff")
+    Equal(Rows() .. " " .. Held("buff") .. " " .. message, "cd|util,buff,debuff TOP centre down Buffs and Utility have a row each again.", "a row each again")
+    L:Apply("wide")
+    ok, message = L:UseSaved("raid")
+    Equal(tostring(ok) .. " " .. message .. " " .. Rows() .. " " .. ns.BarData("cd").perRow, "true Raid is set up. cd|util+buff,debuff 6",
+        "set up again: its rows and how many fit across")
+    L:Undo()
+    Equal(Rows() .. " " .. ns.BarData("cd").perRow .. " " .. tostring(ns.LayoutData().preset), "cd|util,buff,debuff 12 wide", "Undo puts back what it changed")
+    L:UseSaved("raid")
+    -- Dragged bars are saved where you put them, no layout on.
+    L:TurnOff()
+    ns.BarData("cd").x, ns.BarData("cd").y = 77, 66
+    L:Save("Spots")
+    L:LineUp()
+    L:UseSaved("Spots")
+    Equal(tostring(L:Active()) .. " " .. ns.BarData("cd").x .. " " .. ns.BarData("cd").y, "false 77 66", "dragged bars are saved where they are")
+    lockdown = true
+    Equal(select(2, L:UseSaved("raid")) .. " " .. select(2, L:Pair("buff")), "Finish combat first. Finish combat first.", "never in a fight")
+    lockdown = false
+    -- Eight at most; a save on one kept takes its place.
+    for i = 1, 6 do L:Save("Extra " .. i) end
+    Equal(select(2, L:Save("One more")) .. " " .. #ns.SavedLayouts(), "You have 8 saved. Delete one first. 8", "eight at most")
+    Equal(tostring((L:Save("RAID"))) .. " " .. #ns.SavedLayouts(), "true 8", "the same name takes its place")
+    L:DeleteSaved("RAID")
+    Equal(select(2, L:DeleteSaved("Extra 3")) .. " " .. #ns.SavedLayouts(), "Extra 3 is deleted. 6", "deleted")
+    -- Anything odd saved is dropped.
+    table.insert(ForeverEnhancedCooldownManagerDB.savedLayouts, 1, "odd")
+    table.insert(ForeverEnhancedCooldownManagerDB.savedLayouts, { name = 5 })
+    Equal(#ns.SavedLayouts(), 6, "odd ones dropped")
+    ns.LayoutData().beside = { cd = true, nothing = true, buff = "yes" }
+    Equal(H.Text(ns.LayoutData().beside), "{}", "odd sharing dropped")
+
+    -- The page: the pair drawn side by side, its button, and My layouts.
+    L:Apply("pyramid")
+    ns.ShowWindow()
+    local w = FECMFrame
+    w:Select("layout")
+    local page = w.pages.layout
+    Equal(H.Note(page.rows.buff.pair) .. " | " .. H.Note(page.rows.util.pair), "Put Buffs on the same row as Utility, beside it. | "
+        .. "Utility is the first row below the display: no row over it to share.", "the button says what it does, or why not")
+    page.rows.buff.pair:Click()
+    Equal(Rows() .. " | " .. page.rows.util.place .. " " .. page.rows.buff.place .. " | " .. tostring(page.drawError),
+        "cd|util+buff,debuff | left right | nil", "clicked: drawn side by side")
+    -- (Squirt, 3 Dec 2026: the buttons hid Buffs' "+2".) A shared row's
+    -- buttons sit just above it, clear of its count and its name.
+    local function Over(row)
+        local p = S[row.buttons].points[1] or {}
+        return tostring(p[1]) .. " " .. tostring(p[2] == row) .. " " .. tostring(p[3])
+    end
+    Equal(Over(page.rows.util) .. " | " .. Over(page.rows.buff) .. " | " .. Over(page.rows.cd),
+        "BOTTOMLEFT true TOPLEFT | BOTTOMRIGHT true TOPRIGHT | RIGHT false 0",
+        "a shared row's buttons sit above it; a row of its own keeps them at its end")
+    Equal(H.Note(page.rows.buff.pair) .. " | " .. H.Note(page.rows.buff.up):match("^[^.]+%."),
+        "Give Buffs and Utility a row each again. | Move Buffs left, swapping places with Utility.", "and their notes")
+    page.mine:Click()
+    local saved = page.savedBox
+    Equal(tostring(saved:IsOpen()) .. " " .. tostring(S[saved.rows[6]].shown), "true true", "My layouts lists them")
+    saved.name:SetText("New one")
+    saved.save:Click()
+    Equal(tostring(L:HasSaved("New one")) .. " " .. tostring(S[saved.rows[7]].shown) .. " " .. tostring(saved:IsOpen()), "true true false",
+        "Save adds one and closes the box (Squirt, 3 Dec 2026)")
+    page.mine:Click()
+    saved.save:Click()
+    local refused = tostring(saved:IsOpen())
+    saved.close:Click()
+    Equal(refused .. " " .. tostring(saved:IsOpen()) .. " " .. H.Note(saved.close), "true false Close My layouts.",
+        "a Save with no name keeps it open; its own x closes it")
+    L:Pair("buff")
+    saved.rows[7]:Click()
+    Equal(Rows() .. " " .. tostring(saved:IsOpen()), "cd|util+buff,debuff false", "a click sets it up and closes the box")
     Equal(#printed, 0, "no errors")
 end)()
 

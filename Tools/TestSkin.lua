@@ -2490,6 +2490,48 @@ do
     _G.UnitClass = UnitClass0
     Equal(#printed, 0, "no errors from a rogue's combo points")
 end
+-- The vertical power bar (a player's idea): the addon's own bar, never
+-- Blizzard's display turned on its side (sealed here: any call on it fails).
+-- Ticked, it waits for your bars' edges; given them, it stands upright on
+-- the left, the gap and its 1px edge out from them, in the colour Blizzard
+-- gave the restyled power bar, your power and its most handed to it secret
+-- as they come (your power type secret too). Unticked: hidden and deaf.
+do
+    Environment()
+    Viewers(0)
+    prd = PRD()
+    _G.PersonalResourceDisplayFrame = prd
+    ns = Load(nil)
+    local R = ns.Resource
+    local made = tostring(R.vertical)
+    local UnitPower0, UnitPowerMax0, UnitPowerType0 = _G.UnitPower, _G.UnitPowerMax, _G.UnitPowerType
+    _G.UnitPower = function() return SECRET end
+    _G.UnitPowerMax = function() return SECRET end
+    _G.UnitPowerType = function() return SECRET end
+    ns.Set("prdVertical", true)
+    R:Apply()
+    local waiting = tostring(R.vertical ~= nil and S[R.vertical].shown)
+    R:PlaceVertical({ left = -101, right = 101, top = -43, bottom = -137, gap = 2 })
+    local vert = R.vertical
+    Fire("UNIT_POWER_FREQUENT", "player", "ENERGY")
+    local p, colour = S[vert].points[1], S[vert].barColour
+    Equal(table.concat({ made, waiting, tostring(S[vert].shown), tostring(S[vert].calls.SetOrientation), tostring(S[vert].calls.SetParent),
+        p[1], tostring(p[2] == UIParent), p[3], string.format("%g %g", p[4], p[5]), S[vert].range, tostring(rawequal(S[vert].value, SECRET)),
+        colour[1] .. "," .. colour[2] .. "," .. colour[3] }, " "),
+        "nil false true 1 1 TOPRIGHT true CENTER -104 -44 0secret true 0,0,1",
+        "waits for your bars' edges; then upright, onto the display, left of them, your secret power handed straight on, in Blizzard's blue")
+    ns.Set("prdVertical", false)
+    R:Apply()
+    local heard = 0
+    for _, frame in ipairs(frames) do
+        local script = S[frame].scripts.OnEvent
+        if script and S[frame].parent == nil and debug.getinfo(script, "S").source == "@Resource.lua" and next(S[frame].events) then
+            heard = heard + 1
+        end
+    end
+    Equal(tostring(S[vert].shown) .. " " .. heard .. " " .. #printed, "false 0 0", "unticked: hidden, nothing heard, no errors")
+    _G.UnitPower, _G.UnitPowerMax, _G.UnitPowerType = UnitPower0, UnitPowerMax0, UnitPowerType0
+end
 
 -- Your cast bar: Blizzard's own is only made invisible while yours is on,
 -- never moved, hidden or written on, and gets its alpha back after.
@@ -3831,7 +3873,8 @@ do
     end
 
     -- The API is read-only, checks what it's given, and a listener's error stays its own.
-    Equal(API().version .. " " .. tostring(getmetatable(API())), "1 false", "version 1, its metatable hidden")
+    Equal(API().version .. " " .. tostring(getmetatable(API())), "2 false", "version 2, its metatable hidden")
+    Equal(type(API().DockAnchor), "function", "a dock for other addons (Forever Enhanced Mana Bar)")
     Equal(pcall(function() API().StylesBossCastBars = function() return true end end), false, "can't be written")
     -- (A name nobody has shared under yet, so only the missing function refuses it.)
     Equal(tostring(API().ShareBossCastBars(nil, print)) .. " " .. tostring(API().ShareBossCastBars("Someone", "x")) .. " "

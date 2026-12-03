@@ -4867,13 +4867,13 @@ do
     end
     Equal(shown .. " " .. inList .. " " .. S[list.content].height, "31 31 682", "every profile listed, in a list that scrolls")
     local bottom = S[list].points[2]
-    Equal(bottom[1] .. " " .. bottom[3] .. " " .. bottom[4] .. " " .. bottom[5], "BOTTOMRIGHT TOPLEFT 282 -182",
-        "pinned by two corners, seven rows tall (since Positions per profile took a row)")
-    Equal(S[w.profileInput].points[1][3], -186, "the name box right under those seven")
+    Equal(bottom[1] .. " " .. bottom[3] .. " " .. bottom[4] .. " " .. bottom[5], "BOTTOMRIGHT TOPLEFT 282 -160",
+        "pinned by two corners, six rows tall (since Positions and Bar options per profile took a row each)")
+    Equal(S[w.profileInput].points[1][3], -164, "the name box right under those six")
     Equal(tostring(S[w.profilePanel].height <= 420) .. " " .. tostring(Last(w.profilePanel, "SetClampedToScreen")), "true true",
         "the menu stays short and on screen")
     for _, timer in ipairs(timers) do timer() end
-    Equal(S[list].points[2][5], -182, "pinned again a moment after opening")
+    Equal(S[list].points[2][5], -160, "pinned again a moment after opening")
     -- A short list is as tall as its profiles.
     Environment()
     ns = Load({ useBars = true })
@@ -8110,7 +8110,9 @@ Fire("PLAYER_REGEN_ENABLED")
 local notes = FECMNotes
 Equal(notes ~= nil and S[notes].shown and ns.NotesSeen(), "dev", "but once the fight is over, noted as it shows")
 Equal(EscapeListed("FECMNotes"), 1, "Escape closes it: it's on the game's own list")
-Equal(S[notes.version].text, "Version " .. ns.NOTES[1].version, "headed with the newest notes' version")
+-- (Notes still waiting for their number say "Unreleased" on their own.)
+Equal(S[notes.version].text, (ns.NOTES[1].version:match("^%d") and "Version " or "") .. ns.NOTES[1].version,
+    "headed with the newest notes' version")
 Equal(S[notes.close.label].text, "X", "under the window's title bar")
 -- Every heading and bullet, top to bottom, none overlapping.
 local texts, expected = {}, 0
@@ -9037,7 +9039,7 @@ SlashCmdList.FECM("")
 w = FECMFrame
 w:Select("layout")
 lp = w.pages.layout
-Equal(S[lp.dragHint].text, "Drag spells or items onto a row. Hover a row to change it.",
+Equal(S[lp.dragHint].text, "Drag spells onto a row. Hover it to change it.",
     "the Layout page says spells can be dragged in")
 cursor = { "spell", 12, "spell", 5176 }
 S[lp.rows.util].scripts.OnReceiveDrag(lp.rows.util)
@@ -11397,7 +11399,7 @@ Equal(S[w.note].text .. " " .. #ns.BarData("debuff").spells, "Debuffs go in the 
 lp.rows.debuff.tiles[1]:Click()
 Equal(table.concat(ns.BarData("debuff").spells, ",") .. " " .. S[w.note].text, "Faerie Fire,Moonfire Added Faerie Fire to Debuffs.",
     "put in the spot you picked")
-Equal(S[lp.dragHint].text .. " " .. tostring(S[lp.cancel].shown), "Drag spells or items onto a row. Hover a row to change it. false",
+Equal(S[lp.dragHint].text .. " " .. tostring(S[lp.cancel].shown), "Drag spells onto a row. Hover it to change it. false",
     "and back to normal")
 -- Changed your mind: Cancel.
 search:SetText("demoral")
@@ -11717,8 +11719,11 @@ end)()
     -- your icons stays out (Tools/TestForms.lua and Tools/TestPulse.lua tour it). 1.5.0's before
     -- those: here only Ready glow, as the Cooldown pulse's page isn't loaded (Tools/TestPulse.lua
     -- tours its steps).
-    local latest, nine, eight, six, pulse, newest = {}, {}, {}, {}, {}, {}
+    local latest, nine, eight, six, pulse, newest, waiting = {}, {}, {}, {}, {}, {}, {}
     for _, step in ipairs(nextSteps) do
+        -- (The newest update's come last: 1.11.0's, or the next update's while
+        -- they wait for their number.)
+        if step.version == ns.UNRELEASED or step.version == "1.11.0" then waiting[#waiting + 1] = step end
         if step.version == "1.9.0" then latest[#latest + 1] = step end
         if step.version == "1.9.1" then nine[#nine + 1] = step end
         if step.version == "1.10.0" then newest[#newest + 1] = step end
@@ -11728,7 +11733,7 @@ end)()
     end
     local LATEST, NINE, EIGHT, NEWEST = Titles(latest), Titles(nine), Titles(eight), Titles(newest)
     local BEFORE = "Ready glow, Dim on cooldown, " .. EIGHT .. ", "
-    local LAST = LATEST .. ", " .. NINE .. ", " .. NEWEST
+    local LAST = LATEST .. ", " .. NINE .. ", " .. NEWEST .. (#waiting > 0 and (", " .. Titles(waiting)) or "")
     local TAIL = BEFORE .. LAST
     Equal(tostring(#ns.KnownForms()) .. " " .. LATEST .. " | " .. EIGHT .. " | " .. Titles(six) .. " | " .. Titles(pulse) .. " | "
         .. NINE .. " | " .. NEWEST .. " | " .. tostring(NEXT:sub(-#TAIL) == TAIL),
@@ -11738,7 +11743,9 @@ end)()
         .. " 1.6.0's Dim on cooldown and 1.5.0's Ready glow (no form known here)")
     Equal(Titles(Tour:News(nil)) .. "|" .. Titles(Tour:News("nonsense")) .. "|" .. Titles(Tour:News("1.8.2")) .. "|"
         .. Titles(Tour:News("1.6.0")) .. "|" .. Titles(Tour:News("1.5.9")) .. "|" .. Titles(Tour:News("1.4.4")),
-        NEWEST .. "|" .. NEWEST .. "|" .. LAST .. "|" .. EIGHT .. ", " .. LAST
+        -- (The newest there are: the next update's while they wait for their number.)
+        (#waiting > 0 and Titles(waiting) or NEWEST) .. "|" .. (#waiting > 0 and Titles(waiting) or NEWEST) .. "|" .. LAST .. "|"
+        .. EIGHT .. ", " .. LAST
         .. "|Dim on cooldown, " .. EIGHT .. ", " .. LAST .. "|" .. TAIL,
         "no version seen, or one that isn't: the latest update's, the newest steps there are; after 1.8.2 1.9.0's too;"
         .. " after 1.6.0 1.8.1's too, after 1.5.9 1.6.0's too, after 1.4.4 1.5.0's too")
@@ -12053,8 +12060,10 @@ end)()
     Equal(tostring(S[notes].shown) .. " " .. tostring(notes.seen) .. " " .. tostring(S[notes.tour].shown), "true nil true",
         "/ccm new offers it too")
     notes.tour:Click()
-    Equal(S[box.count].text .. " " .. S[box.title].text, "1 of " .. #newest .. " " .. newest[1].title:upper(),
-        "the next update's steps, the newest there are (1.10.0's)")
+    -- (The newest there are: the next update's while they wait for their number, else 1.10.0's.)
+    local newestThere = #waiting > 0 and waiting or newest
+    Equal(S[box.count].text .. " " .. S[box.title].text, "1 of " .. #newestThere .. " " .. newestThere[1].title:upper(),
+        "the next update's steps, the newest there are")
     tw.news:Click()
     Equal(tostring(S[notes].shown) .. " " .. tostring(S[box].shown), "true true", "What's new opened over the tour")
     CloseSpecialWindows()
@@ -12063,7 +12072,7 @@ end)()
     -- Skip tour ends it too, and says where it is.
     tw.news:Click()
     notes.tour:Click()
-    if #newest > 1 then box.next:Click() end -- a step past the first, where there is one
+    if #newestThere > 1 then box.next:Click() end -- a step past the first, where there is one
     box.skip:Click()
     Equal(tostring(S[box].shown) .. " " .. S[tw.note].text, "false See it again any time from What's new, or with /ccm new.",
         "Skip tour ends it, saying where to see it again")

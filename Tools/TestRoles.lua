@@ -2488,9 +2488,10 @@ do
     ns.talentNote = "Your main talent tree is now Feral Combat, but Tank has no profile yet: click Tank to make one."
     w:Refresh()
     local ticked = Rows()
-    -- 7 since Positions per profile took a row under Use on all characters.
-    Equal(unticked .. " " .. tostring(ticked < unticked and ticked >= 4), "7 true",
-        "the list shows 7 profiles unticked, a few fewer (" .. ticked .. ") with the trees and note, and still scrolls to the rest")
+    -- 6 since Positions per profile and Bar options per profile took a row
+    -- each under Use on all characters.
+    Equal(unticked .. " " .. tostring(ticked < unticked and ticked >= 4), "6 true",
+        "the list shows 6 profiles unticked, a few fewer (" .. ticked .. ") with the trees and note, and still scrolls to the rest")
     -- Every new control in the menu says what it does, none marked experimental.
     local missing = {}
     local function Plain(note) return type(note) == "string" and note ~= "" and not note:find("experimental", 1, true) end
@@ -2765,6 +2766,266 @@ do
     -- A role with no profile yet starts where you are, as a copy does.
     ns.SaveRole("healer")
     Equal(("%g"):format(db.profiles["Druid Healer"].place.bars.cd.x), "-250", "a role's first profile, saved: the spots on screen")
+    Equal(#printed, 0, "no errors")
+end
+
+-- Bar options per profile ----------------------------------------------------------------------------
+-- A player copied a Hunter profile for a Druid: changing the Buffs bar's
+-- choices changed both. With the tick on, each profile keeps its own.
+
+-- A few of the bars' options, as on screen: the Buffs bar's Out of combat
+-- and When ready, the Cooldowns bar's countdown and dim strength, and the
+-- Debuffs bar's missing debuffs in colour.
+function R.Opts(ns)
+    local buff, cd, debuff = ns.BarData("buff"), ns.BarData("cd"), ns.BarData("debuff")
+    return ("%s %s %s %d %s"):format(buff.outOfCombat, buff.whenReady, tostring(cd.showTimer), cd.dimOpacity, tostring(debuff.missingColour))
+end
+
+-- Sets them, as the bar pages do.
+function R.SetOpts(ns, outOfCombat, whenReady, timer, dim, colour)
+    local buff, cd, debuff = ns.BarData("buff"), ns.BarData("cd"), ns.BarData("debuff")
+    buff.outOfCombat, buff.whenReady, cd.showTimer, cd.dimOpacity, debuff.missingColour = outOfCombat, whenReady, timer, dim, colour
+    if ns.Bars and ns.Bars.started then ns.Bars:Changed() end
+    return R.Opts(ns)
+end
+
+-- Made by 1.5.6 (Tools/TestShare.lua's): no bar options in it at all.
+R.OLD_SHARE = "FECM1:e1MxOmFTMzpkZXZTMTpje1M5OkVuZXJnaXplZFtOMTI1OTY5MTtdfVMxOmd7UzE6YntTNDpidWZmW11TMjpjZFtdUzY6ZGVidWZmW11TNDp1dGls"
+    .. "W119UzE6a1tdUzE6bHtTNTphYm92ZVtdUzU6YmVsb3dbUzI6Y2RTNDp1dGlsUzQ6YnVmZlM2OmRlYnVmZl1TMzpnYXBOMDtTNjpoaWRkZW5bXVMyOm9uRlM3OnNw"
+    .. "YWNpbmdOMDt9UzE6c1tdfVMxOmp7UzQ6YnVmZntTMTY6TWFyayBvZiB0aGUgV2lsZFR9fVMxOmx7UzQ6YnVmZltTNjpUaG9ybnNTOTpFbmVyZ2l6ZWRTMTY6TWFy"
+    .. "ayBvZiB0aGUgV2lsZF1TMjpjZFtTODpNb29uZmlyZV1TNjpkZWJ1ZmZbUzg6TW9vbmZpcmVdUzQ6dXRpbFtdfX0="
+
+do
+    character = { guid = "Player-1-0001", name = "Zriel", realm = "Zephras" }
+    R.class = { "Hunter", "HUNTER" }
+    _G.C_Traits, _G.C_ClassTalents, _G.C_SpecializationInfo = nil, nil, nil
+    local ns = R.Start({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local db = ForeverEnhancedCooldownManagerDB
+    local hunter = "Zriel (Hunter) - Zephras"
+    local plain = R.Opts(ns)
+    Equal(plain, "show show true 40 false", "the options at their defaults")
+
+    -- Off at first: as before, one set of options for every profile.
+    Equal(tostring(ns.BarOptionsPerProfile()), "false", "off by default")
+    ns.CopyProfile("Druid Copy")
+    local shared = R.SetOpts(ns, "hide", "dim", false, 60, true)
+    ns.UseProfile(hunter)
+    Equal(R.Opts(ns) .. " | " .. tostring(db.profiles[hunter].barOptions) .. " " .. tostring(db.profiles["Druid Copy"].barOptions),
+        shared .. " | nil nil", "off: changing the copy's Buffs bar changed the Hunter's too (the old way)")
+    R.SetOpts(ns, "show", "show", true, 40, false)
+
+    -- The tick in the menu, under Positions per profile, unticked.
+    SlashCmdList.FECM("")
+    local w = FECMFrame
+    R.Open(w)
+    local tick = w.profileOptions
+    Equal(S[tick.text].text .. " " .. tostring(tick:GetChecked()) .. " " .. tostring(S[tick].shown),
+        "Bar options per profile false true", "the tick, unticked")
+    local above, at = S[w.profilePlaces].points[1], S[tick].points[1]
+    Equal(tostring(at[1] == "TOPLEFT" and at[2] == above[2] and at[3] == above[3] - 22), "true", "right under Positions per profile")
+    local hint = rawget(tick, "hint")
+    Equal(type(hint) == "string" and hint:find("experimental", 1, true) == nil and hint:find("(Needs testing)", 1, true) == nil
+        and hint:find("\226\128\148", 1, true) == nil, true, "its hover is plain, no em dash")
+    -- In a fight it can't change.
+    lockdown = true
+    tick:Click()
+    Equal(tostring(ns.BarOptionsPerProfile()) .. " | " .. S[w.note].text, "false | Profiles can't change in combat.", "not in a fight")
+    lockdown = false
+    R.Open(w)
+    tick:Click()
+    Equal(tostring(ns.BarOptionsPerProfile()) .. " " .. tostring(tick:GetChecked()) .. " | " .. S[w.note].text,
+        "true true | Each profile keeps its own bar options now, starting with the ones you have.", "ticked")
+    Equal(R.Opts(ns) .. " | " .. db.profiles[hunter].barOptions.buff.outOfCombat .. " " .. db.profiles["Druid Copy"].barOptions.buff.outOfCombat
+        .. " | " .. tostring(db.optionsOwner), plain .. " | show show | " .. hunter,
+        "ticking it on: every profile starts with the options on screen, nothing changes")
+    Equal(tostring(db.profiles[hunter].barOptions.cd.x) .. " " .. tostring(db.profiles[hunter].barOptions.cd.size) .. " "
+        .. tostring(db.profiles[hunter].barOptions.cd.spells), "nil nil nil", "spots, sizes and lists aren't bar options")
+
+    -- The player's case: the Buffs bar changed on one profile leaves the other alone.
+    ns.UseProfile("Druid Copy")
+    local druid = R.SetOpts(ns, "hide", "dim", false, 60, true)
+    ns.UseProfile(hunter)
+    Equal(R.Opts(ns), plain, "back on the Hunter: its own Buffs bar and the rest, unchanged")
+    ns.UseProfile("Druid Copy")
+    Equal(R.Opts(ns), druid, "on the Druid copy: its own again")
+    ns.UseProfile(hunter)
+    -- The Hunter's own change stays its own too.
+    local hunterOwn = R.SetOpts(ns, "fade", "show", true, 25, false)
+    ns.UseProfile("Druid Copy")
+    Equal(R.Opts(ns), druid, "the Hunter's change didn't reach the Druid")
+    ns.UseProfile(hunter)
+    Equal(R.Opts(ns), hunterOwn, "and switching back restores the Hunter's")
+    -- With Positions per profile off, spots stay every profile's.
+    local d = ns.BarData("cd")
+    d.point, d.x, d.y = "CENTER", 123, -45
+    ns.Bars:Rebuild()
+    local spot = R.Spot(ns, "cd")
+    ns.UseProfile("Druid Copy")
+    Equal(R.Spot(ns, "cd"), spot, "spots still shared: Positions per profile is its own tick")
+    -- An option a profile's copy lacks goes back to its default.
+    db.profiles[hunter].barOptions.cd.showTimer = nil
+    ns.UseProfile(hunter)
+    Equal(tostring(ns.BarData("cd").showTimer), "true", "an option missing from a copy: its default")
+
+    -- A copy brings the options on screen, then keeps its own.
+    ns.UseProfile("Druid Copy")
+    ns.CopyProfile("Druid Two")
+    Equal(R.Opts(ns) .. " | " .. db.profiles["Druid Two"].barOptions.buff.outOfCombat, druid .. " | hide", "a copy brings your options")
+    local two = R.SetOpts(ns, "show", "hide", true, 90, false)
+    ns.UseProfile("Druid Copy")
+    Equal(R.Opts(ns), druid, "the copy's change left its source alone")
+    ns.UseProfile("Druid Two")
+    Equal(R.Opts(ns), two, "and the copy keeps its own")
+
+    -- Roles: the first click starts with the options on screen; Save over a
+    -- role keeps the role's own options.
+    ns.UseProfile("Druid Copy")
+    ns.UseRole("damage")
+    Equal(ns.ProfileName() .. " " .. R.Opts(ns), "Hunter Damage " .. druid, "a role starts with your options")
+    local damage = R.SetOpts(ns, "fade", "dim", true, 10, true)
+    ns.UseProfile("Druid Copy")
+    local ok = ns.SaveRole("damage")
+    Equal(tostring(ok) .. " " .. db.profiles["Hunter Damage"].barOptions.buff.outOfCombat .. " " .. R.Opts(ns), "true fade " .. druid,
+        "saved your lists over Damage: it keeps its own options, yours stay on screen")
+    ns.UseRole("damage")
+    Equal(R.Opts(ns), damage, "switching to Damage brings its own")
+
+    -- Rename follows; a deleted profile's options stay on screen for the next.
+    ns.RenameProfile("Hunter Pew")
+    Equal(tostring(db.optionsOwner) .. " " .. tostring(db.profiles["Hunter Pew"].barOptions ~= nil), "Hunter Pew true", "rename follows")
+    ns.UseProfile("Druid Two")
+    ns.DeleteProfile("Druid Two")
+    Equal(tostring(db.profiles["Druid Two"]) .. " " .. R.Opts(ns), "nil " .. two, "deleting the one you're on: its options stay for the new one")
+    local fresh = ns.ProfileName()
+    ns.UseProfile("Druid Copy")
+    Equal(R.Opts(ns), druid, "and the others are untouched")
+    ns.UseProfile(fresh)
+    Equal(R.Opts(ns), two, "the new one kept them")
+
+    -- Share strings: Share carries the options of the profile you're on, and
+    -- an import with its look and layout brings them as the new profile's.
+    local P = ns.ProfileShare
+    ns.UseProfile("Druid Copy")
+    local text = P.Export()
+    ns.UseProfile(hunter)
+    local read = P.Read(text)
+    Equal(read.skipped .. " " .. read.setup.bars.buff.outOfCombat .. " " .. read.setup.bars.buff.whenReady, "0 hide dim",
+        "the string carries the Druid copy's Buffs bar options")
+    ok = ns.ImportProfile("Shared Druid", read, true)
+    Equal(tostring(ok) .. " " .. ns.ProfileName() .. " " .. R.Opts(ns), "true Shared Druid " .. druid, "imported with its look: its options")
+    Equal(P.Export(), text, "and it shares the very same string back")
+    ns.UseProfile(hunter)
+    Equal(R.Opts(ns), hunterOwn, "the Hunter kept its own")
+    ns.UseProfile("Shared Druid")
+    Equal(R.Opts(ns), druid, "the import keeps the shared ones")
+    -- Without its look: the new profile starts with yours.
+    ns.UseProfile(hunter)
+    ok = ns.ImportProfile("Lists Only", P.Read(text), false)
+    Equal(tostring(ok) .. " " .. R.Opts(ns), "true " .. hunterOwn, "imported without its look: your options, as before")
+    -- An old string, with no bar options in it, still imports, either way.
+    ns.UseProfile(hunter)
+    local old = P.Read(R.OLD_SHARE)
+    Equal(tostring(old ~= nil) .. " " .. tostring(old and old.skipped), "true 0", "a 1.5.6 string still reads")
+    ok = ns.ImportProfile("Old Lists", old, false)
+    Equal(tostring(ok) .. " " .. R.Opts(ns), "true " .. hunterOwn, "and imports without its look")
+    ns.UseProfile(hunter)
+    ok = ns.ImportProfile("Old Look", P.Read(R.OLD_SHARE), true)
+    local oldLook = R.Opts(ns)
+    Equal(tostring(ok) .. " " .. ns.ProfileName(), "true Old Look", "and with its look")
+    ns.UseProfile(hunter)
+    Equal(R.Opts(ns), hunterOwn, "the Hunter's own still")
+    ns.UseProfile("Old Look")
+    Equal(R.Opts(ns), oldLook, "the old import keeps what it came in with")
+    ns.UseProfile(hunter)
+    Equal(#printed, 0, "no errors")
+
+    -- Another character on another profile logs in: its options, and yours kept.
+    local saved = db
+    character = { guid = "Player-1-0009", name = "Grom", realm = "Zephras" }
+    R.class = { "Warrior", "WARRIOR" }
+    saved.chars["Player-1-0009"] = "Druid Copy"
+    local ns2 = R.Start(saved)
+    Equal(ns2.ProfileName() .. " " .. R.Opts(ns2), "Druid Copy " .. druid, "another character: its profile's options")
+    character = { guid = "Player-1-0001", name = "Zriel", realm = "Zephras" }
+    R.class = { "Hunter", "HUNTER" }
+    local ns3 = R.Start(saved)
+    Equal(ns3.ProfileName() .. " " .. R.Opts(ns3), hunter .. " " .. hunterOwn, "back on the first: its options")
+
+    -- Unticked: the options on screen are everyone's again, the copies go.
+    SlashCmdList.FECM("")
+    local w3 = FECMFrame
+    R.Open(w3)
+    w3.profileOptions:Click()
+    local left = 0
+    for _, profile in pairs(saved.profiles) do if profile.barOptions then left = left + 1 end end
+    Equal(tostring(ns3.BarOptionsPerProfile()) .. " " .. left .. " " .. tostring(saved.optionsOwner) .. " " .. R.Opts(ns3) .. " | " .. S[w3.note].text,
+        "false 0 nil " .. hunterOwn .. " | Your bar options are every character's again.", "unticked: nothing changes, the copies go")
+    ns3.UseProfile("Druid Copy")
+    Equal(R.Opts(ns3), hunterOwn, "and switching changes nothing again")
+    Equal(#printed, 0, "no errors after")
+end
+
+-- Bar options per profile and Positions per profile together: each keeps its own part.
+
+do
+    character = { guid = "Player-1-0001", name = "Zriel", realm = "Zephras" }
+    R.class = { "Druid", "DRUID" }
+    local ns = R.Start({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local own = "Zriel (Druid) - Zephras"
+    ns.SetPlacePerProfile(true)
+    ns.SetBarOptionsPerProfile(true)
+    ns.CopyProfile("Other")
+    local d = ns.BarData("cd")
+    d.point, d.x, d.y, d.size = "CENTER", 300, 10, 50
+    local other = R.SetOpts(ns, "hide", "dim", false, 70, true) .. " | " .. R.Spot(ns, "cd")
+    ns.UseProfile(own)
+    local mine = R.Opts(ns) .. " | " .. R.Spot(ns, "cd")
+    Equal(mine ~= other, true, "yours differ in options and spot")
+    ns.UseProfile("Other")
+    Equal(R.Opts(ns) .. " | " .. R.Spot(ns, "cd"), other, "the other brings its own options and its own spot and size")
+    ns.UseProfile(own)
+    Equal(R.Opts(ns) .. " | " .. R.Spot(ns, "cd"), mine, "and yours come back")
+    -- Positions off: options still each profile's, spots shared again.
+    ns.SetPlacePerProfile(false)
+    ns.UseProfile("Other")
+    Equal(R.Opts(ns) .. " | " .. R.Spot(ns, "cd"), other:match("^[^|]+") .. "| " .. mine:match("| (.+)$"),
+        "Positions per profile off: the options still switch, the spot doesn't")
+    Equal(#printed, 0, "no errors")
+end
+
+-- A save from before Bar options per profile: it loads as it did, nothing
+-- a player sees changes, and ticking it on keeps what's on screen for every
+-- profile. A broken copy in a profile is let go.
+
+do
+    character = { guid = "Player-1-0001", name = "Zriel", realm = "Zephras" }
+    R.class = { "Druid", "DRUID" }
+    local own = "Zriel (Druid) - Zephras"
+    local saved = { useBars = true, notesSeen = "dev", helpSeen = true, placePerProfile = true, placeOwner = own,
+        bars = { buff = { outOfCombat = "hide", whenReady = "dim" }, cd = { showTimer = false, dimOpacity = 55 }, debuff = { missingColour = true } },
+        chars = { ["Player-1-0001"] = own },
+        profiles = { [own] = { cd = {}, util = {}, buff = {}, debuff = {}, joins = {} },
+            ["Old Alt"] = { cd = {}, util = {}, buff = {}, debuff = {}, joins = {}, barOptions = "broken" } } }
+    local ns = R.Start(saved)
+    local db = ForeverEnhancedCooldownManagerDB
+    local before = "hide dim false 55 true"
+    Equal(ns.ProfileName() .. " " .. R.Opts(ns) .. " " .. tostring(ns.BarOptionsPerProfile()), own .. " " .. before .. " false",
+        "an old save: the same options on screen, the tick off")
+    Equal(tostring(db.profiles["Old Alt"].barOptions), "nil", "a broken copy let go")
+    ns.UseProfile("Old Alt")
+    Equal(R.Opts(ns), before, "switching changes nothing while it's off")
+    ns.SetBarOptionsPerProfile(true)
+    Equal(R.Opts(ns) .. " | " .. db.profiles[own].barOptions.buff.outOfCombat .. " " .. db.profiles["Old Alt"].barOptions.buff.outOfCombat,
+        before .. " | hide hide", "ticked on: every old profile keeps what you see")
+    ns.UseProfile(own)
+    Equal(R.Opts(ns), before, "and switching shows the same")
+    -- A save made with it on loads with its own options at login.
+    R.SetOpts(ns, "fade", "show", true, 40, false)
+    ns.UseProfile("Old Alt")
+    local ns2 = R.Start(db)
+    Equal(ns2.ProfileName() .. " " .. R.Opts(ns2), "Old Alt " .. before, "a reload: the profile's own options")
+    ns2.UseProfile(own)
+    Equal(R.Opts(ns2), "fade show true 40 false", "and the other's after a switch")
     Equal(#printed, 0, "no errors")
 end
 

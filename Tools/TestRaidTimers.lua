@@ -1375,8 +1375,9 @@ local w = FECMFrame
 Equal(w.nav.raid ~= nil and S[w.nav.raid.label].text, "Raid Timers", "Raid Timers in the window's list")
 Equal(S[w.moreHeading].text, "MORE", "under a heading of its own, More, like Your bars")
 local function Top(item) return -S[item].points[1][3] end
--- (Lower down since Presets came first in the list, the pages under the bars closer together.)
-Equal(Top(w.nav.general) .. " " .. Top(w.nav.raid), "344 398", "below General, the rest of the list where it was")
+-- (Tiles two to a row since 2 Dec 2026: General's row, then More's heading, then Raid Timers first on the left.)
+Equal(Top(w.nav.general) .. " " .. Top(w.nav.raid) .. " " .. S[w.nav.raid].points[1][2], "260 311 8",
+    "below General's row and the More heading, the first tile on the left")
 local news = S[w.news].points[1]
 Equal(Top(w.nav.raid) + S[w.nav.raid].height <= 489 - news[3] - S[w.news].height, true,
     "clear of the What's new button at the foot of the list")

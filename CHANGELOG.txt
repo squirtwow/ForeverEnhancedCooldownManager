@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.11.0
+
+### Added
+- Two bars on one row: on the Layout page, hover a row and click its || button.
+- My layouts: on the Layout page, click My layouts, type a name and Save. Click one to set it up again.
+- Hide when: on a bar's page, click Hide when beside Out of combat and tick mounted, flying, resting, a stance or no target. Apply to all bars copies it to every bar.
+- Window size: General page, Size, from 70 to 130%.
+- Vertical power bar: Look page, Health and power text, Set up, tick Vertical power bar. Pick its side, width and height, and Hide the flat bar if you like.
+- Vertical combo points: Look page, Combo points, Set up, tick Vertical.
+- DoTs: click DoTs under More and tick Show my damage over time spells. Your DoTs' time and damage, and a band on your target's health bar.
+- Resource fill: click Resource fill under More. A spell you can't pay for fills up as your power comes back.
+- Elixirs and flasks: listed under Potions on the Buffs page.
+- Mine only: on the Buffs page, click a buff's icon, tick Play a sound, then Mine only.
+- Bar options per profile: click your profile's name at the top and tick it.
+
+### Changed
+- The side menu fits without scrolling: its pages are now tiles.
+
+### Fixed
+- Death Wish: its icon shows 30 seconds from your cast, then its cooldown.
+- Cooldown pulse no longer pulses every spell after an interrupt.
+
 ## 1.10.23
 
 ### Added

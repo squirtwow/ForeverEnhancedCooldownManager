@@ -658,6 +658,77 @@ local NEWS = {
         end,
         side = "right",
     },
+    -- The next update's (Squirt, 3 Dec 2026: What's new walks through each).
+    {
+        version = "1.11.0",
+        page = "layout",
+        -- A row of yours to point at: only while a layout holds your bars.
+        when = function(w) return ns.Layout ~= nil and ns.Layout:Active() and w ~= nil and w.pages.layout ~= nil
+            and w.pages.layout.rows ~= nil and w.pages.layout.rows.util ~= nil end,
+        title = "Two bars on one row",
+        text = "Hover a row and click its || button to put that bar beside the one over it. Click it again for a row each.",
+        target = function(w) return w.pages.layout.rows.util end,
+        side = "below",
+    },
+    {
+        version = "1.11.0",
+        page = "layout",
+        title = "My layouts",
+        text = "Save your rows as they are now under a name, and set them up again on any character with one click.",
+        target = function(w) return w.pages.layout.mine end,
+        side = "below",
+        align = "end",
+    },
+    {
+        version = "1.11.0",
+        page = "cd",
+        title = "Hide when",
+        text = "Out of combat this bar can also hide while you're mounted, flying, resting, in a stance or form, or have no"
+            .. " target. Apply to all bars copies your choices to every bar.",
+        target = function(w) return w.pages.bar.hideWhen end,
+        side = "below",
+        align = "end",
+    },
+    {
+        version = "1.11.0",
+        page = "general",
+        title = "Window size",
+        text = "Make this window and its pop-ups bigger or smaller, from 70 to 130%.",
+        target = function(w) return w.windowSize end,
+        side = "above",
+        align = "end",
+    },
+    {
+        version = "1.11.0",
+        page = "look",
+        title = "Vertical power bar",
+        text = "Set up here has Vertical power bar: your power standing beside your bars, with its side, width and height,"
+            .. " and Hide the flat bar. Combo points' Set up can stand them upright too.",
+        target = function(w) return w.prdTextSetUp end,
+        side = "above",
+        align = "end",
+    },
+    -- (Bar options per profile has no step: it's in the profile menu in the
+    -- header, off every page. What's new's own line says where it is.)
+    {
+        version = "1.11.0",
+        page = "fill",
+        when = function(w) return w ~= nil and w.pages.fill ~= nil end,
+        title = "Resource fill",
+        text = "A spell you can't pay for goes dark and fills up from the bottom as your mana, rage or energy comes back.",
+        target = function(w) return w.pages.fill.master end,
+        side = "below",
+    },
+    {
+        version = "1.11.0",
+        page = "dots",
+        when = function(w) return w ~= nil and w.pages.dots ~= nil end,
+        title = "DoTs",
+        text = "Your damage over time spells with their seconds and the damage still to come, and a band on your target's"
+            .. " health bar showing how much of it they'll take.",
+        target = function(w) return w.pages.dots.master end,
+        side = "below",
+    },
 }
 
 -- Steps only a page's own walkthrough shows (the ? in the title bar), for

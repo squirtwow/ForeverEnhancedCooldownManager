@@ -1763,6 +1763,363 @@ do
     _G.PersonalResourceDisplayFrame = nil
 end
 
+-- Vertical power bar and combo points (a player's idea, 2 Dec 2026) ----------------------------------------
+-- Off unless ticked: nothing made, nothing heard. Ticked, the power bar is
+-- the addon's own (Blizzard's display is never turned, sized or written on),
+-- filling from the bottom, handed your power and its most as they come,
+-- never read; it stands on the side picked, as tall as your stacked bars,
+-- its 1px edge flush against theirs (the layout's gap apart once there is
+-- one), on the display so it fades with it. Combo points ticked Vertical
+-- stand as a column on their side, the first point at the bottom, no
+-- longer under the display (the rows below close up); on the power bar's
+-- side, further out. Display off: both on the screen. Unticked: gone, and
+-- the rows as before. The display here runs 400 to 600 across, its top 80
+-- under the screen's middle, the restyle's 1px edge round it (202 wide);
+-- the combo points' row under it takes Utility down to 113 under the
+-- middle. Stood up, the display ends 101 under, so the bars (Cooldowns, one
+-- icon of 36, over it, Utility under it) run from 43 to 137 under the
+-- middle, 101 either side of it.
+
+do
+    local function At(frame)
+        local p = S[frame].points[1]
+        return p and string.format("%s %s %s %g %g", p[1], p[2] == UIParent and "UIParent" or p[2] == nil and "nil" or "other",
+            tostring(p[3]), p[4], p[5]) or "none"
+    end
+    local function G(n) return string.format("%g", n) end
+    local function Size(frame) return G(S[frame].width) .. "x" .. G(S[frame].height) end
+    local power = 3 -- energy (cat form)
+    _G.UnitPowerType = function() return power, power == 3 and "ENERGY" or "MANA" end
+    Fresh()
+    _G.UnitPowerMax = function() return 100 end
+    local prd = Display()
+    local ns = Load({ useBars = true, prdCombo = true })
+    local B, L, R = ns.Bars, ns.Layout, ns.Resource
+    B:Assign("Moonfire", "cd")
+    B:Assign("Wrath", "util")
+    local row = R.combo
+    S[row].rect = { 400, 288, 200, 8 } -- under the power bar, Blizzard's padding apart, while it's a row
+    L:Apply("pyramid")
+    local function Util() return string.format("%g", S[B:Get("util")].points[1][5]) end
+    -- What the vertical power bar hears (a frame of Resource.lua's with no
+    -- parent; not the combo points' or energy bar's, which hear your form).
+    local function Hears()
+        local list = {}
+        for _, frame in ipairs(frames) do
+            local script, events = S[frame].scripts.OnEvent, S[frame].events
+            if script and S[frame].parent == nil and debug.getinfo(script, "S").source == "@Resource.lua"
+                and not events.UPDATE_SHAPESHIFT_FORM then
+                for event in pairs(events) do list[#list + 1] = event end
+            end
+        end
+        table.sort(list)
+        return "[" .. table.concat(list, " ") .. "]"
+    end
+    local comboHears = Hears()
+    Equal(table.concat({ tostring(R.vertical), tostring(ns.Get("prdVertical")), tostring(ns.Get("prdComboColumn")),
+        ns.Get("prdVertSide"), ns.Get("prdComboSide"), ns.Get("prdVertWidth"), tostring(R:ComboRow() == row), Util(), comboHears }, " "),
+        "nil false false left right 10 true -113 []", "off by default: no power bar made, the combo points under the display as before")
+
+    -- Ticked: the addon's own bar, filling from the bottom, left of your bars,
+    -- on the display, as tall as your bars inside their edges.
+    ns.Set("prdVertical", true)
+    R:Apply()
+    local vert = R.vertical
+    Equal(table.concat({ tostring(vert ~= nil and S[vert].shown), tostring(S[vert].parent == prd), tostring(Last(vert, "SetOrientation")),
+        At(vert), Size(vert), Hears() }, " "),
+        "true true VERTICAL TOPRIGHT UIParent CENTER -102 -44 10x104 [PLAYER_ENTERING_WORLD UNIT_DISPLAYPOWER"
+        .. " UNIT_MAXPOWER UNIT_POWER_FREQUENT]",
+        "ticked: its own bar, upright, on the display, left of your bars, edge to edge, as tall as them (the combo points' row"
+        .. " under the display too); hearing your power")
+    -- Your power is secret: handed to the bar as it comes, never read; the game fills it.
+    local now, most = SecretNumber(30), SecretNumber(120)
+    local UnitPower0, UnitPowerMax0 = _G.UnitPower, _G.UnitPowerMax
+    _G.UnitPower = function(_, kind) return kind == 3 and now or 0 end
+    _G.UnitPowerMax = function(_, kind) return kind == 3 and most or 0 end
+    Fire("UNIT_POWER_FREQUENT", "player", "ENERGY")
+    local fill = S[vert:GetStatusBarTexture()]
+    Equal(table.concat({ tostring(rawequal(Last(vert, "SetValue"), now)), tostring(Last(vert, "SetMinMaxValues", 1)),
+        tostring(rawequal(Last(vert, "SetMinMaxValues", 2), most)), G(fill.width), G(fill.height) }, " "), "true 0 true 10 26",
+        "your secret power and its most handed straight on: the game fills a quarter of it from the bottom")
+    _G.UnitPower, _G.UnitPowerMax = UnitPower0, UnitPowerMax0
+    -- Right of your bars; wider.
+    ns.Set("prdVertSide", "right")
+    ns.Set("prdVertWidth", 16)
+    R:Apply()
+    Equal(At(vert) .. " " .. Size(vert), "TOPLEFT UIParent CENTER 102 -44 16x104", "on the right, 16 wide")
+    -- Height (Squirt, 3 Dec 2026: choose how big it is): a share of your
+    -- bars' height, still level with their top.
+    ns.Set("prdVertHeight", 50)
+    R:Apply()
+    local half = At(vert) .. " " .. Size(vert)
+    ns.Set("prdVertHeight", 100)
+    R:Apply()
+    Equal(half .. " | " .. Size(vert), "TOPLEFT UIParent CENTER 102 -44 16x52 | 16x104", "Height 50%: half as tall from your bars' top; 100%: full again")
+    -- Hide the flat bar (Squirt, 3 Dec 2026): the display's own power bar
+    -- invisible by its alpha alone while ticked with the vertical bar on, and
+    -- put back after; never hidden, never Edit Mode's setting.
+    local flat = prd.PowerBar
+    local function Alpha() return tostring(S[flat].alpha) end
+    local before = Alpha()
+    ns.Set("prdHideFlat", true)
+    R:Apply()
+    local hidden = Alpha() .. " " .. tostring(S[flat].shown)
+    ns.Set("prdVertical", false)
+    R:Apply()
+    local verticalOff = Alpha()
+    ns.Set("prdVertical", true)
+    R:Apply()
+    local again = Alpha()
+    ns.Set("prdHideFlat", false)
+    R:Apply()
+    Equal(table.concat({ before, hidden, verticalOff, again, Alpha() }, " | "),
+        "1 | 0 true | 1 | 0 | 1",
+        "untouched until ticked; ticked: invisible but still shown; the vertical bar off or the tick off: back")
+
+    -- Combo points Vertical: a column right of your bars, further out than
+    -- the power bar on that side, the first point at the bottom; no longer
+    -- under the display, so Utility moves up to it.
+    ns.Set("prdComboColumn", true)
+    R:Apply()
+    local segs = row.segments
+    local function Seg(i) local p = S[segs[i]].points[1]; return p[1] .. " " .. G(p[5]) .. " " .. G(S[segs[i]].height) end
+    Equal(table.concat({ tostring(S[row].shown), tostring(S[row].parent == prd), tostring(R:ComboRow()), At(row), Size(row),
+        tostring(Last(segs[1], "SetOrientation")), Seg(1), Seg(2), Seg(5), Util() }, " "),
+        "true true nil TOPLEFT UIParent CENTER 120 -44 8x92 VERTICAL BOTTOMLEFT 0 16 BOTTOMLEFT 19 16 BOTTOMLEFT 76 16 -101",
+        "a column past the power bar on the right, edge to edge, 8 wide (the power bar's height), five points from the bottom up")
+    -- Your points: handed to each as they come; the first two fill.
+    _G.UnitPower = function(_, kind) return kind == 4 and 2 or 0 end
+    Fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    local values = {}
+    for i, bar in ipairs(segs) do values[i] = G(S[S[bar].barTexture].height) end
+    Equal(table.concat(values, " "), "16 16 0 0 0", "two points: the bottom two full, the rest empty")
+    _G.UnitPower = function(_, kind) return kind == 4 and 4 or 0 end
+    Fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    values = {}
+    for i, bar in ipairs(segs) do values[i] = G(S[S[bar].barTexture].height) end
+    Equal(table.concat(values, " "), "16 16 16 16 0", "four: all but the top one")
+    _G.UnitPower = UnitPower0
+    -- On the left: the power bar's on the right, so the column's flush with your bars there.
+    ns.Set("prdComboSide", "left")
+    R:Apply()
+    Equal(At(row), "TOPRIGHT UIParent CENTER -102 -44", "on the left, flush with your bars")
+    -- The layout's space between rows keeps them apart too.
+    L:SetGap(4)
+    Equal(At(vert) .. " | " .. At(row) .. " " .. Size(row), "TOPLEFT UIParent CENTER 106 -40 | TOPRIGHT UIParent CENTER -106 -40 8x100",
+        "a gap of 4: both 4 further out, and as tall as your bars now are")
+    L:SetGap(0)
+    -- Both on one side: the power bar nearest.
+    ns.Set("prdComboSide", "right")
+    ns.Set("prdVertSide", "right")
+    R:Apply()
+    Equal(At(vert) .. " | " .. At(row), "TOPLEFT UIParent CENTER 102 -44 | TOPLEFT UIParent CENTER 120 -44", "one side: the power bar nearest")
+
+    -- Display switched off: both on the screen beside your bars.
+    prdOn = false
+    Fire("CVAR_UPDATE", "nameplateShowSelf", "0")
+    local away = tostring(S[vert].parent == UIParent) .. " " .. tostring(S[row].parent == UIParent) .. " " .. tostring(S[vert].shown)
+        .. " " .. tostring(S[row].shown) .. " " .. tostring(R:AwayRoom())
+    prdOn = true
+    Fire("CVAR_UPDATE", "nameplateShowSelf", "1")
+    Equal(away .. " | " .. tostring(S[vert].parent == prd) .. " " .. tostring(S[row].parent == prd), "true true true true nil | true true",
+        "display off: both on the screen (the combo points take no room in its spot); back on: both on it again")
+
+    -- Unticked: gone, nothing heard; the combo points back under the display.
+    ns.Set("prdVertical", false)
+    ns.Set("prdComboColumn", false)
+    R:Apply()
+    Equal(table.concat({ tostring(S[vert].shown), tostring(R:ComboRow() == row), tostring(Last(segs[1], "SetOrientation")), At(row),
+        Hears(), Util(), #printed }, " "), "false true HORIZONTAL TOPLEFT other BOTTOMLEFT 0 -4 " .. comboHears .. " -113 0",
+        "unticked: the power bar gone and deaf, the combo points a row under the display again")
+    Equal(#printed, 0, "no errors")
+    _G.UnitPowerType = nil
+    _G.PersonalResourceDisplayFrame = nil
+end
+
+-- Hide when: each tick, Any or All, back in a fight, off unless ticked ----------------------------
+-- A player's idea: out of combat a bar also hides while you're mounted, on a
+-- flight path, resting, in a stance or form (any, or those picked) or have no
+-- target, whichever are ticked on its page: as soon as any is so, or only
+-- while all are. It's Hide out of combat's own hiding, so the bar comes back
+-- as that does: in a fight, with an enemy targeted (unless Stay hidden with
+-- an enemy targeted), unlocked and in Edit Mode. What each tick follows is
+-- heard only while a bar you have is ticked for it. The Buffs and Debuffs
+-- bars go right out (see-through) as they always do, never shown or hidden
+-- in a fight. A secret answer counts as not so.
+
+do
+    Fresh()
+    local mounted, flying, resting = false, false, false
+    _G.IsMounted = function() return Typed("boolean", mounted) end
+    _G.UnitOnTaxi = function(unit) assert(unit == "player", "your own flight"); return Typed("boolean", flying) end
+    _G.IsResting = function() return Typed("boolean", resting) end
+    local ns = Load({ useBars = true })
+    local B = ns.Bars
+    B:Assign("Moonfire", "cd")
+    B:Assign("Wrath", "util")
+    local cd, util, driver = B:Get("cd"), B:Get("util"), B.driver
+    target, hostile = false, true
+    local function Seen() return tostring(InSight(cd)) .. " " .. tostring(InSight(util)) end
+    local function Heard()
+        local events = S[driver].events
+        return table.concat({ tostring(events.PLAYER_MOUNT_DISPLAY_CHANGED), tostring(events.PLAYER_CONTROL_LOST),
+            tostring(events.PLAYER_CONTROL_GAINED), tostring(events.PLAYER_UPDATE_RESTING), tostring(events.UPDATE_SHAPESHIFT_FORM) }, " ")
+    end
+    local function Ticks(key)
+        local data, on = ns.BarData(key), {}
+        for _, field in ipairs(ns.HIDE_WHEN) do on[#on + 1] = tostring(data[field]) end
+        return table.concat(on, " ") .. " [" .. data.hideForms .. "] " .. data.hideMatch
+    end
+
+    -- Off unless ticked, on every bar, and nothing heard for it.
+    Equal(Ticks("cd") .. " | " .. Ticks("buff") .. " | " .. Heard() .. " | " .. Seen(), "false false false false false [] any | "
+        .. "false false false false false [] any | nil nil nil nil nil | true true", "all off by default, nothing heard, the bars shown")
+    mounted, resting, flying = true, true, true
+    B:UpdateShown()
+    Equal(Seen(), "true true", "unticked, mounted, resting and flying change nothing")
+    mounted, resting, flying = false, false, false
+
+    -- Mounted: heard once ticked, the ticked bar only.
+    B:SetOption("cd", "hideMounted", true)
+    Equal(Heard() .. " | " .. Seen(), "true nil nil nil nil | true true", "ticked: your mount heard; not mounted, still shown")
+    mounted = true
+    Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+    Equal(Seen(), "false true", "mounted: Cooldowns hides, Utility (not ticked) stays")
+    -- Back in a fight, hidden again as it ends.
+    Fire("PLAYER_REGEN_DISABLED")
+    lockdown = true
+    Equal(Seen(), "true true", "a fight: back, as Hide out of combat's bars are")
+    lockdown = false
+    Fire("PLAYER_REGEN_ENABLED")
+    Equal(Seen(), "false true", "the fight over, still mounted: hidden again")
+    -- An enemy targeted brings it back, unless Stay hidden with an enemy targeted.
+    target = true
+    Fire("PLAYER_TARGET_CHANGED")
+    local enemy = Seen()
+    ns.Set("oocIgnoreTarget", true)
+    B:UpdateShown()
+    Equal(enemy .. " | " .. Seen(), "true true | false true", "an enemy targeted brings it back; with Stay hidden ticked, it stays hidden")
+    ns.Set("oocIgnoreTarget", false)
+    target = false
+    Fire("PLAYER_TARGET_CHANGED")
+    -- Unlocked (and in Edit Mode, the same way) it shows, to be moved.
+    B:SetUnlocked(true)
+    local open = Seen()
+    B:SetUnlocked(false)
+    Equal(open .. " | " .. Seen(), "true true | false true", "unlocked: shown; locked again: hidden")
+    mounted = SECRET
+    Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+    Equal(Seen(), "true true", "a secret answer counts as not mounted: shown")
+    mounted = false
+    Fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+    Equal(Seen(), "true true", "off the mount: shown")
+
+    -- On a flight path: heard on the control events, checked again a moment later.
+    B:SetOption("cd", "hideMounted", false)
+    B:SetOption("util", "hideTaxi", true)
+    Equal(Heard(), "nil true true nil nil", "Mounted unticked: not heard; the flight path is")
+    flying = true
+    local waiting = #timers
+    Fire("PLAYER_CONTROL_LOST")
+    Equal(Seen() .. " " .. tostring(#timers > waiting), "true false true", "on a flight path: Utility hides, and it looks again a moment later")
+    flying = false
+    Fire("PLAYER_CONTROL_GAINED")
+    Equal(Seen(), "true true", "landed: shown")
+    B:SetOption("util", "hideTaxi", false)
+
+    -- Resting: the Buffs bar goes right out, as Hide out of combat makes it.
+    B:SetAura("buff", "Thorns", true)
+    B:SetOption("buff", "selfDebuffs", true) -- (in sight with no buff on you: your debuffs on you)
+    local buffs = B:Get("buff")
+    local function Buffs() return tostring(S[buffs].alpha) .. " " .. tostring(S[buffs].shown) end
+    local rest = { Buffs() }
+    B:SetOption("buff", "hideResting", true)
+    resting = true
+    Fire("PLAYER_UPDATE_RESTING")
+    rest[2] = Buffs()
+    Fire("PLAYER_REGEN_DISABLED")
+    lockdown = true
+    rest[3] = Buffs()
+    lockdown = false
+    Fire("PLAYER_REGEN_ENABLED")
+    rest[4] = Buffs()
+    resting = false
+    Fire("PLAYER_UPDATE_RESTING")
+    rest[5] = Buffs()
+    Equal(table.concat(rest, " | "), "1 true | 0 true | 1 true | 0 true | 1 true", "resting: the Buffs bar goes right out (still shown);"
+        .. " back in a fight, gone again after it, back out of the inn")
+    B:SetOption("buff", "hideResting", false)
+    B:SetOption("buff", "selfDebuffs", false)
+
+    -- In a stance or form: any of them, or only those picked.
+    B:SetOption("cd", "hideForm", true)
+    Equal(Heard(), "nil nil nil nil true", "your form heard while ticked")
+    local function Shift(form)
+        Form = form
+        Fire("UPDATE_SHAPESHIFT_FORM")
+        S[driver].scripts.OnUpdate(driver, 0)
+        return Seen()
+    end
+    Equal(Shift(5) .. " | " .. Shift(nil), "false true | true true", "one form known, none picked: the tick alone hides in it, shown out of it")
+    -- (Squirt, 3 Dec 2026: a warrior is always in a stance.) With several to
+    -- pick from, none picked hides nothing until one is.
+    local KnownForms0 = ns.KnownForms
+    ns.KnownForms = function() return { { form = 1, name = "Cat Form" }, { form = 5, name = "Dire Bear Form" } } end
+    local several = Shift(5)
+    Shift(nil)
+    ns.KnownForms = KnownForms0
+    Equal(several, "true true", "several forms known, none picked: nothing hides")
+    B:SetOption("cd", "hideForms", ns.HideForms("1"))
+    Equal(Shift(5) .. " | " .. Shift(1) .. " | " .. Shift(SECRET), "true true | false true | true true",
+        "Cat Form picked: shown in Bear Form, hidden in Cat Form; a secret form counts as none")
+    Equal(ns.HideForms("5,1,5,99,x") .. " [" .. ns.HideForms("abc") .. "] [" .. ns.HideForms(7) .. "] [" .. ns.HideForms("8") .. "]",
+        "1,5 [] [] []", "the forms picked kept as their lists' numbers, each once, smallest first; nothing else")
+    Shift(nil)
+    B:SetOption("cd", "hideForm", false)
+    B:SetOption("cd", "hideForms", "")
+
+    -- No target, with Mounted: Any of these, then All of these.
+    B:SetOption("cd", "hideMounted", true)
+    B:SetOption("cd", "hideNoTarget", true)
+    local function Case(isMounted, hasTarget)
+        mounted, target, hostile = isMounted, hasTarget, false
+        Fire("PLAYER_TARGET_CHANGED")
+        return tostring(InSight(cd))
+    end
+    Equal(table.concat({ Case(true, true), Case(false, false), Case(false, true) }, " "), "false false true",
+        "Any of these: mounted hides it, no target hides it, neither shows it")
+    B:SetOption("cd", "hideMatch", "all")
+    Equal(table.concat({ Case(true, true), Case(false, false), Case(true, false) }, " "), "true true false",
+        "All of these: only mounted with no target hides it (the player's own example: out of combat and no target)")
+    Fire("PLAYER_REGEN_DISABLED")
+    Equal(Seen(), "true true", "and it comes back in a fight")
+    Fire("PLAYER_REGEN_ENABLED")
+    mounted, target, hostile = false, false, true
+
+    -- Each profile its own with Bar options per profile ticked: the ticks go with the rest.
+    ns.SetBarOptionsPerProfile(true)
+    local own = ns.ProfileName()
+    ns.CopyProfile("Hide Copy")
+    B:SetOption("cd", "hideResting", true)
+    B:SetOption("cd", "hideForms", "5")
+    ns.UseProfile(own)
+    local mine = Ticks("cd")
+    ns.UseProfile("Hide Copy")
+    Equal(mine .. " | " .. Ticks("cd"), "true false false false true [] all | true false true false true [5] all",
+        "Bar options per profile: each profile keeps its own Hide when")
+    ns.UseProfile(own)
+    ns.SetBarOptionsPerProfile(false)
+
+    -- Unticked everywhere: nothing heard any more.
+    for _, key in ipairs({ "cd", "util", "buff" }) do
+        for _, field in ipairs(ns.HIDE_WHEN) do B:SetOption(key, field, false) end
+    end
+    Equal(Heard() .. " | " .. Seen(), "nil nil nil nil nil | true true", "all unticked: nothing heard, the bars shown")
+    Equal(#printed, 0, "no errors")
+    _G.IsMounted, _G.UnitOnTaxi, _G.IsResting = nil, nil, nil
+    target, hostile = false, true
+end
+
 print = _G.print
 Equal(SecretMisuse[1], nil, "no secret misused anywhere")
 io.write("Lifecycle checks passed: " .. checks .. " assertions.\n")

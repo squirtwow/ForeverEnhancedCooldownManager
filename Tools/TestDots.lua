@@ -1887,6 +1887,84 @@ end)()
     Equal(#printed, 0, "no errors")
 end)()
 
+-- A row cast in a fight, before the game has drawn its own icon ------------------------------
+-- Squirt, 27 Nov 2026: "6 seconds for it to pop up and it only did an icon".
+-- The game makes every custom aura icon refuse addon code while auras are
+-- secret, which is the whole of a fight (DenyTaintedAccessWhenAurasAreSecret,
+-- Blizzard_CustomAuraContainer.lua), and the stack count the list hands the
+-- icon is the game's from then on. The list sized that count on every
+-- lay-out, in a fight too, before showing the row: the refusal stopped the
+-- lay-out with the game's icon already moved onto the row's spot and the row
+-- itself never shown, and stopped the cast before its draw, its clock and its
+-- opacity. Here the icon refuses as the game's does, and the container has
+-- not drawn it yet, as it has not in the first moments after a cast.
+
+;(function()
+    local ns, D = Fresh()
+    target, hostile = true, true
+    Start(ns)
+    local slot = S[D.state.container].slots.d1
+    local count = slot.supplied.SetApplicationCount
+    local refused = 0
+    rawset(count, "SetFontObject", function(self, font)
+        if C_Secrets.ShouldAurasBeSecret() then
+            refused = refused + 1
+            error("the game's aura icon refuses addon code while auras are secret")
+        end
+        S[self].last.SetFontObject = table.pack(font)
+    end)
+    lockdown = true
+    Fire("PLAYER_REGEN_DISABLED")
+    local ok = pcall(Cast, 8921) -- Moonfire, which has a slot of its own
+    Equal(ok, true, "a cast in a fight lays its row out with nothing of the game's icon refusing it")
+    local row = D.state.rows[1]
+    Equal(Row(D, 1) .. " | " .. tostring(InSight(row)) .. " " .. tostring(InSight(row.bar)) .. " "
+        .. tostring(InSight(row.name)) .. " | " .. S[D.frame].alpha .. " " .. tostring(select(1, D:Drawing())),
+        "Moonfire 12 [] 0-12/12 | true true true | 1 true",
+        "the row is up at once and whole, its name, seconds and bar, with its clock running and the list in sight")
+    Equal(tostring(S[slot.button].shown) .. " " .. tostring(S[D.state.anchors.Moonfire].points[1][2] == row.icon),
+        "false true", "while the game has not drawn its icon yet, which then lands on the row's own icon spot")
+    Equal(refused, 0, "nothing of the game's icon was touched in the fight")
+    Tick(D, .5)
+    Equal(Row(D, 1), "Moonfire 11 [] 0-12/11.5", "a part second left over ten reads as the whole second")
+    -- A size changed on the page in a fight: the row follows at once, and the
+    -- count on the game's icon waits for the fight to end.
+    ns.Set("dotSize", 36)
+    D:Apply()
+    Equal(refused .. " " .. S[row.icon].width .. " " .. tostring(D.state.pending.counts), "0 36 true",
+        "a new icon size in a fight: the row takes it, the game's count waits")
+    lockdown = false
+    Fire("PLAYER_REGEN_ENABLED")
+    Equal(tostring(Last(count, "SetFontObject", 1) == ns.Style:Count(36)) .. " " .. tostring(D.state.pending.counts)
+        .. " " .. refused, "true nil 0", "the fight over, the count is sized to the new icon")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- Each row in its own spell's school ---------------------------------------------------------
+-- With the band's colour on Spell's school, each row is drawn in the school
+-- its own spell's text names. Bane of Agony is shadow, like Corruption, and
+-- Immolate beside them is fire; a spell whose text names no school draws as
+-- plain physical damage.
+
+;(function()
+    local ns, D = Fresh()
+    target, hostile = true, true
+    Start(ns)
+    Cast(980) -- Curse of Agony, which Forever calls Bane of Agony: "72 Shadow damage over 24 sec"
+    Cast(172) -- Corruption: "40 Shadow damage over 12 sec"
+    Cast(348) -- Immolate: "15 Fire damage over 15 sec"
+    Cast(8921) -- Moonfire: no text at all here
+    local function Paint(i)
+        local bar = S[D.state.rows[i].bar].last.SetStatusBarColor
+        return ("%s %.2f %.2f %.2f"):format(S[D.state.rows[i].name].text, bar[1], bar[2], bar[3])
+    end
+    Equal(Paint(1) .. " | " .. Paint(2), "Bane of Agony 0.58 0.35 0.85 | Corruption 0.58 0.35 0.85",
+        "Bane of Agony draws in shadow, the same as Corruption")
+    Equal(Paint(3) .. " | " .. Paint(4), "Immolate 1.00 0.45 0.16 | Moonfire 0.85 0.80 0.70",
+        "Immolate beside them in fire, and a spell whose text names no school as plain physical damage")
+    Equal(#printed, 0, "no errors")
+end)()
+
 -- Your own casts on our own clock -----------------------------------------------------
 
 ;(function()
@@ -3449,6 +3527,83 @@ end
     Equal(tostring(B.state.plateOn) .. " | " .. tostring(B.state.errors.plate) .. " | " .. S[parts.clip].alpha,
         "false | no health bar this can read on your target's nameplate | 0",
         "a plate with no status bar in it anywhere is not an error: nothing is marked and the debug report says why")
+    PlateShape()
+    Fire("NAME_PLATE_UNIT_REMOVED", "target")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- Platynator's plates ----------------------------------------------------------------------------
+-- Platynator puts the game's unit frame away and draws a display of its own
+-- per plate: an unnamed frame holding a list of widgets, the health one a
+-- frame whose own status bar is the bar on screen, beside a cast bar of the
+-- same kind. Its display is not always inside the plate, and nothing outside
+-- it can read which display is whose, so the band matches the display to the
+-- plate: parented to it, or showing the unit the game put on the plate. The
+-- shape is from its published source; it has not been seen in game.
+
+-- A display of that shape, parented to parent, showing unit, its health bar
+-- width wide. (A global: this file's main chunk is at Lua's 200 locals.)
+function PlatyDisplay(parent, unit, wide)
+    local display = New("Frame", parent)
+    local widgets = {}
+    for _, kind in ipairs({ "cast", "health" }) do
+        local widget = New("Frame", display)
+        local status = New("StatusBar", widget)
+        S[status].width, S[status].height = kind == "health" and wide or 50, 8
+        status:GetStatusBarTexture()
+        rawset(widget, "statusBar", status)
+        rawset(widget, "details", { kind = kind })
+        widgets[#widgets + 1] = widget
+    end
+    rawset(display, "widgets", widgets)
+    rawset(display, "unit", unit)
+    return display, widgets[2].statusBar, widgets[1].statusBar
+end
+
+;(function()
+    local ns, D, B = Fresh()
+    TargetFrameGame(true)
+    target, hostile = true, true
+    ns.Set("dotNameplates", true)
+    -- The game's plate with its own unit frame put away, as Platynator does,
+    -- and Platynator's display inside the plate.
+    local plate, gameBar, unitFrame = PlateShape("skinned")
+    unitFrame:Hide()
+    rawset(plate, "unitToken", "nameplate4")
+    local _, health, cast = PlatyDisplay(plate, "nameplate4", 81)
+    Start(ns)
+    local parts = B:PlateParts()
+    Equal(tostring(S[parts.clip].parent == health) .. " " .. tostring(S[parts.clip].parent == cast) .. " "
+        .. S[parts.band].width .. " " .. tostring(B.state.plateOn), "true false 81 true",
+        "Platynator's display inside the plate: the band takes its health bar, never its cast bar beside it")
+    Equal(tostring(S[parts.clip].parent == gameBar), "false", "and not the game's own bar it put away")
+    -- Its display kept outside the plate, among the interface's top frames,
+    -- with another plate's display before it.
+    _G.C_AddOns = { IsAddOnLoaded = function(name) return name == "Platynator" end }
+    plate, gameBar, unitFrame = PlateShape("skinned")
+    unitFrame:Hide()
+    rawset(plate, "unitToken", "nameplate6")
+    local _, elsewhere = PlatyDisplay(UIParent, "nameplate9", 40)
+    local _, outside = PlatyDisplay(UIParent, "nameplate6", 77)
+    Fire("NAME_PLATE_UNIT_ADDED", "target")
+    Equal(tostring(S[parts.clip].parent == outside) .. " " .. tostring(S[parts.clip].parent == elsewhere) .. " "
+        .. S[parts.band].width, "true false 77",
+        "a display outside the plate: the one showing the plate's own unit, not another plate's")
+    Equal(#S[outside].points .. " " .. tostring(S[outside].last.SetParent) .. " " .. tostring(S[outside].last.SetAlpha),
+        "0 nil nil", "and nothing of Platynator's bar is set or written to")
+    -- Without Platynator loaded the interface's top frames are never looked
+    -- through: the game's own bar is settled for, as on any plate whose
+    -- visible bar cannot be found.
+    _G.C_AddOns = { IsAddOnLoaded = function() return false end }
+    plate, gameBar, unitFrame = PlateShape("skinned")
+    unitFrame:Hide()
+    rawset(plate, "unitToken", "nameplate2")
+    local _, unread = PlatyDisplay(UIParent, "nameplate2", 66)
+    Fire("NAME_PLATE_UNIT_ADDED", "target")
+    Equal(tostring(S[parts.clip].parent == unread) .. " " .. S[parts.band].width .. " " .. tostring(B.state.plateOn),
+        "false 92 true",
+        "Platynator not loaded: nothing outside the plate is looked through, and the game's bar is used")
+    _G.C_AddOns = nil
     PlateShape()
     Fire("NAME_PLATE_UNIT_REMOVED", "target")
     Equal(#printed, 0, "no errors")

@@ -28,7 +28,7 @@ local PROCS = {
     MAGE = { 12536 }, -- Clearcasting
     PRIEST = { 15271, 1326168 }, -- Spirit Tap, Dark Inspiration
     SHAMAN = { 16246, 16257 }, -- Clearcasting, Flurry
-    WARRIOR = { 12966, 12880 }, -- Flurry, Enrage
+    WARRIOR = { 12966, 12880, 402975 }, -- Flurry, Enrage, Victorious
     WARLOCK = { 17941, 1293816, 426311 }, -- Shadow Trance, Shadow, Flame
     ROGUE = { 14143 }, -- Remorseless
     HUNTER = { 6150 }, -- Quick Shots
@@ -765,12 +765,15 @@ end
 -- puts a buff on you, in a Potions section of its own, the Buffs bar's
 -- alone, lit while that buff is on you. "potion:<item ID>" (ProfileShare.lua
 -- knows it), resting on the potion's own picture. A potion is a consumable
--- the game files as one, or one named so. One whose use only restores health
--- or mana leaves nothing to watch: its spell's text gives no time (no "sec",
--- "min", "hour" or "Lasts") and is left out, as are the Healing and Mana
--- Potions families (Items). One whose text isn't loaded yet is listed.
-local POTION_CLASS, POTION_SUBCLASS = 0, 1
-local POTION_WORD = "Potion"
+-- the game files as a potion, an elixir or a flask, or one named so (elixirs
+-- and flasks too since 2 Dec 2026). Each is its own entry, so a battle
+-- elixir and a guardian elixir drunk together light one icon each. One whose
+-- use only restores health or mana leaves nothing to watch: its spell's text
+-- gives no time (no "sec", "min", "hour" or "Lasts") and is left out, as are
+-- the Healing and Mana Potions families (Items). One whose text isn't loaded
+-- yet is listed.
+local POTION_CLASS, POTION_SUBCLASSES = 0, { [1] = true, [2] = true, [3] = true } -- potion, elixir, flask
+local POTION_WORDS = { "Potion", "Elixir", "Flask" }
 
 local function Lasts(spell)
     local api = C_Spell and C_Spell.GetSpellDescription
@@ -785,9 +788,13 @@ local function IsPotion(itemID, name)
     local info = C_Item and C_Item.GetItemInfoInstant
     if type(info) == "function" then
         local ok, _, _, _, _, _, class, sub = pcall(info, itemID)
-        if ok and Open(class) and Open(sub) and class == POTION_CLASS and sub == POTION_SUBCLASS then return true end
+        if ok and Open(class) and Open(sub) and class == POTION_CLASS and POTION_SUBCLASSES[sub] then return true end
     end
-    return type(name) == "string" and name:find(POTION_WORD, 1, true) ~= nil
+    if type(name) ~= "string" then return false end
+    for _, word in ipairs(POTION_WORDS) do
+        if name:find(word, 1, true) then return true end
+    end
+    return false
 end
 
 -- One potion's entry. carried: it's in your bags, so it must be a potion

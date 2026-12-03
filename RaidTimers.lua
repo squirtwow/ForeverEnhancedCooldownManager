@@ -891,7 +891,15 @@ end
 --       when handing them back, after Blizzard's look is back. Returns true
 --       once registered. The first callback under a name holds it: another
 --       under the same name is refused (false), the same one again is fine.
-local api = { version = 1 }
+--   ForeverEnhancedCooldownManagerAPI.DockAnchor()   (version 2) a frame of this
+--       addon's own, parented to UIParent, as wide as your bars and level
+--       with their foot, kept there as they move; nil until they're first
+--       placed. Anchor under it (Forever Enhanced Mana Bar does).
+local api = { version = 2 }
+
+function api.DockAnchor()
+    return ns.dockFrame
+end
 
 -- What this addon does now, not what it's about to: the answer only changes
 -- inside ApplyBoss, just before the callbacks.

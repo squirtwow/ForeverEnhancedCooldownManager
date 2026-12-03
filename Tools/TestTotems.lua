@@ -2097,12 +2097,13 @@ end
         local w = FECMFrame
         local page = w.pages.totems
         Equal(tostring(page ~= nil) .. " " .. tostring(w.nav.totems ~= nil), "true true", "a shaman: the Totems page and its item")
-        local function Y(item)
-            local _, top = Fit.Rect(item)
-            return top
+        -- (Tiles two to a row since 2 Dec 2026: Raid Timers and Pulse, then Totems first in the next row.)
+        local function At(item)
+            local left, top = Fit.Rect(item)
+            return left .. "," .. top
         end
-        Equal(tostring(Y(w.nav.raid) < Y(w.nav.pulse) and Y(w.nav.pulse) < Y(w.nav.totems)) .. " " .. S[w.nav.totems.label].text,
-            "true Totems", "under More: Raid Timers, Cooldown pulse, then Totems")
+        Equal(At(w.nav.raid) .. " " .. At(w.nav.pulse) .. " " .. At(w.nav.totems) .. " " .. S[w.nav.totems.label].text,
+            "9,354 93,354 9,382 Totems", "under More: Raid Timers, Pulse beside it, then Totems on the next row's left")
         Equal(Fit.Note(w.nav.totems), "Your totems on a bar of their own: each one's time left, and red when you're out of its range.",
             "its note in the footer")
         w:Select("totems")

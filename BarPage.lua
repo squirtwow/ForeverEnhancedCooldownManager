@@ -171,7 +171,7 @@ end
 -- own ticks from the spell list, so they're there without scrolling to its
 -- row. Like the Look page's panels its shade leaves the footer clear, so
 -- each control still says what it does there. Made the first time it opens.
-local PANEL = { width = 470, at = 96, row = 26, own = 84, tray = { 42, 64 }, soundAt = 150, sound = 160, away = { 168, 316 },
+local PANEL = { width = 470, at = 96, row = 26, own = 84, tray = { 42, 64 }, soundAt = 150, sound = 160, mineAt = 324, away = { 168, 316 },
     squeeze = 6 }
 local PANEL_TIME = 75 -- the preview's cooldown, round and round: past a minute, then seconds
 local PANEL_NOTE = "On every bar it's on, and on Blizzard's icon for it while the look is on the Cooldown Manager."
@@ -488,8 +488,25 @@ local function PanelSound(window, dialog, shade, Changed)
             return "Plays a sound the moment this debuff lands on your target, in a fight too. Another player's same debuff plays it"
                 .. " too: the game can't tell whose it is."
         end
+        if B:MineOnly(shade.bar, shade.name) then
+            return "Plays a sound the moment you put this buff on yourself, never for another player's. With Mine only ticked it only"
+                .. " works out of combat."
+        end
         return "Plays a sound the moment this buff lands on you, in a fight too. Another player's same buff plays it too:"
             .. " the game can't tell whose it is."
+    end)
+    -- Mine only (Oleg's ask, Squirt's yes): a buff's alone, beside the sound
+    -- in its row (a row of its own would leave the Buffs page's fullest panel
+    -- taller than the window), greyed until Play a sound is ticked. Off
+    -- unless ticked.
+    local mine = T:Check(dialog, "Mine only", function(self)
+        B:SetMineOnly(shade.bar, shade.name, self:GetChecked())
+        Changed()
+    end)
+    window:Hint(mine, function()
+        local why = " It only works out of combat, since the addon can't see your own buffs during a fight."
+        if not B:AuraSound(shade.bar, shade.name) then return "Tick Play a sound first." .. why end
+        return "Plays the sound only when the buff is yours, never for another player's same buff." .. why
     end)
     local picker = CreateFrame("Frame", nil, dialog, "BackdropTemplate")
     picker:SetSize(PANEL.sound, 20)
@@ -536,7 +553,7 @@ local function PanelSound(window, dialog, shade, Changed)
         self:SetAlpha(usable and 1 or .45)
         self.usable = usable
     end
-    return tick, picker
+    return tick, picker, mine
 end
 
 -- Warn at N seconds left (a player's idea: Siphon Life with 3 seconds left,
@@ -811,6 +828,9 @@ local function PaintTicks(shade, bar, name)
     local sound = B:AuraSound(bar, name)
     shade.sound:SetChecked(sound ~= nil)
     shade.soundPick:Paint(sound or "chime", sound ~= nil)
+    -- Mine only beside them, a Buffs bar's alone, greyed until it's ticked.
+    shade.mine:SetChecked(B:MineOnly(bar, name))
+    shade.mine:SetUsable(sound ~= nil and B:MineOnlyUsable(bar, name))
     -- (On a Cooldowns or Utility bar a spell's alone, a fixed rank's too: an
     -- item puts no debuff on anyone.)
     local spell = entry and (entry.kind == "spell" or entry.kind == "rank")
@@ -882,7 +902,7 @@ local function SpellPanel(window)
     shade.glow, shade.only, shade.ticks, shade.active, shade.reagents, shade.others, shade.trap, shade.stance, shade.coolOnly =
         PanelTicks(window, dialog, shade, Changed)
     shade.pet, shade.inside = PanelAway(window, dialog, shade, Changed)
-    shade.sound, shade.soundPick = PanelSound(window, dialog, shade, Changed)
+    shade.sound, shade.soundPick, shade.mine = PanelSound(window, dialog, shade, Changed)
     shade.tickLook = PanelTickLook(window, dialog, shade, Changed)
     shade.glowSizeLabel, shade.glowSize, shade.glowSizeUsable = PanelGlowSize(window, dialog, shade, Changed)
     shade.warnLabel, shade.warn = PanelWarn(window, dialog, shade)
@@ -994,6 +1014,10 @@ local function SpellPanel(window)
             if tick == self.sound then
                 self.soundPick:SetShown(on)
                 if on then At(self.soundPick, PANEL.soundAt, rows - 1) end
+                -- And Mine only after it, on a Buffs bar.
+                local mine = on and ns.BAR_KIND[bar] == "buff"
+                self.mine:SetShown(mine)
+                if mine then At(self.mine, PANEL.mineAt, rows - 1, 2) end
             end
             -- A ticked Count ticks on a Cooldowns or Utility bar: its bar's
             -- tick count, Start at 1 and On the edge beside it, the spots
@@ -1041,6 +1065,163 @@ local function SpellPanel(window)
         self:Refresh()
     end
     return shade
+end
+
+-- Hide when (a player's idea): a small pop-up from the Hide when button
+-- beside a bar's Out of combat choice. Out of combat the bar also hides
+-- while you're mounted, on a flight path, resting, in a stance or form
+-- (any, or those picked) or have no target, whichever are ticked: when any
+-- of them is so, or only while all are. Each bar its own, all off unless
+-- ticked (Bars.lua B:HideWhen). A window pop-up (ns.PagePopup): one at a
+-- time, gone on Escape, a click elsewhere, another page or the window
+-- closing. Made the first time it opens.
+local HIDE = { width = 300, row = 22, col = 150, pick = { 28, 164 }, pills = 190 }
+local HIDE_TICKS = {
+    { "hideMounted", "Mounted", "Hides this bar while you're on a mount." },
+    { "hideTaxi", "On a flight path", "Hides this bar while you fly on a flight path." },
+    { "hideResting", "Resting", "Hides this bar while you're resting, in an inn or a city." },
+    { "hideNoTarget", "No target", "Hides this bar while you have nothing targeted." },
+}
+function ns.HideWhenPopup(window)
+    local B = ns.Bars
+    local popup = ns.PagePopup(window, HIDE.width, 200)
+    local title = T:Heading(popup, "Hide when")
+    title:SetPoint("TOPLEFT", 10, -10)
+    local about = T:Text(popup, "GameFontHighlightSmall", T.MUTED)
+    about:SetPoint("TOPLEFT", 10, -30)
+    about:SetText("Out of combat, this bar also hides while:")
+    window:Hint(popup, "More times this bar hides out of combat. Escape or a click elsewhere closes this.")
+    local function Data() return ns.BarData(popup.bar) end
+    local function Set(field, value)
+        B:SetOption(popup.bar, field, value)
+        window:Refresh()
+        popup:Refresh()
+    end
+    popup.ticks = {}
+    for i, spec in ipairs(HIDE_TICKS) do
+        local check = T:Check(popup, spec[2], function(self) Set(spec[1], self:GetChecked()) end)
+        check:SetPoint("TOPLEFT", i % 2 == 1 and 10 or HIDE.col, -52 - math.floor((i - 1) / 2) * HIDE.row)
+        window:Hint(check, spec[3])
+        popup.ticks[spec[1]] = check
+    end
+    -- In a stance or form: its words follow the class (ns.SwapWords), and
+    -- with more than one, the ones you know under it to pick from (none
+    -- picked: nothing hides yet, Squirt 3 Dec 2026).
+    local form = T:Check(popup, "In a form", function(self) Set("hideForm", self:GetChecked()) end)
+    form:SetPoint("TOPLEFT", 10, -52 - 2 * HIDE.row)
+    popup.ticks.hideForm = form
+    local function Words() return ns.SwapWords() end
+    window:Hint(form, function()
+        local words = Words()
+        if words.one then return "Hides this bar while you're in " .. words.one .. "." end
+        return "Hides this bar while you're in a " .. words.what .. ". Tick the ones below to pick which."
+    end)
+    popup.forms = {}
+    local function Picked()
+        local set = {}
+        for n in Data().hideForms:gmatch("%d+") do set[tonumber(n)] = true end
+        return set
+    end
+    local function Pick(list, on)
+        local set, picked = Picked(), {}
+        set[list] = on or nil
+        for n in pairs(set) do picked[#picked + 1] = n end
+        Set("hideForms", ns.HideForms(table.concat(picked, ",")))
+    end
+    local function FormTick(i)
+        if popup.forms[i] then return popup.forms[i] end
+        local check = T:Check(popup, "", function(self) Pick(self.form, self:GetChecked()) end)
+        window:Hint(check, function()
+            if not Data().hideForm then return "Tick " .. form.text:GetText() .. " first." end
+            return "Hides this bar in " .. (check.text:GetText() or "this") .. "."
+        end)
+        popup.forms[i] = check
+        return check
+    end
+    -- Any of these or All of these.
+    local matchLabel = T:Text(popup, "GameFontHighlight")
+    matchLabel:SetText("Hide when")
+    local items = {}
+    for _, key in ipairs(ns.HIDE_MATCH) do items[#items + 1] = { key = key, label = ns.HIDE_MATCH_NAMES[key] } end
+    local match = T:Segmented(popup, items, HIDE.pills, function(key) Set("hideMatch", key) end)
+    window:Hint(match.buttons[1], "The bar hides as soon as any one you ticked is so.")
+    window:Hint(match.buttons[2], "The bar hides only while every one you ticked is so, like mounted with no target.")
+    local back = T:Text(popup, "GameFontHighlightSmall", T.MUTED)
+    back:SetWidth(HIDE.width - 20)
+    back:SetWordWrap(true)
+    -- Apply to all bars (Squirt, 3 Dec 2026: hiding every bar shouldn't take
+    -- a visit to each): this bar's Hide when choices onto every other bar you
+    -- have, in one click. Each can still be changed on its own after.
+    local everyBar = T:Button(popup, "Apply to all bars", 130, 20)
+    everyBar:SetScript("OnClick", function()
+        local data = Data()
+        for _, key in ipairs(ns.BAR_KEYS) do
+            if key ~= popup.bar then
+                for _, field in ipairs(ns.HIDE_WHEN) do B:SetOption(key, field, data[field] == true) end
+                B:SetOption(key, "hideForms", data.hideForms)
+                B:SetOption(key, "hideMatch", data.hideMatch)
+            end
+        end
+        window:Refresh()
+        popup:Refresh()
+    end)
+    window:Hint(everyBar, "Copy these Hide when choices to every other bar you have. Each can still be changed on its own after.")
+    popup.title, popup.about, popup.matchLabel, popup.match, popup.back = title, about, matchLabel, match, back
+    popup.everyBar = everyBar
+
+    function popup:Refresh()
+        if not self.bar then return end
+        local data = Data()
+        for field, check in pairs(self.ticks) do check:SetChecked(data[field]) end
+        -- The stance or form row only for a character who knows one.
+        local known, words = ns.KnownForms(), Words()
+        local forms = #known > 0
+        local label = words.one and ("In " .. words.one) or ("In a " .. words.what)
+        form.text:SetText(label)
+        form:SetWidth(18 + (form.text:GetStringWidth() or 0)) -- the label is its click area
+        form:SetShown(forms)
+        local y = -52 - (forms and 3 or 2) * HIDE.row
+        local picks = forms and not words.one and #known > 1
+        local set = Picked()
+        for i, known1 in ipairs(picks and known or {}) do
+            local check = FormTick(i)
+            check.form = known1.form
+            check.text:SetText(known1.name or "")
+            check:SetWidth(18 + (check.text:GetStringWidth() or 0))
+            check:ClearAllPoints()
+            check:SetPoint("TOPLEFT", HIDE.pick[2 - i % 2], y - math.floor((i - 1) / 2) * HIDE.row)
+            check:SetChecked(set[known1.form] == true)
+            check:SetUsable(data.hideForm == true)
+            check:Show()
+        end
+        local shown = picks and #known or 0
+        for i = shown + 1, #self.forms do self.forms[i]:Hide() end
+        y = y - math.ceil(shown / 2) * HIDE.row - 6
+        matchLabel:ClearAllPoints()
+        matchLabel:SetPoint("TOPLEFT", 10, y - 4)
+        match:ClearAllPoints()
+        match:SetPoint("TOPLEFT", HIDE.width - 10 - HIDE.pills, y)
+        match:SetSelected(data.hideMatch)
+        back:ClearAllPoints()
+        back:SetPoint("TOPLEFT", 10, y - 28)
+        back:SetText(ns.Get("oocIgnoreTarget") and "It comes back in combat, while unlocked and in Edit Mode."
+            or "It comes back in combat, with an enemy targeted, while unlocked and in Edit Mode.")
+        local below = y - 28 - (back:GetStringHeight() or 12) - 8
+        everyBar:ClearAllPoints()
+        everyBar:SetPoint("TOPLEFT", 10, below)
+        self:SetHeight(math.ceil(-below + 20 + 10))
+    end
+    -- Under the button that opened it, lined up with its right edge (it sits
+    -- at the page's right); clicked again, it closes.
+    function popup:Toggle(owner, bar)
+        if self:IsOpen() and self.bar == bar then return self:Close() end
+        self.bar = bar
+        self:ClearAllPoints()
+        self:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, -4)
+        self:Open(owner)
+        self:Refresh()
+    end
+    return popup
 end
 
 function ns.BuildBarPage(window, page, width)
@@ -1237,7 +1418,7 @@ function ns.BuildBarPage(window, page, width)
 
     ghost:SetScript("OnUpdate", function(self)
         local x, y = GetCursorPosition()
-        local scale = UIParent:GetEffectiveScale()
+        local scale = self:GetEffectiveScale() -- (its own: the window's Window size included)
         self:ClearAllPoints()
         self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale, y / scale)
         Track()
@@ -1782,12 +1963,41 @@ function ns.BuildBarPage(window, page, width)
         "This bar's icons stay hidden, and one shows only while you haven't the mana, rage or energy to cast it."
             .. " When ready, On cooldown and Dim don't apply here.")
     -- Out of combat: show, fade or hide. The footer explains when bars come back.
-    local outOfCombat = Pills("Out of combat", 320, 0, 156, ns.OUT_OF_COMBAT, ns.OUT_OF_COMBAT_NAMES, "outOfCombat", function()
+    -- (Narrower than Grow's, for Hide when beside it.)
+    local outOfCombat = Pills("Out of combat", 320, 0, 110, ns.OUT_OF_COMBAT, ns.OUT_OF_COMBAT_NAMES, "outOfCombat", function()
         if ns.Get("oocIgnoreTarget") then
             return "Out of combat. Bars come back in full in combat, while unlocked, and in Edit Mode."
         end
         return "Out of combat. Bars come back in full in combat, with an enemy targeted, while unlocked, and in Edit Mode."
     end)
+    -- Beside it, Hide when (a player's idea): more times the bar hides out
+    -- of combat, in a pop-up (ns.HideWhenPopup), lit in the accent while any
+    -- is ticked. (Kept on Out of combat's choices: the page's Refresh is at
+    -- the game's 60 upvalues, so it reaches this one through that one.)
+    do
+        local hideWhen = T:Button(options, "Hide when", 70, 20)
+        hideWhen:SetPoint("TOPLEFT", 536, 0)
+        hideWhen:SetScript("OnClick", function(self)
+            window.hideWhenPanel = window.hideWhenPanel or ns.HideWhenPopup(window)
+            window.hideWhenPanel:Toggle(self, state.bar)
+        end)
+        window:Hint(hideWhen, function()
+            local words, form = ns.SwapWords(), ""
+            if #ns.KnownForms() > 0 then form = words.one and (", in " .. words.one) or (", in a " .. words.what) end
+            return "More times this bar hides out of combat: mounted, on a flight path, resting" .. form .. ", or with no target."
+        end)
+        -- Lit while any is ticked on the page's bar; the pop-up follows too.
+        function hideWhen:Paint(key)
+            local data, on = ns.BarData(key), false
+            for _, field in ipairs(ns.HIDE_WHEN) do on = on or data[field] == true end
+            local colour = on and T:Accent() or T.TEXT
+            self.label:SetTextColor(colour[1], colour[2], colour[3])
+            local panel = window.hideWhenPanel
+            if panel and panel:IsOpen() and panel.bar == key then panel:Refresh() end
+        end
+        outOfCombat.hideWhen = hideWhen
+        page.hideWhen = hideWhen
+    end
     local grow = Pills("Grow", 320, -63, 156, ns.GROW, ns.GROW_NAMES, "grow",
         "Which way a row grows as icons come and go: from its centre, or from its right or left edge.")
     local wrap = Pills("New rows", 320, -85, 110, ns.WRAP, ns.WRAP_NAMES, "wrap",
@@ -2442,6 +2652,7 @@ function ns.BuildBarPage(window, page, width)
         end
         showNames:SetChecked(data.showNames)
         outOfCombat:SetSelected(data.outOfCombat)
+        outOfCombat.hideWhen:Paint(key) -- (Hide when: lit while any is ticked)
         showTimer:SetChecked(data.showTimer)
         showAuras:SetShown(not aura)
         showAuras:SetChecked(data.showAuras)

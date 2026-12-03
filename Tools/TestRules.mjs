@@ -164,6 +164,9 @@ test("the Buffs bar's procs are all in the pulse's proc list", () => {
     for (const id of ids) assert.ok((pulse[token] || []).includes(id), `${token}'s ${id} is in the pulse's list`);
   }
   assert.deepEqual(ours.WARLOCK, [17941, 1293816, 426311], "a warlock's Shadow Trance, Shadow and Flame");
+  // Victorious, the 20 second buff a kill gives that lets Victory Rush be
+  // used (a player's ask, 2 Dec 2026): its trigger 402974 is hidden.
+  assert.deepEqual(ours.WARRIOR, [12966, 12880, 402975], "a warrior's Flurry, Enrage and Victorious");
 });
 
 test('nothing opens Edit Mode, a panel or Cooldown Settings from addon code', () => {
@@ -213,9 +216,17 @@ test('the only sizes set on Blizzard\'s frames are Raid Timers\' own two calls',
   // The only other scale call is on the addon's own frame, its Buffs bar's
   // container (B:SetScale is the addon's own All bars size, in Bars.lua),
   // and the Totems page's preview, drawn smaller to fit its box (its own frame).
-  assert.deepEqual(where(/(?<!\bB):SetScale\(/).sort(), ['Buffs.lua', 'RaidTimers.lua', 'TotemsPage.lua']);
+  // And Window size (a player's ask): the /ccm window, its small strip and its
+  // link box (Window.lua), and the addon's own tooltip (Theme.lua), all the
+  // addon's own frames.
+  assert.deepEqual(where(/(?<!\bB):SetScale\(/).sort(), ['Buffs.lua', 'RaidTimers.lua', 'Theme.lua', 'TotemsPage.lua', 'Window.lua']);
   assert.equal(count(code['TotemsPage.lua'], /:SetScale\(/g), 1, 'one scale call on the Totems page');
   assert.match(code['TotemsPage.lua'], /self\.preview:SetScale\(scale\)/, 'on its own preview');
+  const windowScales = code['Window.lua'].match(/[\w.]+:SetScale\(/g).map(call => call.replace(/:SetScale\($/, '')).sort();
+  assert.deepEqual(windowScales, ['copyBox', 'copyBox', 'strip', 'window', 'window', 'window.small'],
+    'Window.lua scales only the window, its small strip and its link box');
+  assert.equal(count(code['Theme.lua'], /:SetScale\(/g), 1, 'one scale call in Theme.lua');
+  assert.match(code['Theme.lua'], /tip:SetScale\(/, 'on its own tooltip');
 });
 
 test("the DoTs band is the only file that reaches for Blizzard's target frame or a nameplate", () => {
@@ -329,7 +340,7 @@ test("the game's settings change only through ns.TurnOn and ns.TurnOff, from you
   // ns.SetBars itself is only ever called from a click, or a layout asked for by one,
   // or an import with its look (ProfileShare.lua), after its question says so.
   const setters = files.flatMap(name => [...code[name].matchAll(/(?<!function )ns\.SetBars\(/g)].map(() => name)).sort();
-  assert.deepEqual(setters, ['BarPage.lua', 'Layout.lua', 'Layout.lua', 'Layout.lua', 'LayoutPage.lua', 'ProfileShare.lua', 'Window.lua']);
+  assert.deepEqual(setters, ['BarPage.lua', 'Layout.lua', 'Layout.lua', 'Layout.lua', 'Layout.lua', 'LayoutPage.lua', 'ProfileShare.lua', 'Window.lua']);
   const share = code['ProfileShare.lua'];
   assert.match(share, /if part\.key == "useBars" then note = ns\.SetBars\(true\)/, 'an import only ever turns your bars on');
   assert.match(share, /window:Ask\("Use its look and layout too\?", P\.LookQuestion\(shared\)/, 'after a question that names it');
@@ -484,13 +495,15 @@ test("the display's text hands your health and power straight to the game's own 
   }
   // Every other ask of the game's numbers in the file: the combo points'
   // count, handed straight to its segments, a druid's energy straight to its
-  // bar, and Number()'s two writers.
+  // bar, Number()'s two writers, and your power and its most straight to the
+  // vertical power bar (a player's idea).
   const others = [...resource.matchAll(/\b(UnitHealth\w*|UnitPower(?:Max|Percent)?|BreakUpLargeNumbers|AbbreviateNumbers)\(/g)]
     .map(match => lineAt(match.index)).filter(line => !Object.values(asks).some(returned => line.includes(returned)));
   assert.deepEqual([...new Set(others)], ['local points = UnitPower("player", COMBO)',
     'energy:SetMinMaxValues(0, UnitPowerMax("player", ENERGY))', 'energy:SetValue(UnitPower("player", ENERGY))',
     'if AbbreviateNumbers and ns.Get("prdTextNumbers") == "short" then return AbbreviateNumbers(value) end',
-    'if BreakUpLargeNumbers then return BreakUpLargeNumbers(value) end']);
+    'if BreakUpLargeNumbers then return BreakUpLargeNumbers(value) end',
+    'vert:SetMinMaxValues(0, UnitPowerMax("player", kind))', 'vert:SetValue(UnitPower("player", kind))']);
   assert.match(resource, /local points = UnitPower\("player", COMBO\)\r?\n\s+for _, bar in ipairs\(combo\.segments\) do bar:SetValue\(points\) end/);
   // What a source gives: only into Number() or SetFormattedText.
   const uses = [...resource.matchAll(/source\.(Current|Max|Percent)\(\)/g)].map(match => lineAt(match.index));
@@ -514,7 +527,10 @@ test("the display's text hands your health and power straight to the game's own 
   // your power's only once both are checked plain words.
   assert.match(resource, /local function Update\(holder\)\r?\n/);
   assert.match(resource, /holder:SetScript\("OnEvent", kind == "health" and Update or PowerEvent\)/);
-  assert.equal(count(resource, /:SetScript\("OnEvent"/g), 4, 'the holders, the combo and energy listeners and the load watcher');
+  assert.equal(count(resource, /:SetScript\("OnEvent"/g), 5,
+    'the holders, the combo, energy and vertical power bar listeners and the load watcher');
+  // The vertical power bar's reads only which event came, nothing it brings.
+  assert.match(resource, /vertEvents:SetScript\("OnEvent", function\(_, event\)\r?\n/);
   assert.match(resource, /local function Plain\(word\)\r?\n\s+return type\(word\) == "string" and not \(issecretvalue and issecretvalue\(word\)\)\r?\nend/);
   const powerEvent = resource.match(/local function PowerEvent\(holder, event, _, token\)\r?\n([\s\S]*?)\r?\nend/)[1];
   // (A druid's extra mana and energy bars compare with their own power's name.)
@@ -611,7 +627,12 @@ test('your buffs are read only by Only show missing and Warn at, out of combat, 
     "while the container's own slots watch yours alone: an icon in the list is always a cast of yours");
   assert.match(dots, /if not \(type\(aura\) == "table" and Open\(aura\)\) then return nil end/, 'the answer Open() before any field');
   const buffs = code['Buffs.lua'];
-  assert.equal(count(buffs, /GetPlayerAuraBySpellID/g), 2, 'two asks: OnYou and TimeLeft');
+  assert.equal(count(buffs, /GetPlayerAuraBySpellID/g), 3, 'three asks: OnYou, TimeLeft and Mine only');
+  // Mine only (a buff's sound for your own cast alone): out of a fight only,
+  // the answer through pcall and Open(), and its caster and instance Open() before use.
+  assert.match(buffs, /function F:MineHeard\(quiet\)\r?\n\s+if not Readable\(\) then/, 'Mine only reads only when readable');
+  assert.match(buffs, /local ok, aura = pcall\(get, id\)\r?\n\s+if ok and Open\(aura\) then/, 'Mine only through pcall and Open()');
+  assert.match(buffs, /if Open\(own\) and own == true then mark = Open\(instance\)/, "its caster and instance Open() before use");
   assert.equal(count(buffs, /local ok, aura = pcall\(get, id\)\r?\n\s+if not ok or not Open\(aura\) then\r?\n\s+unknown = true/g), 2,
     'both through pcall and Open()');
   assert.match(buffs, /local ends = aura\.expirationTime\r?\n\s+if not Open\(ends\) then\r?\n\s+unknown = true/, 'an end time Open() before use');

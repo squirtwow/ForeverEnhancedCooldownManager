@@ -332,6 +332,102 @@ local function BarOn(frame)
     return hidden, hiddenFill, false
 end
 
+-- Platynator. It puts the game's own unit frame away and draws a display of
+-- its own for each plate: an unnamed frame that holds a list of widgets, the
+-- health one a frame whose own status bar is the bar a player sees (read out
+-- of its published source, 2 Dec 2026). Its display is not always inside the
+-- plate (on 27 Nov 2026 the plate's whole tree held no status bar at all), and
+-- it keeps the displays in a table of its own that nothing outside can read,
+-- so the display is matched to the plate instead: parented to it, anchored to
+-- it, or showing the same unit the game put on the plate. Everything here is a
+-- read, every step answers nothing rather than erroring, and the wider look
+-- through the interface's top frames only happens with Platynator loaded, and
+-- once per plate: the display found is kept for that plate, since Platynator
+-- keeps one display per plate and the game reuses its plates.
+local platyFor = setmetatable({}, { __mode = "k" })
+
+-- The health bar on a display of that shape, or nothing. Only a widget that
+-- says it is the health one is taken: the display also holds a cast bar and a
+-- power bar of the same kind, and marking either would be wrong.
+local function PlatyBar(display)
+    if type(display) ~= "table" then return nil end
+    local ok, found = pcall(function()
+        local widgets = display.widgets
+        if type(widgets) ~= "table" then return nil end
+        for _, widget in pairs(widgets) do
+            local details = type(widget) == "table" and widget.details or nil
+            local status = type(widget) == "table" and widget.statusBar or nil
+            if type(details) == "table" and details.kind == "health" and type(status) == "table"
+                and type(status.GetStatusBarTexture) == "function" then
+                return status
+            end
+        end
+    end)
+    if ok then return found end
+end
+
+local function PlatyLoaded()
+    local addons = C_AddOns
+    local ask = type(addons) == "table" and addons.IsAddOnLoaded
+    if type(ask) == "function" then
+        local ok, loaded = pcall(ask, "Platynator")
+        if ok and Open(loaded) then return loaded and true or false end
+    end
+    return type(_G.Platynator) == "table"
+end
+
+-- Whether a display is the one drawn for this plate.
+local function PlatyOn(display, plate, token)
+    if type(display.GetParent) == "function" then
+        local ok, parent = pcall(display.GetParent, display)
+        if ok and Open(parent) and parent == plate then return true end
+    end
+    if type(display.GetPoint) == "function" then
+        local ok, _, relative = pcall(display.GetPoint, display, 1)
+        if ok and Open(relative) and relative == plate then return true end
+    end
+    local unit = display.unit
+    return type(token) == "string" and Open(unit) and unit == token
+end
+
+-- The visible health bar Platynator draws for this plate, and its fill.
+local function Platy(plate)
+    -- The unit the game put on the plate (NamePlateBaseMixin:SetUnit).
+    local token = plate.unitToken
+    if not (Open(token) and type(token) == "string") then token = nil end
+    local function Take(display)
+        local status = PlatyBar(display)
+        if not (status and Visible(status)) then return nil end
+        local ok, fill = pcall(status.GetStatusBarTexture, status)
+        if ok and type(fill) == "table" then return status, fill end
+    end
+    local kept = platyFor[plate]
+    if kept and PlatyOn(kept, plate, token) then
+        local status, fill = Take(kept)
+        if status then return status, fill end
+    end
+    -- Inside the plate first, which costs nothing, then the interface's top
+    -- frames, only with Platynator loaded.
+    local looks = { plate }
+    if PlatyLoaded() and type(UIParent) == "table" then looks[#looks + 1] = UIParent end
+    -- Each walk inside one pcall: these are other addons' frames and the
+    -- game's, and one that will not be looked at says so by erroring.
+    for _, top in ipairs(looks) do
+        local ok, status, fill = pcall(function()
+            for _, kid in ipairs({ top:GetChildren() }) do
+                if type(kid) == "table" and type(kid.widgets) == "table" and (top == plate or PlatyOn(kid, plate, token)) then
+                    local found, foundFill = Take(kid)
+                    if found then
+                        platyFor[plate] = kid
+                        return found, foundFill
+                    end
+                end
+            end
+        end)
+        if ok and status then return status, fill end
+    end
+end
+
 -- And your target's own nameplate, the same way: asked for whenever the game
 -- says the plates have changed, since which plate belongs to your target is
 -- the game's to say and never ours to remember. Only your target's is ever
@@ -392,13 +488,20 @@ local function Plate()
             if type(found) == "table" then places[#places + 1] = found end
         end
     end
+    local visible = false
     for _, where in ipairs(places) do
         local found, foundFill, seen = BarOn(where)
         if found and seen then
-            bar, fill = found, foundFill
+            bar, fill, visible = found, foundFill, true
             break
         end
         if found and not bar then bar, fill = found, foundFill end
+    end
+    -- Nothing a player can see in or under the plate: Platynator's display,
+    -- which may sit outside it (Platy, above).
+    if not visible then
+        local found, foundFill = Platy(plate)
+        if found then bar, fill = found, foundFill end
     end
     if not bar then return nil, "no health bar this can read on your target's nameplate" end
     return plate, nil, bar, fill

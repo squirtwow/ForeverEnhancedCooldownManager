@@ -2615,6 +2615,55 @@ end)()
     Equal(short .. " " .. tostring(p1 and p1.enabled), "false true true",
         "Show only when I can't afford it: its buff time off, the tick kept; back once unticked")
     Equal(#printed, 0, "no errors")
+    -- Death Wish's aura is hidden from addons (seen on Squirt's server, 3 Dec
+    -- 2026), so its icon goes by your cast (Cast times): 30 seconds with the
+    -- gold edge from the moment you cast it, in a fight too, then its own
+    -- cooldown. Nothing for another spell's cast, none while Show buff and
+    -- debuff time is off or the icon is ticked Cooldown only, and dying clears it.
+    Start("WARRIOR", nil, { { name = "Bloodrage", subName = "", spellID = 2687, iconID = 1 },
+        { name = "Death Wish", subName = "", spellID = 12328, iconID = 1 } })
+    B:Assign("Bloodrage", "cd")
+    B:Assign("Death Wish", "cd")
+    local cdBar = B:Get("cd")
+    local function Wish()
+        for i = 1, cdBar.count do
+            local icon = cdBar.icons[i]
+            if icon.name == "Death Wish" then
+                local parts = icon.castParts
+                if not parts then return "none" end
+                return tostring(S[parts.frame].shown) .. "/" .. tostring(Last(parts.cooldown, "SetCooldown", 2))
+            end
+        end
+        return "missing"
+    end
+    local function Rage()
+        for i = 1, cdBar.count do
+            if cdBar.icons[i].name == "Bloodrage" then return cdBar.icons[i].castParts and "made" or "none" end
+        end
+    end
+    Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-0-0-0-0-0", 12328)
+    local untickedCast = Wish()
+    B:SetOption("cd", "showAuras", true)
+    Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-0-0-0-0-0", 2687)
+    local otherCast = Wish() .. " " .. Rage()
+    Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-0-0-0-0-0", 12328)
+    local cast = Wish()
+    B:SetCooldownOnly("cd", "Death Wish", true)
+    local coolOnly = Wish()
+    B:SetCooldownOnly("cd", "Death Wish", false)
+    local back = Wish()
+    Fire("PLAYER_DEAD")
+    Equal(untickedCast .. " | " .. otherCast .. " | " .. cast .. " | " .. coolOnly .. " | " .. back .. " | " .. Wish(),
+        "none | none none | true/30 | false/30 | true/30 | false/30",
+        "Death Wish's 30 seconds from your cast, only with the tick on and not for Bloodrage; Cooldown only hides it; dying clears it")
+    -- Over once its 30 seconds have passed: a relayout then leaves it hidden.
+    Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-0-0-0-0-0", 12328)
+    clock = clock + 31
+    B:Relayout("cd")
+    clock = clock - 31
+    Equal(Wish() .. " " .. tostring(cdBar.auraContainers and cdBar.auraContainers.s), "false/30 nil",
+        "after 30 seconds it stays hidden, and no extra aura container is made")
+    Equal(#printed, 0, "no errors")
 
     -- Ranks of one aura join one icon, as in 1.5.6: a totem's buff and a
     -- talent's aura added by one rank's ID light for every rank, and the
@@ -6792,6 +6841,183 @@ end)()
         tostring(B:AuraSound("buff", "Thorns")), Calls(), tostring(ns.DebugReport():match("Aura sounds:[^\n]-game can (%a+)")) }, " "),
         "false false nil  false",
         "a game without aura sounds: refused, nothing asked")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- Mine only ------------------------------------------------------------------------------------------
+-- (Oleg's ask, Squirt's yes, 27 Nov 2026: another player's same buff played
+-- his sound.) The game's aura sound has no caster, so a buff ticked Mine only
+-- isn't given to the game at all (nor a proc's sound for the same spell) and
+-- the addon plays it itself: out of a fight, once a buff of yours newly lands
+-- (isFromPlayerOrPlayerPet), at most once a second, never twice for one
+-- landing, never for another player's, never in a fight and never late for
+-- one that landed in it. A buff on you as it's ticked doesn't play. Off by
+-- default; only on a Buffs bar, for an entry that can play a sound.
+;(function()
+    local FILES = { "Core.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "Ranks.lua", "Forms.lua", "Spells.lua",
+        "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "Pulse.lua", "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua",
+        "CastBarPage.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
+    -- Each sound the addon played itself (its kit), and your buffs by spell
+    -- ID: { yours, its aura instance }, as the game would answer out of a
+    -- fight (nothing in one).
+    local rung, on = {}, {}
+    local function Start(saved)
+        Fresh()
+        rung, on = {}, {}
+        _G.PlaySound = function(kit, channel) rung[#rung + 1] = tostring(kit) .. " " .. tostring(channel) end
+        local ns = {}
+        _G.ForeverEnhancedCooldownManagerDB = saved
+        for _, file in ipairs(FILES) do assert(loadfile(file))("ForeverEnhancedCooldownManager", ns) end
+        Fire("ADDON_LOADED", "ForeverEnhancedCooldownManager")
+        Fire("PLAYER_LOGIN")
+        Fire("PLAYER_ENTERING_WORLD")
+        _G.C_UnitAuras.GetPlayerAuraBySpellID = function(id)
+            if lockdown then return nil end
+            local aura = on[id]
+            if not aura then return nil end
+            return { spellId = id, isFromPlayerOrPlayerPet = aura[1], auraInstanceID = aura[2] }
+        end
+        return ns
+    end
+    local function Rung()
+        local out = table.concat(rung, ", ")
+        rung = {}
+        return out
+    end
+    local function Adds()
+        local out = {}
+        for _, call in ipairs(AuraSoundCalls) do
+            if call:find("^add") then out[#out + 1] = call:match("^add (%a+ %d+)") end
+        end
+        for i = #AuraSoundCalls, 1, -1 do AuraSoundCalls[i] = nil end
+        table.sort(out)
+        return table.concat(out, ",")
+    end
+    -- A buff of Thorns' lands on you (yours or not), or goes.
+    local function Lands(id, yours, instance)
+        on[id] = { yours, instance }
+        Fire("UNIT_AURA", "player")
+    end
+    local function Goes(id)
+        on[id] = nil
+        Fire("UNIT_AURA", "player")
+    end
+
+    local ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local B = ns.Bars
+    local CHIME, BELL = ns.Pulse.SOUNDS.chime .. " SFX", ns.Pulse.SOUNDS.bell .. " SFX"
+    B:SetAura("buff", "Thorns", true)
+    B:SetAura("debuff", "Moonfire", true)
+    local thorns = ns.Spells:Find("Thorns").ids
+    local top = thorns[#thorns]
+    -- Off by default; greyed (refused) until Play a sound is ticked; never
+    -- on a Debuffs bar or a hand.
+    local before = table.concat({ tostring(B:MineOnly("buff", "Thorns")), tostring(ns.ProfileLists().mineOnly and next(ns.ProfileLists().mineOnly)),
+        tostring(B:SetAuraSound("debuff", "Moonfire", "chime")), tostring(B:SetMineOnly("debuff", "Moonfire", true)),
+        tostring(B:MineOnly("debuff", "Moonfire")) }, " ")
+    B:SetAura("buff", "hand:main", true)
+    before = before .. " " .. tostring(B:SetMineOnly("buff", "hand:main", true)) .. " " .. tostring(B:MineOnly("buff", "hand:main"))
+    B:SetAura("buff", "hand:main", false)
+    Equal(before, "false nil true false false false false", "off by default; not on a Debuffs bar or a hand's enchant")
+
+    -- Play a sound ticked: the game's, for every rank. Mine only ticked: all
+    -- of Thorns' let go of and none given to the game again, Moonfire's
+    -- (on your target) kept; a buff already on you doesn't play.
+    B:SetAuraSound("buff", "Thorns", "chime")
+    local given = Adds()
+    on[top] = { true, 7 }
+    local ok = tostring(B:SetMineOnly("buff", "Thorns", true))
+    local now = Adds()
+    Equal(table.concat({ ok, tostring(B:MineOnly("buff", "Thorns")), tostring(given:find("player " .. top, 1, true) ~= nil),
+        tostring(now:find("player", 1, true)), tostring(now:find("target", 1, true) ~= nil), Rung() }, " | "),
+        "true | true | true | nil | true | ",
+        "ticked: Thorns no longer given to the game (Moonfire's kept); the Thorns already on you plays nothing")
+
+    -- Yours lands: plays once, at the sound's own channel. The same aura read
+    -- again (a second event, a rebuild) doesn't play twice. Another player's
+    -- doesn't play. Yours again a second later plays; within the second, not.
+    Goes(top)
+    Lands(top, true, 11)
+    local first = Rung()
+    Fire("UNIT_AURA", "player")
+    B:Rebuild()
+    local again = Rung()
+    clock = clock + 2
+    Goes(top)
+    Lands(top, false, 12)
+    local theirs = Rung()
+    clock = clock + 2
+    Lands(top, true, 13)
+    local yours = Rung()
+    clock = clock + .5
+    Goes(top)
+    Lands(top, true, 14)
+    local soon = Rung()
+    clock = clock + 1
+    Goes(top)
+    Lands(top, true, 15)
+    Equal(table.concat({ first, again, theirs, yours, soon, Rung() }, " | "), CHIME .. " |  |  | " .. CHIME .. " |  | " .. CHIME,
+        "yours lands: once; read again: not twice; another player's: silent; yours over theirs: plays; within a second: not")
+
+    -- In a fight: silent, and what landed in it isn't played late as it ends.
+    clock = clock + 5
+    Goes(top)
+    Rung()
+    Fire("PLAYER_REGEN_DISABLED")
+    lockdown = true
+    Lands(top, true, 20)
+    local fight = Rung()
+    lockdown = false
+    Fire("PLAYER_REGEN_ENABLED")
+    Fire("UNIT_AURA", "player")
+    local after = Rung()
+    Goes(top)
+    clock = clock + 5
+    Lands(top, true, 21)
+    Equal(fight .. " | " .. after .. " | " .. Rung(), " |  | " .. CHIME,
+        "in a fight: silent; as it ends, the one that landed in it isn't played late; the next one is")
+
+    -- Its sound changed: the new one. Unticked: the game is told again, and
+    -- the addon plays nothing.
+    B:SetAuraSound("buff", "Thorns", "bell")
+    Goes(top)
+    clock = clock + 5
+    Lands(top, true, 22)
+    local bell = Rung() .. " " .. tostring(Adds():find("player", 1, true))
+    B:SetMineOnly("buff", "Thorns", false)
+    local back = Adds()
+    Goes(top)
+    clock = clock + 5
+    Lands(top, true, 23)
+    Equal(bell .. " | " .. tostring(back:find("player " .. top, 1, true) ~= nil) .. " | " .. Rung(), BELL .. " nil | true | ",
+        "its sound changed: the new one, still not the game's; unticked: given to the game again, the addon silent")
+
+    -- A proc's sound for the same spell isn't given to the game either.
+    B:SetAura("buff", "Clearcasting", true)
+    B:SetAuraSound("buff", "Clearcasting", "chime")
+    B:SetMineOnly("buff", "Clearcasting", true)
+    ns.Set("pulse", true)
+    ns.Set("pulseProcs", true)
+    ns.Set("pulseProcSound", true)
+    ns.SetPulsePick("proc:16870", true)
+    Adds()
+    ns.Pulse:Apply()
+    B:Rebuild()
+    ns.Pulse:Apply()
+    local procs = Adds() .. " " .. tostring(ns.DebugReport():match("ticked: [^\n]*"))
+    Equal(tostring(procs:find("player 16870", 1, true)) .. " " .. tostring(procs:match("buff Clearcasting chime mine only") ~= nil),
+        "nil true", "a proc's sound for a Mine only spell isn't given to the game; /ccm debug says it's mine only")
+    ns.Set("pulse", false)
+    ns.Pulse:Apply()
+
+    -- Taken off the bar: forgotten. A copy of the profile keeps it.
+    B:SetMineOnly("buff", "Thorns", true)
+    ns.CopyProfile("Raid")
+    local copied = tostring(B:MineOnly("buff", "Thorns"))
+    B:SetAura("buff", "Thorns", false)
+    B:SetAura("buff", "Thorns", true)
+    Equal(copied .. " " .. tostring(B:MineOnly("buff", "Thorns")) .. " " .. tostring(ns.ProfileLists().mineOnly.buff.Thorns),
+        "true false nil", "a copy keeps it; taken off and put back: unticked")
     Equal(#printed, 0, "no errors")
 end)()
 

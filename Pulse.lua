@@ -453,8 +453,15 @@ end
 -- cooldown starts (below), so a spell sitting ready that's handed a global
 -- cooldown in a fight anyway shows, finishes and is passed over here.
 local SHORT = 1.75
+-- Your cast interrupted (a kick): the game locks that school out for a few
+-- seconds, and every spell of it reads as on cooldown, so each would pulse
+-- as the lockout ends. A watcher that starts just after an interrupt is that
+-- lockout, never a cooldown of its own, and passes without a pulse (Fate).
+P.LOCKOUT_WINDOW = .5 -- seconds after the interrupt a lockout can start in
+local lockoutUntil = 0
 local function Started(cooldown)
     cooldown.started, cooldown.running = GetTime(), true
+    cooldown.lockout = cooldown.started <= lockoutUntil
 end
 -- And as the game hides it (its cooldown over or cleared): no longer
 -- running. Told by the frame itself, never asked of it (Early resets too).
@@ -487,6 +494,7 @@ end
 local function Done(cooldown)
     local watch = cooldown.watch
     if watch and watch.spellID and cooldown.started and GetTime() - cooldown.started <= SHORT then return end
+    if watch and watch.spellID and cooldown.lockout then return end
     P:Done(watch)
 end
 
@@ -865,7 +873,7 @@ P.PROCS = {
     ROGUE = { { 14143 }, { 1329282 }, { 1310703 } }, -- Remorseless, Quick Getaway, Venom
     SHAMAN = { { 16246 }, { 16257 }, { 408505 }, { 30165 }, { 1238931 }, { 415144 } }, -- Clearcasting, Flurry, Maelstrom Weapon, Elemental Devastation, Improved Stormstrike, Mental Dexterity
     WARLOCK = { { 17941 }, { 1293816 }, { 426311 }, { 440873 }, { 1242853 } }, -- Shadow Trance, Shadow, Flame, Decimation, Soul Harvest
-    WARRIOR = { { 12966 }, { 12880 }, { 16488 }, { 1323969 } }, -- Flurry, Enrage, Blood Craze, Gore Drinker
+    WARRIOR = { { 12966 }, { 12880 }, { 16488 }, { 1323969 }, { 402975 } }, -- Flurry, Enrage, Blood Craze, Gore Drinker, Victorious
 }
 -- Each side of a ring (Ring: top, bottom, left, right): the way from a
 -- strip's own middle to the icon's.
@@ -1382,6 +1390,8 @@ local function OnEvent(_, event)
     elseif event == "PLAYER_REGEN_ENABLED" then
         -- A change to the procs made in the fight, told to the game now.
         if procs.pending then P:ApplyProcs() end
+    elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
+        lockoutUntil = GetTime() + P.LOCKOUT_WINDOW
     elseif event == "START_AUTOREPEAT_SPELL" then
         wanding = WandWorn()
     elseif event == "STOP_AUTOREPEAT_SPELL" then
@@ -1418,6 +1428,7 @@ function P:Start()
         "PLAYER_REGEN_ENABLED", "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL" }) do
         driver:RegisterEvent(event)
     end
+    driver:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
     driver:SetScript("OnEvent", OnEvent)
     self.driver = driver
     quietUntil = GetTime() + self.QUIET
