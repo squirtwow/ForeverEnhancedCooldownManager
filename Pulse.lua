@@ -559,6 +559,48 @@ function P:Spells()
     return found
 end
 
+-- The highest rank of these spells your pet out knows, or nil (no pet, a
+-- pet without it, or the game won't say).
+local PET_BANK = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet
+local function PetKnows(ids)
+    local book = C_SpellBook
+    if not (PET_BANK and book and book.IsSpellKnown) then return nil end
+    for i = #ids, 1, -1 do
+        local ok, known = pcall(book.IsSpellKnown, ids[i], PET_BANK)
+        if ok and Open(known) and known == true then return ids[i] end
+    end
+    return nil
+end
+
+-- Your pet's abilities with a cooldown of their own (ns.PET_PULSE, from the
+-- game data: a felhunter's Spell Lock, a voidwalker's Suffering, a hunter's
+-- pet's Bite or Dash), for your class, by "pet:" and the name, so a druid's
+-- Dash or a warrior's Charge stays apart (a CurseForge comment, 4 Dec 2026,
+-- then Squirt: "might as well do the rest"). Listed while your pet out knows
+-- it, at the rank it knows, or once ticked, so another pet out leaves it
+-- there to untick (out false). It pulses only while your pet out knows it.
+function P:PetSpells()
+    local found, pets = {}, ns.PET_PULSE
+    local _, class = UnitClass("player")
+    if not (pets and Open(class) and type(class) == "string" and pets[class]) then return found end
+    local picks = ns.PulsePicks()
+    for name, ids in pairs(pets[class]) do
+        local key = "pet:" .. name
+        local known, on = PetKnows(ids), picks[key] == true
+        if known or on then
+            local id = known or ids[#ids]
+            local base = self:BaseCooldown(id)
+            if base > ITEM_GCD then
+                local ok, icon = pcall(C_Spell.GetSpellTexture, id)
+                found[#found + 1] = { key = key, name = name, icon = ok and Open(icon) and icon or nil, spellID = id,
+                    base = base, on = on, pet = true, out = known ~= nil }
+            end
+        end
+    end
+    table.sort(found, function(a, b) return a.name < b.name end)
+    return found
+end
+
 -- Whether an item has a use (a trinket that only gives stats has none):
 -- unknown counts as one.
 local function HasUse(itemID)
@@ -626,12 +668,13 @@ local function PickBack()
     return false
 end
 
--- Everything that pulses now: the spells ticked, then the items ticked.
+-- Everything that pulses now: the spells ticked, your pet's ticked while
+-- it's out, then the items ticked.
 function P:Watched()
     local watched = {}
-    for _, list in ipairs({ self:Spells(), ns.Get("pulseItems") and self:Items() or {} }) do
+    for _, list in ipairs({ self:Spells(), self:PetSpells(), ns.Get("pulseItems") and self:Items() or {} }) do
         for _, entry in ipairs(list) do
-            if entry.on then watched[#watched + 1] = entry end
+            if entry.on and entry.out ~= false then watched[#watched + 1] = entry end
         end
     end
     return watched
@@ -1376,7 +1419,7 @@ end
 -- A new spell learned, a new level or trinket, or a ticked bag item back:
 -- the list of your spells and items is read again before the pulse looks
 -- (ns.Spells:Stale, then read once by whatever wants it first).
-local REBUILD = { SPELLS_CHANGED = true }
+local REBUILD = { SPELLS_CHANGED = true, UNIT_PET = true }
 local FEED = { SPELL_UPDATE_COOLDOWN = true, BAG_UPDATE_COOLDOWN = true }
 local SCAN = { PLAYER_EQUIPMENT_CHANGED = true, PLAYER_LEVEL_UP = true, PLAYER_LEVEL_CHANGED = true }
 
@@ -1429,6 +1472,8 @@ function P:Start()
         driver:RegisterEvent(event)
     end
     driver:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
+    -- Your pet summoned, dismissed or swapped: which pet abilities pulse.
+    driver:RegisterUnitEvent("UNIT_PET", "player")
     driver:SetScript("OnEvent", OnEvent)
     self.driver = driver
     quietUntil = GetTime() + self.QUIET

@@ -35,6 +35,14 @@ local PROCS = {
     PALADIN = { 20050, 20128 }, -- Vengeance, Redoubt
 }
 S.PROCS = PROCS
+-- Buffs a talent of yours puts on your pet (a player's ask, 4 Dec 2026),
+-- for a Pet Buffs bar alone (Core.lua ns.PetBar): listed as procs, marked
+-- pet, only on such a bar (BarPage.lua Fits, Bars.lua B:Fits). Kept apart
+-- from PROCS, which the Cooldown pulse is built from (yours only).
+local PET_PROCS = {
+    HUNTER = { 19615 }, -- Frenzy (the Frenzy talent's, 19621: Ranks.lua PASSIVE_BUFFS)
+}
+S.PET_PROCS = PET_PROCS
 
 -- A buff's group version counts as the same buff. Salvation and Blessing of
 -- Light have no pair now: since Forever's 30 Oct hotfix no trainer teaches
@@ -510,6 +518,14 @@ local function ScanProcs()
         if name and not byKey[name] then
             Add({ key = name, name = name, kind = "proc", line = S.LINES.procs, ids = { id }, spellID = id,
                 icon = C_Spell.GetSpellTexture(id), rankText = "" })
+        end
+    end
+    -- Your pet's (a Pet Buffs bar's), unless the spellbook has it already.
+    for _, id in ipairs(PET_PROCS[class] or {}) do
+        local name = C_Spell.GetSpellName and Text(C_Spell.GetSpellName(id))
+        if name and not byKey[name] then
+            Add({ key = name, name = name, kind = "proc", line = S.LINES.procs, ids = { id }, spellID = id,
+                icon = C_Spell.GetSpellTexture(id), rankText = "", pet = true })
         end
     end
 end

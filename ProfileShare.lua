@@ -240,6 +240,15 @@ local function Entry(value)
         end
         return nil
     end
+    -- A pet's ability on the Cooldown pulse page (Pulse.lua P:PetSpells):
+    -- "pet:" and a name the game data lists for a class's pets.
+    if key:find("^pet:") then
+        local name = key:sub(5)
+        for _, spells in pairs(ns.PET_PULSE or {}) do
+            if spells[name] then return key end
+        end
+        return nil
+    end
     if key:find("^item:") then
         local id = key:match("^item:([1-9]%d?%d?%d?%d?%d?%d?%d?%d?%d?)$")
         return id and ID(tonumber(id)) and key or nil

@@ -1019,6 +1019,7 @@ local function LetGo()
     row.dragging = nil
     row:StopMovingOrSizing()
     if row.SetUserPlaced then row:SetUserPlaced(false) end
+    if ns.Snap then ns.Snap:Finish(row) end -- Snap to grid (Layout page)
     KeepSpot()
     C:Place()
 end
@@ -1043,12 +1044,14 @@ local function MakeMover()
         row:SetMovable(true)
         row:SetClampedToScreen(true)
         row:StartMoving()
+        if ns.Snap then ns.Snap:Begin(row) end
     end)
     mover:SetScript("OnDragStop", LetGo)
     -- Hidden mid-drag, it never hears the mouse let go.
     mover:SetScript("OnHide", LetGo)
     mover:Hide()
     C.mover = mover
+    if ns.Snap then ns.Snap:Track(row) end -- lined up with when a bar is dragged
 end
 
 -- The box shows while it's set free and either the Cast bar page is open or

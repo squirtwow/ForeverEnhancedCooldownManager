@@ -12,7 +12,7 @@
 // one learns as a spell, which no one sees on a cooldown bar.
 // And the buff each consumable puts on you, by name, so an elixir, a flask or
 // a world buff scroll can be added by name as a spell can.
-// Reads Blizzard's own game tables for build 1.60.1.71139 (wago.tools db2
+// Reads Blizzard's own game tables for build 1.60.1.71309 (wago.tools db2
 // exports of SpellName, Spell, SpellEffect, SpellMisc, SpellDuration,
 // SpellCategories, SkillLineAbility, ChrRaces, SpellAuraRestrictions,
 // SpellPower, SpellCooldowns, TraitDefinition, Item, ItemSparse, ItemEffect
@@ -25,7 +25,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
-const BUILD = '1.60.1.71139';
+const BUILD = '1.60.1.71309';
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const cache = process.argv[2];
 assert(cache, 'Pass a cache directory');
@@ -582,6 +582,12 @@ for (const row of await table('SpellCooldowns')) {
 // Build 70790's data carries Blizzard's 3 Nov cooldowns itself (Slam 15 sec,
 // Stormstrike 6, Riptide 12, Totemic Call 30), so the stopgap list that set
 // them by hand for 70753 is gone.
+// Blizzard's 4 Dec 2026 class tuning (live 4 and 7 Dec, server side, not yet
+// in build 71309's data): Volley gets a 30 sec cooldown (it had none) and
+// Lightning Mastery's drops from 3 min to 2. Set by hand until the game's
+// data carries them; drop a line once SpellCooldowns has the same value.
+const HOTFIX_COOLDOWNS = [[1510, 30000], [14294, 30000], [14295, 30000], [16166, 120000]];
+for (const [id, ms] of HOTFIX_COOLDOWNS) cooldowns.set(id, ms);
 const timed = new Set();
 for (const id of learnable) {
     if ((passive(id) || ownResurrection(id)) && (cooldowns.get(id) || 0) > 0) timed.add(names.get(id));
@@ -1209,6 +1215,31 @@ for (const name of [...petRanks.keys()].sort()) {
     hunterPetLines.push(`  [${JSON.stringify(name)}]={${ids.join(',')}},`);
 }
 
+// Every pet ability with a cooldown of its own longer than the global
+// cooldown, for the Cooldown pulse page (ns.PET_PULSE; 4 Dec 2026, a
+// CurseForge comment asking to pulse a felhunter's Spell Lock, then Squirt:
+// "might as well do the rest"): each hunter pet's (all Beast Training
+// teaches, above) and each demon's (all on the demon lines, above), by class
+// and name with the pet's own spell IDs, whether a class list names it or
+// not (Devour Magic, Torment, Phase Shift). Their IDs' cooldowns join
+// ns.COOLDOWNS, so the pulse never asks the game.
+const PULSE_GCD_MS = 1750;
+const petCooldownIDs = new Set();
+function pulseLines(ranksByName) {
+    const out = [];
+    for (const name of [...ranksByName.keys()].sort()) {
+        const ids = [...ranksByName.get(name).entries()].sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([id]) => id);
+        if (!ids.some(id => (cooldowns.get(id) || 0) > PULSE_GCD_MS)) continue;
+        out.push(`  [${JSON.stringify(name)}]={${ids.join(',')}},`);
+        for (const id of ids) petCooldownIDs.add(id);
+    }
+    return out;
+}
+const hunterPulseLines = pulseLines(petRanks), demonPulseLines = pulseLines(demonRanks);
+assert(demonPulseLines.some(line => line.startsWith('  ["Spell Lock"]={19244,19647}')), 'Spell Lock is no longer a demon ability with a cooldown');
+const allCooldownLines = [...new Set([...groups.values()].flatMap(ranks => [...ranks.keys()]).concat([...petCooldownIDs]))]
+    .sort((a, b) => a - b).filter(id => (cooldowns.get(id) || 0) > 0).map(id => ` [${id}]=${cooldowns.get(id) / 1000},`);
+
 // Reactive abilities, for the gold edge on the bars: spells a character can
 // learn (any SkillLineAbility row, so talents like Riposte too) that can only
 // be used once something happens in the fight, by name. The game gates them
@@ -1286,9 +1317,10 @@ const out = [
     '-- of the Dragonslayer), by name, so the add box finds one by name,',
     '-- the pets\' abilities a class list names (a demon\'s Seduction, a hunter',
     '-- pet\'s Growl), with the pet\'s own spell IDs, by class and name,',
+    '-- every pet ability with a cooldown, for the Cooldown pulse, the same way,',
     '-- the reactive abilities, usable only once something happens in the',
     '-- fight (Overpower, Execute), by name, and the base cooldown in seconds',
-    '-- of every spell ID in ns.RANKS that has one. Do not edit.',
+    '-- of every spell ID in ns.RANKS or ns.PET_PULSE that has one. Do not edit.',
     'local _, ns = ...',
     'ns.RANKS = {',
     ...lines,
@@ -1340,11 +1372,19 @@ const out = [
     ...demonLines,
     ' },',
     '}',
+    'ns.PET_PULSE = {',
+    ' HUNTER={',
+    ...hunterPulseLines,
+    ' },',
+    ' WARLOCK={',
+    ...demonPulseLines,
+    ' },',
+    '}',
     'ns.REACTIVE = {',
     ...reactiveLines,
     '}',
     'ns.COOLDOWNS = {',
-    ...cooldownLines,
+    ...allCooldownLines,
     '}',
     '',
 ].join('\n');

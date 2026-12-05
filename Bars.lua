@@ -971,6 +971,8 @@ local function Drop(bar)
     bar.dragging = nil
     bar:StopMovingOrSizing()
     if bar.SetUserPlaced then bar:SetUserPlaced(false) end
+    -- Snap to grid (Layout page): onto its line before its spot is kept.
+    if ns.Snap then ns.Snap:Finish(bar) end
     SavePosition(bar)
     -- The Layout page's numbers (and what it says) show where it went.
     if ns.window and ns.window:IsShown() then ns.window:Refresh() end
@@ -1163,6 +1165,7 @@ local function NewBar(key)
             -- The Layout page's numbers follow the bar you last dragged.
             B.moving = key
             bar:StartMoving()
+            if ns.Snap then ns.Snap:Begin(bar) end
         end
     end)
     mover:SetScript("OnDragStop", function() Drop(bar) end)
@@ -1185,6 +1188,7 @@ local function NewBar(key)
     mover:Hide()
     bar.mover = mover
     bar.arrows = NewArrows(bar)
+    if ns.Snap then ns.Snap:Track(bar) end -- lined up with when another is dragged
     -- A border and shadow round the whole bar, when chosen: round its full
     -- rows, and round a short last row's icons (Outline). Empty regions,
     -- with no art, that the rings follow.
@@ -1899,8 +1903,10 @@ end
 -- A Buffs bar ticked to go while your pet is out, or while you're outside a
 -- dungeon, raid or battleground (a player's idea): gone as Hide out of
 -- combat makes it, in a fight too, but never while unlocked or in Edit Mode.
-function B:Away(data)
+-- A Pet Buffs bar (key: ns.PetBar) goes the same way while no pet is out.
+function B:Away(data, key)
     if unlocked or editMode then return false end
+    if key and ns.PetBar(key) and not ns.BuffBar:PetOut() then return true end
     if data.hidePet and UnitExists("pet") then return true end
     if data.hideOutside then
         local inside = IsInInstance()
@@ -1977,7 +1983,7 @@ function B:UpdateShown()
             local mode = awake and "show" or bar.data.outOfCombat
             -- Hide when: out of combat, as Hide makes it (B:HideWhen).
             if not awake and self:HideWhen(bar.data) then mode = "hide" end
-            if bar.kind == "aura" and self:Away(bar.data) then mode = "hide" end
+            if bar.kind == "aura" and self:Away(bar.data, key) then mode = "hide" end
             -- A bar taken out of your layout doesn't show at all.
             local out = ns.Layout ~= nil and ns.Layout:IsHidden(key) or not ns.HasBar(key)
             if bar.kind == "aura" then
@@ -2043,6 +2049,7 @@ function B:SetUnlocked(value)
     -- A cast bar set free drags with them.
     if ns.CastBar then ns.CastBar:ShowMover() end
     if ns.Totems then ns.Totems:ShowMover() end -- and the Totems bar
+    if ns.Snap then ns.Snap:Refresh() end -- the grid, while Snap to grid is ticked
 end
 
 -- Every icon on the Cooldowns and Utility bars: in full, or one part of each
@@ -2532,6 +2539,10 @@ function B:Fits(key, entry, byID)
     -- (A warlock's Firestone or Spellstone, or a scroll's imbue once added: Spells.lua.)
     if entry.kind == "enchant" and ns.BAR_KIND[key] ~= "buff" then
         return false, entry.name .. " only goes on the Buffs bar, where it lights while it's on your weapon."
+    end
+    -- (Your pet's own procs, Frenzy say: Spells.lua PET_PROCS.)
+    if entry.pet and not ns.PetBar(key) then
+        return false, entry.name .. " is your pet's buff: set Buffs 2 to watch your pet (Watch my pet, on its page) to put it there."
     end
     -- (Trinket 1 or Trinket 2: the buff your trinket's use puts on you, Spells.lua.)
     if entry.kind == "trinket" and ns.BAR_KIND[key] ~= "buff" then
@@ -3463,6 +3474,19 @@ function B:RemoveBar(key)
     return true, ns.BAR_NAMES[key] .. " removed, with its spells."
 end
 
+-- Pet Buffs: an extra Buffs bar set to watch your pet (on) or you, laid out
+-- again (its container follows: Buffs.lua F:Apply) with its sounds. True and
+-- what happened, or false and why not.
+function B:SetPetBar(key, on)
+    local was = ns.BAR_NAMES[key]
+    local ok, why = ns.SetPetBar(key, on)
+    if not ok then return false, why end
+    self:Changed()
+    if ns.BuffBar.BarSounds then ns.BuffBar:BarSounds() end
+    if on then return true, was .. " is now " .. ns.BAR_NAMES[key] .. ": it watches your pet's buffs and shows while your pet is out." end
+    return true, ns.BAR_NAMES[key] .. " watches your own buffs again."
+end
+
 -- How long a debuff lasts, each length its ranks have (seconds; Buffs.lua's
 -- ns.DEBUFF_LASTS), or nil when not known.
 local function Lasts(name)
@@ -4224,7 +4248,8 @@ HearAuras = function()
     if want == hearing then return end
     hearing = want
     if want then
-        driver:RegisterUnitEvent("UNIT_AURA", "player")
+        -- (Your pet's too, for a Pet Buffs bar's missing buffs: cheap, out of a fight only.)
+        driver:RegisterUnitEvent("UNIT_AURA", "player", "pet")
         for _, event in ipairs(LIFTED) do pcall(driver.RegisterEvent, driver, event) end
     else
         driver:UnregisterEvent("UNIT_AURA")

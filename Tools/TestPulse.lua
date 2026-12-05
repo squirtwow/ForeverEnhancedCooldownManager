@@ -3670,8 +3670,8 @@ end)()
         end
         return "not listed"
     end
-    Equal(Row(Login("Lightning Mastery", 16166, "Elemental Mastery"), "Lightning Mastery"), "true 180 long true", "saved by the old name, the game on the new")
-    Equal(Row(Login("Elemental Mastery", 16166, "Lightning Mastery"), "Elemental Mastery"), "true 180 long true", "saved by the new name, the game on the old")
+    Equal(Row(Login("Lightning Mastery", 16166, "Elemental Mastery"), "Lightning Mastery"), "true 120 long true", "saved by the old name, the game on the new")
+    Equal(Row(Login("Elemental Mastery", 16166, "Lightning Mastery"), "Elemental Mastery"), "true 120 long true", "saved by the new name, the game on the old")
     Equal(Row(Login("Totemic Call", 437009, "Totemic Projection"), "Totemic Call"), "true 30 long true", "the same ID under the new name")
     Equal(Row(Login("Totemic Projection", 437009, "Totemic Call"), "Totemic Projection"), "true 30 long true", "and the other way")
     local function Asked(id) return id == 1999999 and 30000 or 0 end
@@ -4226,6 +4226,62 @@ end)()
     Equal(table.concat({ tostring(bpage.procSound.checked), tostring(bpage.procSound.usable), Calls(), tostring(bns.Pulse:CanSound()) }, " ")
         .. " | " .. Note(bpage.procSound) .. " | " .. tostring(Line(bns):match("game can %a+")) .. " " .. #printed, "true false  false | Your game"
         .. " can't play proc sounds. | game can false 0", "no aura sounds: greyed, saying why, nothing asked, no errors")
+    _G.ForeverPulseLink = nil
+end)()
+
+-- Your pet's abilities (P:PetSpells, ns.PET_PULSE): a warlock with his
+-- felhunter out sees its Spell Lock and Devour Magic under Pet; ticked,
+-- Spell Lock is watched by the rank the felhunter knows. The imp out
+-- instead (UNIT_PET): Spell Lock stays listed to untick, saying the pet's
+-- not out, and isn't watched; the imp's Phase Shift shows. A hunter's pet's
+-- Dash is "pet:Dash"; a druid with the same spell known sees no Pet heading.
+;(function()
+    local petKnows = {}
+    local function Logged(class)
+        Environment()
+        BlizzardFrames()
+        PulseGame()
+        _G.Enum.SpellBookSpellBank.Pet = 1
+        _G.C_SpellBook.IsSpellKnown = function(id, bank) return bank == 1 and petKnows[id] == true end
+        _G.UnitClass = function() return class, class:upper() end
+        _G.FECMFrame, _G.FECMTour, _G.FECMNotes, _G.ForeverPulseLink = nil, nil, nil, nil
+        local lns = LoadAll({ notesSeen = "dev", helpSeen = true, pulse = true, chars = { [character.guid] = "Mine" },
+            profiles = { Mine = {} } })
+        Tick(lns.Pulse)
+        lns.ShowWindow()
+        FECMFrame:Select("pulse")
+        return lns, FECMFrame.pages.pulse
+    end
+    local function Pets(page)
+        local rows = Rows(page)
+        return rows:match("PET | (.-) | [A-Z]+ |") or rows:match("PET | (.*)$") or "none"
+    end
+
+    petKnows = { [19244] = true, [19647] = true, [19505] = true, [19731] = true }
+    local lns, page = Logged("Warlock")
+    Equal(Pets(page), "[ ] Devour Magic 8s Quick | [ ] Spell Lock 30s Quick", "felhunter out: its abilities with a cooldown, under Pet")
+    RowFor(page, "pet:Spell Lock").check:Click()
+    Tick(lns.Pulse)
+    local _, watchers = lns.Pulse:Watchers()
+    local watch = watchers["pet:Spell Lock"]
+    Equal(tostring(lns.PulsePicks()["pet:Spell Lock"]) .. " " .. tostring(watch and watch.spellID), "true 19647",
+        "ticked: watched by the felhunter's rank 2")
+
+    petKnows = { [4511] = true }
+    Fire("UNIT_PET", "player")
+    Tick(lns.Pulse)
+    page:Refresh()
+    _, watchers = lns.Pulse:Watchers()
+    Equal(Pets(page) .. " | " .. tostring(watchers["pet:Spell Lock"]), "[ ] Phase Shift 10s Quick | [x] Spell Lock pet not out Quick | nil",
+        "the imp out: Spell Lock stays to untick, not watched; Phase Shift shows")
+    Equal(Note(RowFor(page, "pet:Spell Lock").check), "Spell Lock pulses only while a pet that knows it is out. Untick to leave it out.",
+        "its hover says why")
+
+    petKnows = { [23099] = true }
+    local _, hpage = Logged("Hunter")
+    Equal(Pets(hpage) .. " " .. tostring(RowFor(hpage, "pet:Dash") ~= nil), "[ ] Dash 30s Quick true", "a hunter's pet's Dash")
+    local _, dpage = Logged("Druid")
+    Equal(Pets(dpage), "none", "a druid: no Pet heading")
     _G.ForeverPulseLink = nil
 end)()
 

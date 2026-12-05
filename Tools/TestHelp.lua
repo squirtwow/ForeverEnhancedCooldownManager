@@ -1919,26 +1919,31 @@ end)()
     page.ownWidth:Click()
     Equal(tostring(page.displayWidth:IsVisible()) .. " " .. S[page.displayWidth.label].text .. " " .. tostring(S[page.displayWidth.value].text)
         .. " | " .. Fit.Problems(page), "true Display width 200 | ", "ticked: the slider shows at 200, everything still clear")
-    -- Under the box: four rows, each tick level with its slider, clear of it.
+    -- Under the box: five rows, each tick level with its slider, clear of it
+    -- (Snap to grid and Grid size on top, 4 Dec 2026).
     local function Middle(obj)
         local _, t, _, b = Fit.Rect(obj)
         return (t + b) / 2
     end
     Equal(tostring(Middle(page.growArrows) == Middle(page.allBars)) .. " " .. tostring(Middle(page.shown) == Middle(page.spacing)) .. " "
         .. tostring(Middle(page.match) == Middle(page.iconSpacing)) .. " " .. tostring(Middle(page.ownWidth) == Middle(page.displayWidth)) .. " "
+        .. tostring(Middle(page.snap) == Middle(page.snapSize)) .. " "
         .. tostring(Fit.Clear(page.ownWidth, page.displayWidth) and Fit.Clear(page.ownWidth, page.growArrows)
-            and Fit.Clear(page.displayWidth, page.allBars) and Fit.Clear(page.ownWidth, page.box) and Fit.Clear(page.displayWidth, page.box)),
-        "true true true true true", "each tick level with its slider, Own display width's row clear of Show grow arrows, All bars and the box")
+            and Fit.Clear(page.displayWidth, page.allBars) and Fit.Clear(page.snap, page.ownWidth) and Fit.Clear(page.snapSize, page.displayWidth)
+            and Fit.Clear(page.snap, page.snapSize) and Fit.Clear(page.snap, page.box) and Fit.Clear(page.snapSize, page.box)),
+        "true true true true true true", "each tick level with its slider, each row clear of the next, Snap to grid's row clear of the box")
     local tracks = {}
     local pageLeft = Fit.Rect(page)
-    for _, slider in ipairs({ page.displayWidth, page.allBars, page.spacing, page.iconSpacing }) do
+    for _, slider in ipairs({ page.snapSize, page.displayWidth, page.allBars, page.spacing, page.iconSpacing }) do
         tracks[#tracks + 1] = Num(Fit.Rect(slider.track) - pageLeft)
     end
     local _, _, _, boxBottom = Fit.Rect(page.box)
+    local _, snapTop = Fit.Rect(page.snapSize)
     local _, widthTop = Fit.Rect(page.displayWidth)
     local _, allTop = Fit.Rect(page.allBars)
-    Equal(table.concat(tracks, " ") .. " " .. Num(widthTop - boxBottom) .. " " .. Num(allTop - widthTop), "482.00 482.00 482.00 482.00 10.00 22.00",
-        "the tracks lined up, Display width 10 under the box, All bars a row under it")
+    Equal(table.concat(tracks, " ") .. " " .. Num(snapTop - boxBottom) .. " " .. Num(widthTop - snapTop) .. " " .. Num(allTop - widthTop),
+        "482.00 482.00 482.00 482.00 482.00 10.00 22.00 22.00",
+        "the tracks lined up, Grid size 10 under the box, Display width and All bars a row each under it")
     -- Each slider's label clear of its track, which its thumb reaches 5
     -- back over at the lowest, and each value clear of the thumb at the
     -- highest, inside its own room.

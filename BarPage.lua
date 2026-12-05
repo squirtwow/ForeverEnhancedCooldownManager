@@ -1331,6 +1331,20 @@ function ns.BuildBarPage(window, page, width)
             .. "The < before the title goes back to " .. ns.BAR_NAMES[ns.BAR_KIND[key]] .. "."
     end)
     page.another = another
+    -- Pet Buffs (a player's ask, 4 Dec 2026): on an extra Buffs bar of a
+    -- hunter or warlock (or one already set so), left of Remove bar: the
+    -- bar watches your pet's buffs instead of yours (Core.lua ns.SetPetBar).
+    local pet = T:Button(page, "", 100, 20)
+    pet:SetScript("OnClick", function()
+        local _, message = B:SetPetBar(state.bar, not ns.PetBar(state.bar))
+        if message then window:Say(message) end
+        window:Refresh()
+    end)
+    window:Hint(pet, function()
+        if ns.PetBar(state.bar) then return "Watch your own buffs on this bar again, as " .. ns.BAR_NAMES.buff .. " does." end
+        return "Watch your pet's buffs on this bar instead of yours, say Bestial Wrath and Frenzy. It shows only while your pet is out."
+    end)
+    another.pet, page.pet = pet, pet -- (read through Remove bar's button: the page's refresh is at its upvalue limit)
 
     -- The tray: the bar's icons, left to right --------------------------------------
     local tray = CreateFrame("Frame", nil, page, "BackdropTemplate")
@@ -2338,6 +2352,8 @@ function ns.BuildBarPage(window, page, width)
     -- (With Ticked only, an item on the bar is listed with Show items off.)
     local function Fits(entry, onlyTicked)
         local item, kind = ns.Spells:IsItem(entry), ns.BAR_KIND[state.bar]
+        -- (Your pet's own procs, Frenzy say, only on a Pet Buffs bar: Spells.lua PET_PROCS.)
+        if entry.pet and not ns.PetBar(state.bar) then return false end
         if kind == "buff" then return not item and entry.kind ~= "rank" end
         if entry.kind == "enchant" or entry.kind == "trinket" or entry.kind == "potion" then return false end
         if kind == "debuff" then return not item and entry.kind ~= "rank" and entry.kind ~= "proc" end
@@ -2543,6 +2559,15 @@ function ns.BuildBarPage(window, page, width)
         another:SetShown(not ns.EXTRAS_OF[key])
         another:ClearAllPoints()
         if clear:IsShown() then another:SetPoint("RIGHT", clear, "LEFT", -6, 0) else another:SetPoint("TOPRIGHT", -16, -12) end
+        -- Watch my pet, left of Remove bar: an extra Buffs bar's, for a class
+        -- with a pet or a bar already watching one.
+        local _, class = UnitClass("player")
+        local petBar = ns.PetBar(key)
+        another.pet:SetShown(ns.BAR_KIND[key] == "buff" and not ns.EXTRAS_OF[key]
+            and (petBar or class == "HUNTER" or class == "WARLOCK"))
+        another.pet:SetLabel(petBar and "Watch me" or "Watch my pet")
+        another.pet:ClearAllPoints()
+        another.pet:SetPoint("RIGHT", another, "LEFT", -6, 0)
         RefreshTray()
         size:Set(data.size)
         height:Set(data.heightPct)

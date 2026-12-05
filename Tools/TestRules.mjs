@@ -636,8 +636,17 @@ test('your buffs are read only by Only show missing and Warn at, out of combat, 
   assert.equal(count(buffs, /local ok, aura = pcall\(get, id\)\r?\n\s+if not ok or not Open\(aura\) then\r?\n\s+unknown = true/g), 2,
     'both through pcall and Open()');
   assert.match(buffs, /local ends = aura\.expirationTime\r?\n\s+if not Open\(ends\) then\r?\n\s+unknown = true/, 'an end time Open() before use');
-  assert.match(buffs, /local readable = watch and Readable\(\)[\s\S]*?if readable then\r?\n\s+local left, unknown = TimeLeft\(bar\.slotIDs\[i\]\)/,
+  assert.match(buffs, /local readable = watch and Readable\(\)[\s\S]*?if readable then\r?\n\s+local left, unknown = TimeLeft\(bar\.slotIDs\[i\], ns\.AuraUnit\(bar\.key\)\)/,
     'Warn at reads only when readable');
+  // A Pet Buffs bar's entries (4 Dec 2026) are read on your pet, by place
+  // (the game has no by-ID read for another unit): one ask, only from OnYou
+  // and TimeLeft, which run only when readable, each answer through pcall
+  // and Open(), and its spell ID Open() too.
+  assert.equal(count(buffs, /GetAuraDataByIndex/g), 1, "one ask: a Pet Buffs bar's pet");
+  assert.match(buffs, /local ok, aura = pcall\(byIndex, "pet", i, "HELPFUL"\)\r?\n\s+if not ok or not Open\(aura\) then\r?\n\s+unknown = true/,
+    "your pet's buffs only, through pcall and Open()");
+  assert.match(buffs, /local id = aura\.spellId\r?\n\s+if not Open\(id\) then unknown = true/, 'its spell ID Open() before use');
+  assert.equal(count(buffs, /PetGetter\(\)/g), 3, 'PetGetter defined once, asked from OnYou and TimeLeft only');
   assert.equal(count(buffs, /TimeLeft\(/g), 2, 'TimeLeft defined once, asked from F:LowTime only');
   assert.match(buffs, /local function Readable\(\)\r?\n\s+if InCombatLockdown\(\) then return false end\r?\n\s+local fighting = UnitAffectingCombat/,
     'never in a fight');
@@ -645,7 +654,7 @@ test('your buffs are read only by Only show missing and Warn at, out of combat, 
     'nor while auras are said to be secret');
   assert.match(buffs, /local ok, aura = pcall\(get, id\)\r?\n\s+if not ok or not Open\(aura\) then\r?\n\s+unknown = true/,
     'each answer through pcall and Open()');
-  assert.match(buffs, /local readable = \(watches or counting\) and Readable\(\)[\s\S]*?if readable then on = OnYou\(bar\.slotIDs\[i\]\) end/, 'read only when readable');
+  assert.match(buffs, /local readable = \(watches or counting\) and Readable\(\)[\s\S]*?if readable then on = OnYou\(bar\.slotIDs\[i\], ns\.AuraUnit\(bar\.key\)\) end/, 'read only when readable');
   assert.equal(count(buffs, /OnYou\(/g), 2, 'OnYou defined once, asked from F:Check only');
 });
 
@@ -815,4 +824,26 @@ test('the auras food leads to are one family each', () => {
     assert.equal(familyOf(id), undefined, `${id}: no food leads to it, so it is in no family`);
     assert.equal(only[1].includes(`[${id}]=true,`), false, `${id}: no food leads to it, so it is not an aura no one learns`);
   }
+});
+
+// Build 71309 renamed two balance talents (Improved Wrath is Starlight Wrath,
+// Improved Moonfire is Moon and Stars), made Dreamstate a druid passive with
+// its own buff (408261), and added an Enrage buff (1334295) to the warrior's
+// Enrage talent (12317). Ranks.lua must carry the new names and IDs.
+test('Ranks.lua matches build 71309', () => {
+  const data = readFileSync(new URL('Ranks.lua', root), 'utf8');
+  assert.match(data, /for build 1\.60\.1\.71309\./, 'generated from build 71309');
+  const passives = data.match(/^ns\.PASSIVES = \{\r?\n([\s\S]*?)^\}/m);
+  assert.ok(passives, 'ns.PASSIVES is in the generated data');
+  assert.ok(passives[1].includes(' ["Starlight Wrath"]={16814},'), 'Starlight Wrath by its new name');
+  assert.ok(passives[1].includes(' ["Moon and Stars"]={16821},'), 'Moon and Stars by its new name');
+  assert.equal(passives[1].includes('["Improved Wrath"]'), false, 'Improved Wrath is gone');
+  assert.equal(passives[1].includes('["Improved Moonfire"]'), false, 'Improved Moonfire is gone');
+  assert.ok(passives[1].includes(' ["Dreamstate"]={408258},'), 'Dreamstate is a passive');
+  const buffs = data.match(/^ns\.PASSIVE_BUFFS = \{\r?\n([\s\S]*?)^\}/m);
+  assert.ok(buffs, 'ns.PASSIVE_BUFFS is in the generated data');
+  assert.ok(buffs[1].includes(' [408258]={408261},'), "Dreamstate leads to its buff");
+  const enrage = buffs[1].match(/^ \[12317\]=\{([\d,]+)\},$/m);
+  assert.ok(enrage, 'Enrage leads to its buffs');
+  assert.ok(enrage[1].split(',').includes('1334295'), 'Enrage leads to the new 1334295');
 });

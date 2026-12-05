@@ -7629,6 +7629,41 @@ do
         "back to one row: the container's defaults again and the bar its old size")
 end
 
+-- Pet Buffs (a player's ask, 4 Dec 2026): Buffs 2 set to watch your pet. Its
+-- container watches "pet", it's named Pet Buffs and kept in the profile,
+-- gone while no pet is out; set back, it watches you; removed, it's forgotten.
+;(function()
+    local ns = Load({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local B = ns.Bars
+    local exists, pet = _G.UnitExists, false
+    _G.UnitExists = function(unit)
+        if unit == "pet" then return pet end
+        return exists(unit)
+    end
+    B:AddBar("buff")
+    B:SetAura("buff2", "Walk on Air", true)
+    local bar = B:Get("buff2")
+    local before = S[bar.container].unit .. " " .. ns.BAR_NAMES.buff2
+    local ok = B:SetPetBar("buff2", true)
+    Equal(before .. " | " .. tostring(ok) .. " " .. S[bar.container].unit .. " " .. ns.BAR_NAMES.buff2 .. " "
+        .. tostring(ns.ProfileLists().petBars.buff2) .. " " .. ns.AuraUnit("buff2"),
+        "player Buffs 2 | true pet Pet Buffs true pet", "set to your pet: its container watches your pet, named Pet Buffs, kept in the profile")
+    B:UpdateShown()
+    local gone = bar:GetAlpha()
+    pet = true
+    B:UpdateShown()
+    Equal(gone .. " " .. bar:GetAlpha(), "0 1", "faded right out while no pet is out (in a fight too), back once one is")
+    Equal(S[B:Get("buff").container].unit .. " " .. ns.AuraUnit("buff"), "player player", "the Buffs bar still watches you")
+    B:SetPetBar("buff2", false)
+    Equal(S[bar.container].unit .. " " .. ns.BAR_NAMES.buff2 .. " " .. tostring(ns.ProfileLists().petBars), "player Buffs 2 nil",
+        "set back: watching you, named Buffs 2 again")
+    B:SetPetBar("buff2", true)
+    B:RemoveBar("buff2")
+    Equal(tostring(ns.ProfileLists().petBars) .. " " .. tostring(ns.PetBar("buff2")) .. " " .. tostring((B:SetPetBar("buff", true))),
+        "nil false false", "removed: forgotten; the Buffs bar itself can't watch your pet")
+    _G.UnitExists = exists
+end)()
+
 Equal(SecretMisuse[1], nil, "no secret misused anywhere")
 print = _G.print
 io.write("Aura container checks passed: " .. checks .. " assertions.\n")

@@ -29,6 +29,7 @@ Totems.lua
 Dots.lua
 DotsBand.lua
 Layout.lua
+Snap.lua
 Theme.lua
 BarPage.lua
 LayoutPage.lua

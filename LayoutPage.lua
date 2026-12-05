@@ -16,7 +16,7 @@ local CARD_W, CARD_H, CARD_GAP = 80, 66, 6
 local TILE_GAP = 2
 local EDGE = 140 -- room beside a row for its name and buttons
 local CLEAR = 28 -- room kept at the top of the drawing's box for its hint, and at the foot for its buttons
-local UNDER = 108 -- room under the box for the four rows of controls there
+local UNDER = 130 -- room under the box for the five rows of controls there
 -- Along the box's foot from the left: the Live preview tick, then "Put
 -- back:" and a button for each bar taken out.
 local OUT_LABEL, OUT_LEFT = 136, 204
@@ -1525,6 +1525,22 @@ function ns.BuildLayoutPage(window, page, width, height)
             window:Refresh()
         end)
     page.growArrows = growArrows
+    -- Snap to grid (a player's ask on Discord, 4 Dec 2026; Snap.lua): a
+    -- fifth row, over Own display width; the grid's size beside it, at the
+    -- right, greyed while it's off.
+    page.snap = Tick("Snap to grid", 102, "A bar you let go after dragging lands on the nearest line of a grid, or lines up with"
+        .. " your other bars' edges and middles. The grid shows while your bars are unlocked.", function(self)
+            ns.Set("snapGrid", self:GetChecked())
+            if ns.Snap then ns.Snap:Refresh() end
+            window:Refresh()
+        end)
+    page.snapSize = T:Slider(page, "Grid size", ns.SNAP_SIZE, 8, LABEL_ROOM + TRACK + 40, function(value)
+        ns.Set("snapSize", value)
+        if ns.Snap then ns.Snap:Refresh() end
+        window:Refresh()
+    end, LABEL_ROOM)
+    page.snapSize:SetPoint("BOTTOMRIGHT", -16, 100)
+    window:Hint(page.snapSize, "How big the grid's squares are. Tick Snap to grid to use it.")
     -- A width of your own for the display (a player's idea): a fourth row,
     -- over Show grow arrows and All bars; the slider shows while it's ticked
     -- and greys while Match sets the width. Out of a fight only.
@@ -1592,6 +1608,9 @@ function ns.BuildLayoutPage(window, page, width, height)
         shown:SetChecked(ns.PersonalDisplayOn())
         live:SetChecked(ns.Get("layoutPreview"))
         growArrows:SetChecked(ns.Get("growArrows"))
+        page.snap:SetChecked(ns.Get("snapGrid"))
+        page.snapSize:Set(ns.Get("snapSize"))
+        page.snapSize:SetUsable(ns.Get("snapGrid") == true)
         spacing:Set(layout.gap)
         iconSpacing:Set(layout.spacing)
         allBars:Set(ns.Get("barScale"))

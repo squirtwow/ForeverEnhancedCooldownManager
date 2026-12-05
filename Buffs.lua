@@ -1386,7 +1386,9 @@ function F:Create(bar)
         container:EnableMouse(false)
         container:SetFrameLevel(bar:GetFrameLevel() + 5)
         container:SetEditModePreviewEnabled(false)
-        container:SetUnit(aura.unit)
+        -- (Your pet for a Pet Buffs bar: ns.AuraUnit; changed later by F:Apply.)
+        bar.watching = ns.AuraUnit(bar.key) or aura.unit
+        container:SetUnit(bar.watching)
         for i = 1, ns.BUFF_SLOTS do
             F.Add(container, "AddAuraSlot", "b" .. i, aura.filter, { initializeFrame = F.Guard(SlotLook(bar.holders[i], bar.key)) })
             container:SetAuraSlotEnabled("b" .. i, false)
@@ -1493,9 +1495,36 @@ end
 -- game won't say (a secret or unreadable answer). Only asks whether one is
 -- there, never what's in it. The IDs are the ones its slot is given: every
 -- rank, and every linked spell's for joined entries.
-local function OnYou(ids)
+-- Your pet's buffs (a Pet Buffs bar), out of a fight: the game reads another
+-- unit's auras only by place, so each is read once into a lookup by spell ID,
+-- answering as GetPlayerAuraBySpellID does (an error where the game wouldn't
+-- say). Nil when the game has no such read.
+local function PetGetter()
     local auras = C_UnitAuras
-    local get = type(auras) == "table" and auras.GetPlayerAuraBySpellID
+    local byIndex = type(auras) == "table" and auras.GetAuraDataByIndex
+    if type(byIndex) ~= "function" then return nil end
+    local found, unknown = {}, false
+    for i = 1, 40 do
+        local ok, aura = pcall(byIndex, "pet", i, "HELPFUL")
+        if not ok or not Open(aura) then
+            unknown = true
+            break
+        end
+        if aura == nil then break end
+        local id = aura.spellId
+        if not Open(id) then unknown = true elseif type(id) == "number" then found[id] = aura end
+    end
+    return function(id)
+        if found[id] == nil and unknown then error("unreadable") end
+        return found[id]
+    end
+end
+
+-- (unit: "pet" for a Pet Buffs bar's entries, read on your pet instead.)
+local function OnYou(ids, unit)
+    local auras = C_UnitAuras
+    local get
+    if unit == "pet" then get = PetGetter() else get = type(auras) == "table" and auras.GetPlayerAuraBySpellID end
     if type(get) ~= "function" then return nil end
     local unknown = false
     for id in pairs(ids) do
@@ -1541,7 +1570,7 @@ function F:Check(bar)
             if (bar.bare[i] == true) ~= bare then changed = true end
             bar.bare[i] = bare or nil
         elseif counting or (watches and self:Hides(bar, i)) then
-            if readable then on = OnYou(bar.slotIDs[i]) end
+            if readable then on = OnYou(bar.slotIDs[i], ns.AuraUnit(bar.key)) end
             if on == nil then on, bar.unread = last[name], true end
             now[name] = on
         end
@@ -1957,8 +1986,11 @@ end
 
 -- (tall: the icons' height in the signature, F:Apply's GroupHeight.)
 function F:ApplySelf(bar, packed, spacing, scale, tall)
-    local own = ns.AURA_BARS[bar.key].unit == "player"
-    local on = packed and bar.data.selfDebuffs == true
+    -- (The bar's own container watches you, or your pet on a Pet Buffs bar,
+    -- where your debuffs on you never go: that container isn't yours.)
+    local unit = ns.AuraUnit(bar.key)
+    local own = unit ~= "target"
+    local on = packed and bar.data.selfDebuffs == true and unit ~= "pet"
     -- After the last entry, or before the first when the bar grows left (on
     -- the Debuffs bar the group is alone in its container, so it's moot).
     -- (In rows filled from the right by the game, after them: F:Flow.)
@@ -2164,6 +2196,13 @@ function F:Apply(bar)
     end
     bar.pending = nil
     local data = bar.data
+    -- An extra Buffs bar set to watch your pet, or back to you (Pet Buffs):
+    -- its container follows, out of a fight.
+    local unit = ns.AuraUnit(bar.key)
+    if unit and bar.watching ~= unit then
+        bar.watching = unit
+        pcall(container.SetUnit, container, unit)
+    end
     -- (An extra bar you don't have now: everything off, your debuffs on you too.)
     local on = ns.Bars:Enabled() and ns.HasBar(bar.key)
     local packed = self:Packed(data)
@@ -2699,9 +2738,11 @@ function F:BarSounds()
                     local found = ns.Spells:Find(name)
                     if found and found.ids and not (found.hand or ENCHANTS[found.name]) and ns.OnBarLists(key, name)
                         and ns.Spells:ForMe(name, key) then
-                        local own = aura.unit == "player" and ns.BAR_KIND[key] == "buff" and ns.Ticked("mineOnly", key, name)
+                        -- (A Pet Buffs bar's sounds are for your pet: ns.AuraUnit.)
+                        local unit = ns.AuraUnit(key) or aura.unit
+                        local own = unit == "player" and ns.BAR_KIND[key] == "buff" and ns.Ticked("mineOnly", key, name)
                         for _, id in ipairs(found.ids) do
-                            local at = aura.unit .. ":" .. id
+                            local at = unit .. ":" .. id
                             if wanted[at] == nil and not held[at] then
                                 if own then mine[id], held[at] = set[name], true else wanted[at] = set[name] end
                             end
@@ -2849,9 +2890,10 @@ end
 -- end of its spells that are on you and run out (one that doesn't run out
 -- has no countdown to warn on). unknown: the game wouldn't say for one (a
 -- secret answer, or its time kept secret).
-local function TimeLeft(ids)
+local function TimeLeft(ids, unit)
     local auras = C_UnitAuras
-    local get = type(auras) == "table" and auras.GetPlayerAuraBySpellID
+    local get
+    if unit == "pet" then get = PetGetter() else get = type(auras) == "table" and auras.GetPlayerAuraBySpellID end
     if type(get) ~= "function" then return nil, false end
     local now, left, unknown = GetTime(), nil, false
     for id in pairs(ids or {}) do
@@ -2910,7 +2952,7 @@ function F:LowTime(bar, fighting)
                 -- (A named weapon enchant has no aura to read: no glow, as before.)
                 lit = false
             elseif readable then
-                local left, unknown = TimeLeft(bar.slotIDs[i])
+                local left, unknown = TimeLeft(bar.slotIDs[i], ns.AuraUnit(bar.key))
                 if unknown then unread = true end
                 lit = Under(left, warn)
             else

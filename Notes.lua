@@ -10,6 +10,20 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.11.1",
+        sections = {
+            { "Added", {
+                "Snap to grid: on the Layout page, tick Snap to grid, then drag a bar. It lands on the grid or lines up with your other bars.",
+                "Pet Buffs: add a Buffs bar, click Watch my pet on its page and tick your pet's buffs, like Bestial Wrath.",
+                "Pet abilities can pulse: click Cooldown pulse under More and tick them under Pet, like Spell Lock or Bite.",
+            } },
+            { "Fixed", {
+                "Volley's new 30 second cooldown and Lightning Mastery's 2 minutes.",
+                "Spell data updated for the latest druid and warrior talent changes.",
+            } },
+        },
+    },
+    {
         version = "1.11.0",
         sections = {
             { "Added", {

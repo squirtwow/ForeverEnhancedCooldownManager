@@ -281,6 +281,8 @@ ns.DEFAULTS = {
     layoutPreview = true, -- the Layout page draws your icons with the Look page's border, shadow and keybinds
     barScale = 100, -- every bar's icons together, as a share of each bar's own size (the Layout page's All bars)
     growArrows = false, -- while your bars are arranged (unlocked or in Edit Mode), an arrow on each for the way it grows
+    snapGrid = false, -- a bar let go after a drag lands on a grid's line, or lined up with your other bars (Snap.lua; a player's ask, 4 Dec 2026)
+    snapSize = 16, -- the grid's squares, in the screen's units (ns.SNAP_SIZE)
     minimap = true, -- the minimap button
     minimapAngle = 202, -- where it sits round the minimap: degrees anticlockwise from the right (MinimapButton.lua)
     minimapFree = false, -- free-floating: anywhere on the screen, not on the minimap's edge
@@ -369,6 +371,7 @@ ns.MINIMAP_ANGLE = { 0, 359, 202 }
 ns.MINIMAP_PLACE = { -4000, 4000, 0 }
 ns.KEYBIND_SIZE = { 50, 150, 100 } -- min, max, default (percent)
 ns.BAR_SCALE = { 50, 150, 100 } -- min, max, default (percent)
+ns.SNAP_SIZE = { 8, 32, 16 } -- Snap to grid's squares, in the screen's units (Layout page, steps of 8)
 ns.WINDOW_SCALE = { 70, 130, 100 } -- the /ccm window's size, in percent (Window.lua); 70 so 100 sits mid-slider (Squirt, 3 Dec 2026)
 ns.BAR_DARKNESS = { 0, 100, 0 } -- percent of the way to black
 ns.RAID_SIZE = { 50, 200, 100 } -- each Raid Timers size (percent)
@@ -1029,6 +1032,15 @@ local function RepairExtras(profile)
         end
     end
     profile.extraBars = count > 0 and kept or nil
+    -- Pet Buffs (a player's ask, 4 Dec 2026): the extra Buffs bars set to
+    -- watch your pet (ns.SetPetBar), true each; only ones the profile has.
+    local pets, keptPets = profile.petBars, {}
+    if type(pets) == "table" then
+        for _, key in ipairs(ns.EXTRAS_OF.buff) do
+            if pets[key] == true and kept[key] then keptPets[key] = true end
+        end
+    end
+    profile.petBars = next(keptPets) ~= nil and keptPets or nil
 end
 
 -- Swap with my form (below): whether a form has a list of its own, the one
@@ -2365,10 +2377,56 @@ function ns.SyncBarKeys()
     for i, key in ipairs(keys) do
         ns.BAR_KEYS[i], present[key] = key, true
     end
+    -- An extra Buffs bar watching your pet is named Pet Buffs (the second
+    -- such, Pet Buffs 2); back to Buffs 2 or 3 once it watches you again.
+    local pets = 0
+    for i, key in ipairs(ns.EXTRAS_OF.buff) do
+        if ns.PetBar(key) then
+            pets = pets + 1
+            ns.BAR_NAMES[key] = pets == 1 and "Pet Buffs" or "Pet Buffs " .. pets
+        else
+            ns.BAR_NAMES[key] = ns.BAR_NAMES.buff .. " " .. (i + 1)
+        end
+    end
 end
 
 function ns.HasBar(key)
     return present[key] == true
+end
+
+-- Pet Buffs (a player's ask, 4 Dec 2026: Bestial Wrath and Frenzy on a BM
+-- hunter's pet): an extra Buffs bar (Buffs 2 or 3) can watch your pet's
+-- buffs instead of yours, set on its page and kept in the profile
+-- (profile.petBars[bar] = true). Its game container watches "pet" (Buffs.lua),
+-- and it's gone while no pet is out (Bars.lua B:Away).
+function ns.PetBar(key)
+    if not (present[key] and ns.BAR_KIND[key] == "buff" and not ns.EXTRAS_OF[key]) then return false end
+    local store = ns.ProfileLists()
+    return type(store) == "table" and type(store.petBars) == "table" and store.petBars[key] == true
+end
+
+-- The unit an aura bar watches: its kind's (you for Buffs, your target for
+-- Debuffs), or your pet for a Pet Buffs bar. Nil for a cooldown bar.
+function ns.AuraUnit(key)
+    local aura = ns.AURA_BARS[key]
+    if not aura then return nil end
+    return ns.PetBar(key) and "pet" or aura.unit
+end
+
+-- Sets an extra Buffs bar to watch your pet (on) or you: true, or false and
+-- why not. Out of a fight only (its game container changes unit).
+function ns.SetPetBar(key, on)
+    if not (present[key] and ns.BAR_KIND[key] == "buff" and not ns.EXTRAS_OF[key]) then
+        return false, "Only Buffs 2 or Buffs 3 can watch your pet."
+    end
+    if InCombatLockdown() then return false, "Finish combat first." end
+    if not active then return false, "Your profile hasn't loaded yet." end
+    local store = ns.ProfileLists()
+    store.petBars = type(store.petBars) == "table" and store.petBars or {}
+    store.petBars[key] = on and true or nil
+    if next(store.petBars) == nil then store.petBars = nil end
+    ns.SyncBarKeys()
+    return true
 end
 
 -- Whether another of a kind's extra bars can be added now: true and the key
@@ -2433,6 +2491,11 @@ function ns.RemoveBar(key)
     extras[key] = nil
     store.extraBars = next(extras) ~= nil and extras or nil
     store[key] = nil
+    -- (Added again later, it watches you until set to your pet.)
+    if type(store.petBars) == "table" then
+        store.petBars[key] = nil
+        if next(store.petBars) == nil then store.petBars = nil end
+    end
     -- An extra Debuffs bar's own lists for each form, and its Swap with my form.
     for _, lists in pairs(type(store.forms) == "table" and store.forms or {}) do
         if type(lists) == "table" then lists[key] = nil end
@@ -2674,10 +2737,14 @@ local function Duplicate(from)
         profile.swapForm = {}
         for key, on in pairs(from.swapForm) do profile.swapForm[key] = on end
     end
-    -- Its extra bars too, each with its list.
+    -- Its extra bars too, each with its list, and which watch your pet.
     if type(from.extraBars) == "table" then
         profile.extraBars = {}
         for key, on in pairs(from.extraBars) do profile.extraBars[key] = on end
+    end
+    if type(from.petBars) == "table" then
+        profile.petBars = {}
+        for key, on in pairs(from.petBars) do profile.petBars[key] = on end
     end
     for _, key in ipairs(ProfileBars(from)) do
         local list = {}

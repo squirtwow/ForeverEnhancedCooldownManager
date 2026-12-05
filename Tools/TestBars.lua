@@ -13154,10 +13154,12 @@ end)()
     Equal(638 - 16 - S[all].width + S[all.track].points[1][2], 638 - 16 - S[page.spacing].width + S[page.spacing.track].points[1][2],
         "its track lined up with the spacing sliders'")
     Equal(tostring(#S[all.label].text * 6 <= S[all.track].points[1][2] - 8), "true", "its label clear of its track (six units a letter)")
-    Equal(Point(page.box, 2) .. " | " .. Point(page.displayWidth) .. " | " .. (108 - 78 - S[page.displayWidth].height) .. " "
+    -- (Grid size, for Snap to grid, a row over Display width: 4 Dec 2026.)
+    Equal(Point(page.box, 2) .. " | " .. Point(page.snapSize) .. " | " .. Point(page.displayWidth) .. " | "
+        .. (130 - 100 - S[page.snapSize].height) .. " " .. (100 - 78 - S[page.displayWidth].height) .. " "
         .. (78 - 56 - S[all].height) .. " " .. (56 - 34 - S[page.spacing].height) .. " " .. (34 - 12 - S[page.iconSpacing].height),
-        "BOTTOMRIGHT -16 108 | BOTTOMRIGHT -16 78 | 10 2 2 2",
-        "the box ends 22 higher for each: Display width (a player's idea) 10 under the box, 2 over All bars, as between the others")
+        "BOTTOMRIGHT -16 130 | BOTTOMRIGHT -16 100 | BOTTOMRIGHT -16 78 | 10 2 2 2 2",
+        "the box ends 22 higher for each: Grid size 10 under the box, then Display width, All bars and the spacing, 2 apart")
     Equal(Point(page.shown) .. " " .. tostring(56 > S[page.shown].points[1][3] + S[page.shown].height), "BOTTOMLEFT 16 36 true",
         "above the ticks on the left, clear of them")
     -- Its note, on hover.
@@ -13192,10 +13194,11 @@ end)()
             highest = math.min(highest, -S[row].points[1][5])
         end
     end
-    -- The box is 265 tall: the page's 489 less 116 above it and 108 under it
-    -- (22 less since Display width's row), so the drawing scales down to fit.
-    Equal(tostring(highest >= 28) .. " " .. tostring(lowest <= 265 - 28) .. " " .. Width(page.rows.cd.tiles[1]), "true true 49",
-        "every row of 96 inside the box, drawn at 49")
+    -- The box is 243 tall: the page's 489 less 116 above it and 130 under it
+    -- (22 less since Display width's row, 22 more since Snap to grid's), so
+    -- the drawing scales down to fit.
+    Equal(tostring(highest >= 28) .. " " .. tostring(lowest <= 243 - 28) .. " " .. Width(page.rows.cd.tiles[1]), "true true 44",
+        "every row of 96 inside the box, drawn at 44")
     for _, key in ipairs(ns.BAR_KEYS) do Bars:SetOption(key, "size", 36) end
     Bars:SetOption("cd", "size", 48)
     Layout:Apply("pyramid")

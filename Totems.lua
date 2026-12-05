@@ -745,6 +745,7 @@ local function Drop()
     local bar = state.bar
     bar:StopMovingOrSizing()
     if bar.SetUserPlaced then bar:SetUserPlaced(false) end
+    if ns.Snap then ns.Snap:Finish(bar) end -- Snap to grid (Layout page)
     Keep()
     if Held() then ns.Layout:Moved() end
     Place()
@@ -776,6 +777,7 @@ local function Mover()
         if state.holds and InCombatLockdown() then return end
         state.dragging = true
         bar:StartMoving()
+        if ns.Snap then ns.Snap:Begin(bar) end
     end)
     mover:SetScript("OnDragStop", Drop)
     -- Hidden mid-drag, it never hears the mouse let go: let go there.
@@ -786,6 +788,7 @@ local function Mover()
     end)
     mover:Hide()
     state.mover, M.mover = mover, mover
+    if ns.Snap then ns.Snap:Track(bar) end -- lined up with when another is dragged
     return mover
 end
 
