@@ -253,10 +253,15 @@ function ns.BuildFillPage(window, page, width)
     BuildTray(window, page, inner)
     BuildOptions(window, page, inner)
     BuildColours(window, page, inner)
+    -- While it's off: "Resource fill is off." and Tick it, the rest dimmed
+    -- (Theme.lua T:OffLine).
+    T:OffLine(window, page, { name = "Resource fill", after = title, status = status, ticks = { page.master },
+        parts = { page.tray, page.options, page.heading, page.colours, page.reset } })
 
     function page:Refresh()
         local on = ns.Get("fill")
         self.master:SetChecked(on)
+        self.off:Update(on)
         self.bars:SetChecked(ns.Get("fillBars"))
         self.look:SetSelected(ns.Get("fillStyle"))
         self.move:SetSelected(ns.Get("fillMove"))

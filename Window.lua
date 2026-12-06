@@ -1,6 +1,6 @@
--- The /ccm window: Presets at the top of the list down the left, then your
--- bars, each with a preview of its icons, then the Look and General pages;
--- the chosen page fills the rest.
+-- The /ccm window: Search settings at the top of the list down the left
+-- (Search.lua), then Presets, then your bars, each with a preview of its
+-- icons, then the Look and General pages; the chosen page fills the rest.
 -- A bar's page (BarPage.lua) shows its icons, its options and a spell list to
 -- tick from. Drawn in the flat charcoal Theme style.
 local _, ns = ...
@@ -24,7 +24,8 @@ local ITEM_HIGH, ITEM_STEP = 26, 28
 -- fits without scrolling): each one's width, and where each column starts.
 local TILE = { width = 80, x = { 8, 92 } }
 -- Presets, first in the list (PresetsItem): in from the list's sides, down
--- from its top, and as high as the pages under the bars.
+-- from its top, and as high as the pages under the bars. The search box
+-- over it moves it, and LIST_TOP, down by the room it takes (BuildWindow).
 local PRESETS_IN, PRESETS_TOP = 8, 6
 local HEART = "Heart.tga" -- white on clear, tinted to the accent in the footer's credit
 -- A list's scroll thumb, wherever there's one: the bar pages, Look and the profiles.
@@ -891,7 +892,13 @@ local function TextPanel(window)
     shade.queued = Extra("Show queued swing cost", "prdQueued",
         "Heroic Strike, Cleave, Maul or Raptor Strike waiting for your next swing: what it will cost shows as a dark band"
         .. " at the end of your power bar until the swing goes off.")
-    rows[#rows + 1] = { parts = { { shade.byAmount, 16, 0 }, { shade.queued, math.floor(PANEL_WIDTH / 2), 0 } } }
+    -- Show queued spell (terninn's ask, Squirt's yes, 6 Dec 2026), beside
+    -- Show queued swing cost in the same row (a row more would leave the
+    -- fullest panel taller than the window): an icon beside your cast bar.
+    shade.queuedSpell = Extra("Show queued spell", "queuedSpell",
+        "Shows the spell that goes off next as a small icon beside your cast bar: one queued during a cast, or Heroic Strike and"
+        .. " the like waiting for your swing. Needs the cast bar or swing timer on.")
+    rows[#rows + 1] = { parts = { { shade.byAmount, 16, 0 }, { shade.queued, 172, 0 }, { shade.queuedSpell, 372, 0 } } }
     -- Your power standing upright beside your bars (a player's idea;
     -- Resource.lua), which side of them and how wide, greyed until ticked.
     local function Vertical()
@@ -995,6 +1002,7 @@ local function TextPanel(window)
         for kind, slider in pairs(sizes) do slider:Set(ns.Resource:TextSize(kind)) end
         shade.byAmount:SetChecked(ns.Get("prdByAmount") == true)
         shade.queued:SetChecked(ns.Get("prdQueued") == true)
+        shade.queuedSpell:SetChecked(ns.Get("queuedSpell") == true)
         local upright = ns.Get("prdVertical") == true
         shade.vertical:SetChecked(upright)
         shade.vertWidth:Set(ns.Get("prdVertWidth"))
@@ -3687,7 +3695,12 @@ local function BuildWindow()
     edge:SetWidth(1)
     T:Fill(edge, T.BORDER)
     window.nav = {}
-    -- Presets first, over everything (PresetsItem).
+    -- Search settings over everything (Search.lua, a new file, so only after
+    -- a full restart): Presets and the bars go down under it. The window is
+    -- built once, so this moves them once.
+    local searchRoom = ns.BuildSearch and ns.BuildSearch(window, nav) or 0
+    LIST_TOP, PRESETS_TOP = LIST_TOP + searchRoom, PRESETS_TOP + searchRoom
+    -- Presets first, over the bars (PresetsItem).
     window.nav.presets = PresetsItem(window, nav)
     -- The addon's own bars, headed so they aren't taken for Blizzard's
     -- Essential or Utility Cooldowns.
@@ -3787,7 +3800,8 @@ local function BuildWindow()
     -- its foot with 3 over it (12 + 22 + 3), Presets and the heading over
     -- the bars (56) and everything under them (173 with all five pages
     -- under More, three rows of tiles; 145 with four): 223, or 251 without
-    -- a shaman's Totems. The four with a + under each take 220, so all of
+    -- a shaman's Totems. The search box takes 24 more off the top (199 and
+    -- 227). The four with a + under each take 220, so without Totems all of
     -- it fits; more bars are laid out shorter (LayBars), down to the least
     -- a row takes, and the list scrolls past that.
     window.barRoom = (HEIGHT - HEADER - FOOTER - 1) - (12 + 22 + 3) - LIST_TOP - (y - 2 - bars)

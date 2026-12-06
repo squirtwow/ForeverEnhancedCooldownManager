@@ -1521,6 +1521,7 @@ local function Layout(bar)
     Presses()
     -- (With Close up gaps, out of a fight, only the icons showing: Ungapped.)
     local laid, shown = Ungapped(bar, count, data)
+    bar.inSight = shown -- (and how many show: Close up empty rows, B:Empty)
     bar:SetSize(B:Arrange(bar, laid, shown, data))
     -- Buff and debuff times over the icons, when ticked (IconAuras.lua).
     ns.IconAuras:Layout(bar, data)
@@ -1580,7 +1581,10 @@ function B:EnchantsChanged()
             ns.BuffBar:LowTime(bar, inCombat)
         end
     end
-    if any then self:EnchantClock() end
+    if any then
+        self:EnchantClock()
+        if ns.Layout then ns.Layout:Reclose() end -- (Close up empty rows: a packed bar's enchant lit or out)
+    end
 end
 
 -- Looks again just as the soonest enchant runs out: no polling. A newer clock
@@ -1854,6 +1858,20 @@ function B:Get(key)
     return bars[key]
 end
 
+-- Close up empty rows (Layout.lua, Layout page): whether a bar shows nothing
+-- right now, read out of a fight. Not there or gone (Hide out of combat,
+-- Hide when, no pet out, taken out), or there with no icon in sight: a
+-- cooldown bar with none laid out (every one hidden with Close up gaps), a
+-- Buffs or Debuffs bar with nothing lit (Buffs.lua F:Lit, which keeps the
+-- row whenever the game won't say). Faded still shows.
+function B:Empty(key)
+    local bar = bars[key]
+    if not bar then return true end
+    if not Showing(bar) or bar:GetAlpha() <= 0 then return true end
+    if bar.kind == "aura" then return not ns.BuffBar:Lit(bar) end
+    return (bar.inSight or bar.count) == 0
+end
+
 function B:IsUnlocked()
     return unlocked
 end
@@ -2008,6 +2026,8 @@ function B:UpdateShown()
     end
     -- The Totems bar too (Edit Mode and unlocking reach it, your bars on or off).
     if ns.Totems then ns.Totems:UpdateShown() end
+    -- Close up empty rows: a bar that came or went makes room or closes up.
+    if ns.Layout then ns.Layout:Reclose() end
 end
 
 -- The grow arrows switched on or off on the Layout page.
@@ -2375,8 +2395,8 @@ end
 
 -- An aura bar's entry gone from its list (not just moved along it): its own
 -- choices go with it (the icon shown faded, Glow when missing, Count ticks,
--- Only when missing, Glow while active, Play a sound, Mine only, Warn at, Dim until Warn at,
--- Hide with my pet, Only in instances, Colour by time left), so
+-- Only when missing, Glow while active, Play a sound, Sound when the buff ends, Mine only, Warn at,
+-- Dim until Warn at, Hide with my pet, Only in instances, Colour by time left), so
 -- putting it back starts afresh, as after a reload (Core.lua Lists). Any
 -- bar's: its own countdown look too (settings per spell), once none of your
 -- lists has it.
@@ -2398,6 +2418,7 @@ local function Forget(key, name)
     ns.MissingPicks(key)[name], ns.GlowMissing(key)[name], ns.CountTicks(key)[name] = nil, nil, nil
     ns.GlowActive(key)[name] = nil
     ns.SetAuraSound(key, name, nil)
+    ns.SetEndSound(key, name, nil) -- (Sound when the buff ends)
     if ns.BAR_KIND[key] == "buff" then
         ns.OnlyWhenMissing(key)[name], ns.HandOthers(key)[name] = nil, nil
         ns.HideWithPet(key)[name], ns.OnlyInInstances(key)[name] = nil, nil -- (Hide with my pet, Only in instances)
@@ -2409,20 +2430,14 @@ local function Forget(key, name)
     return name
 end
 
--- Takes an entry off the other cooldown bar's lists that show beside this
--- bar's list now (ns.BesideLists): with Swap with my form the two bars'
--- lists can differ by form, and a spell sits on one of the two in each.
--- An extra cooldown bar (Cooldowns 2 or 3, Utility 2 or 3) never swaps: a spell on it
--- is on no other cooldown bar's list, in any form, and one put on another
--- comes off it.
+-- Takes an entry off the other cooldown bars' lists that show beside this
+-- bar's list now (ns.BesideLists): with Swap with my form (any cooldown bar,
+-- an extra one too) the bars' lists can differ by form, and a spell sits on
+-- one of them in each. A bar that doesn't swap shows its list in every form,
+-- so one put on it comes off every other bar's lists, and one put on
+-- another comes off it.
 local function Apart(key, name)
-    local lists = ns.BesideLists(key, ns.ShownForm(key))
-    for _, other in ipairs(SPELL_BARS) do
-        if other ~= key and ns.HasBar(other) and (not ns.CanSwap(other) or not ns.CanSwap(key)) then
-            for _, list in ipairs(ns.BarLists(other)) do lists[#lists + 1] = list end
-        end
-    end
-    for _, list in ipairs(lists) do
+    for _, list in ipairs(ns.BesideLists(key, ns.ShownForm(key))) do
         for i = #list, 1, -1 do
             if list[i] == name then table.remove(list, i) end
         end
@@ -3217,12 +3232,36 @@ function B:SetAuraSound(key, name, sound)
     return true
 end
 
+-- Sound when the buff ends (a player's idea, for a Paladin's seal; Squirt's
+-- yes, 6 Dec 2026): a second sound of its own, under Play a sound, that
+-- plays the moment the buff goes from you or the debuff from your target,
+-- in a fight too (the game's Removed trigger: Buffs.lua). Either can be
+-- ticked without the other. For the same entries as Play a sound, where
+-- the game has that trigger.
+function B:EndSoundUsable(key, name)
+    return self:SoundUsable(key, name) and ns.BuffBar:CanEndSound()
+end
+
+-- Its sound's key, or nil while unticked.
+function B:EndSound(key, name)
+    return ns.AURA_BARS[key] and ns.EndSounds(key)[name] or nil
+end
+
+-- Ticks it with a sound's key, or unticks it with nil, as B:SetAuraSound.
+function B:SetEndSound(key, name, sound)
+    if not self:EndSoundUsable(key, name) or (sound ~= nil and not ns.AuraSoundValue(sound)) then return false end
+    if ns.SetEndSound(key, name, sound) then ns.BuffBar:BarSounds() end
+    return true
+end
+
 -- Mine only, under Play a sound (Oleg's ask, Squirt's yes, 27 Nov 2026): a
 -- buff on a Buffs bar whose sound plays only for one you cast. The game's
 -- own aura sound can't tell whose a buff is, so a ticked entry isn't given to
 -- the game at all and the addon plays it itself, out of a fight only, as it
--- reads the buff landing (Buffs.lua). Off unless ticked; kept while Play a
--- sound is off (greyed then), so ticking that again brings it back.
+-- reads the buff landing (Buffs.lua). Sound when the buff ends goes the same
+-- way: played by the addon as your own buff goes, out of a fight only. Off
+-- unless ticked; kept while both sounds are off (greyed then), so ticking
+-- one again brings it back.
 function B:MineOnlyUsable(key, name)
     return ns.BAR_KIND[key] == "buff" and self:SoundUsable(key, name)
 end
@@ -3352,6 +3391,30 @@ function B:ClearSpellLook(name)
     if not (font or size) then return false end
     self:ApplySpellLooks()
     return true
+end
+
+-- Whether an entry has anything of its own set in the panel its tray icon
+-- opens (Squirt's yes, 6 Dec 2026: a gold dot on its tray icon, BarPage.lua):
+-- its countdown look or reagent count (by name, on every bar), or one of its
+-- choices kept by bar (B.OWN_FIELDS). Each is nil until set and cleared back
+-- to nil, so anything kept counts. Not what the panel shows for the whole
+-- bar or profile (the tick count's look, Glow size, Lit in any stance), nor
+-- a joined icon's faded pick (right-click, its own dot). Makes no table.
+B.OWN_FIELDS = { "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "glowMissing", "countTicks",
+    "onlyWhenMissing", "glowActive", "handOthers", "dimUntilWarn", "hideWithPet", "onlyInInstances", "cooldownOnly", "mineOnly" }
+function B:OwnSettings(key, name)
+    if type(name) ~= "string" then return false end
+    for _, value in pairs(ns.SpellLook(name) or {}) do
+        if value ~= nil and value ~= false then return true end
+    end
+    local store = ns.ProfileLists()
+    for _, field in ipairs(self.OWN_FIELDS) do
+        local sets = store[field]
+        local set = type(sets) == "table" and sets[key]
+        local value = type(set) == "table" and set[name]
+        if value ~= nil and value ~= false then return true end
+    end
+    return false
 end
 
 -- Whether an entry on a Cooldowns or Utility bar is a spell that uses a
@@ -3661,12 +3724,15 @@ function B:SetOption(key, field, value)
     -- Swap with my form is the profile's, beside the lists it swaps between.
     if field == "swapForm" then ns.SetSwaps(key, value) else ns.BarData(key)[field] = value end
     -- Swap with my form ticked or unticked: the lists that show beside each
-    -- other from now on keep a spell off both cooldown bars. Ticked, this
-    -- bar's form lists kept from before give way to the other bar's;
-    -- unticked, its normal list (now in every form) keeps what's on it. Any
-    -- change there lays every bar out again. (A Debuffs bar's lists are its
-    -- own: nothing to keep apart.)
-    local apart = field == "swapForm" and not ns.AURA_BARS[key] and ns.KeepApart(value and (key == "cd" and "util" or "cd") or key)
+    -- other from now on keep a spell on one cooldown bar in each form.
+    -- Ticked, this bar's form lists kept from before give way to the other
+    -- bars'; unticked, its normal list (now in every form) keeps what's on
+    -- it. Any change there lays every bar out again. (A Debuffs bar's lists
+    -- are its own: nothing to keep apart.)
+    local apart = false
+    if field == "swapForm" and not ns.AURA_BARS[key] then
+        if value then apart = ns.KeepApart(nil, key) else apart = ns.KeepApart(key) end
+    end
     if not self.started then return end
     if apart then return self:Rebuild() end
     -- In colour: an aura bar's greyed spots change at once, in a fight too,
@@ -3828,7 +3894,10 @@ end
 function B:ResetPositions()
     -- Back above the action bar, so no longer stacked in a layout (the
     -- Totems bar back in its own spot).
-    if ns.Layout then ns.Layout:TurnOff(true) end
+    if ns.Layout then
+        ns.Layout:TurnOff(true)
+        ns.Layout:HomeStack() -- (and the stack's own spot, Move the stack on its own, back to the display)
+    end
     for _, key in ipairs(ns.BAR_KEYS) do
         local data = ns.BarData(key)
         data.x, data.y, data.point = nil, nil, nil
@@ -4203,6 +4272,8 @@ local function Tick()
                 Again(bar)
             end
         end
+        -- Close up empty rows: a Buffs bar's first buff, or its last gone.
+        if ns.Layout then ns.Layout:Reclose() end
     end
     -- Your form changed: read once, and each bar swapping with it shows that
     -- form's list (B:FormChanged), when it's another; so does /ccm, open.
@@ -4242,6 +4313,13 @@ HearAuras = function()
         if ns.BAR_KIND[key] == "buff" then
             local data = ns.BarData(key)
             any = any or ns.BuffBar:Watches(key, data) or ns.BuffBar:LowWatch(data, key) or ns.BuffBar:HasEnchants(bars[key])
+        end
+    end
+    -- And with Close up empty rows (Layout page), so a Buffs bar's row opens
+    -- as a buff comes and closes as the last goes.
+    if not any and ns.Layout and ns.Layout:ClosesUp() then
+        for _, key in ipairs(ns.BAR_KEYS) do
+            if ns.BAR_KIND[key] == "buff" then any = true end
         end
     end
     local want = listening and not inCombat and any or false

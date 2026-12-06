@@ -795,8 +795,9 @@ local function Environment(keepCVars)
             end
             return aura
         end,
+        -- (Added logs "add ...", Removed "ends ...": Sound when the buff ends.)
         AddAuraSound = function(trigger, info)
-            assert(trigger == 0, "the Added trigger")
+            assert(trigger == 0 or trigger == 2, "the Added or Removed trigger")
             assert(type(info) == "table" and type(info.unitToken) == "string" and type(info.spellID) == "number", "a unit and a spell ID")
             local throttle = info.throttleSeconds
             assert(throttle == nil or (type(throttle) == "number" and throttle >= 0 and throttle <= 5), "a throttle of 0 to 5 seconds")
@@ -804,7 +805,7 @@ local function Environment(keepCVars)
                 AuraSoundCalls[#AuraSoundCalls + 1] = ("refused %s %d%s"):format(info.unitToken, info.spellID, lockdown and " fight" or "")
                 error(AuraSoundRefuse)
             end
-            AuraSoundCalls[#AuraSoundCalls + 1] = ("add %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
+            AuraSoundCalls[#AuraSoundCalls + 1] = ((trigger == 2 and "ends" or "add") .. " %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
                 tostring(info.soundFileID or info.soundFileName), tostring(info.outputChannel), tostring(throttle), lockdown and " fight" or "")
             NextAuraSound = NextAuraSound + 1
             return NextAuraSound
@@ -1465,7 +1466,7 @@ function H.Sane(ns, shared)
     local function ID(v) return type(v) == "number" and v == math.floor(v) and v >= 1 and v <= 2147483647 end
     local known = { lists = true, forms = true, swap = true, joins = true, only = true, pick = true, style = true, added = true,
         looks = true, warns = true, setup = true, count = true, picks = true, skipped = true, name = true, version = true,
-        extras = true, sizes = true, traps = true, options = true, glowSize = true, sounds = true, times = true }
+        extras = true, sizes = true, traps = true, options = true, glowSize = true, sounds = true, endSounds = true, times = true }
     for k in pairs(shared) do
         if not known[k] then return "an unknown key " .. tostring(k) end
     end
@@ -1484,8 +1485,10 @@ function H.Sane(ns, shared)
     -- The bars swapping with your form: the Cooldowns, Utility and Debuffs
     -- bars (an extra Debuffs bar with it), true each.
     if type(shared.swap) ~= "table" then return "swap" end
+    -- (The extra cooldown bars too since 6 Dec 2026.)
+    local EXTRA_SWAP = { debuff2 = true, debuff3 = true, cd2 = true, util2 = true, cd3 = true, util3 = true }
     local function Swappable(k)
-        return k == "cd" or k == "util" or k == "debuff" or ((k == "debuff2" or k == "debuff3") and shared.extras[k] == true)
+        return k == "cd" or k == "util" or k == "debuff" or (EXTRA_SWAP[k] and shared.extras[k] == true)
     end
     for k, v in pairs(shared.swap) do
         if not Swappable(k) or v ~= true then return "a bar swapping " .. tostring(k) end
@@ -1652,19 +1655,23 @@ function H.Sane(ns, shared)
     -- Play a sound: the Buffs and Debuffs bars' only, names on that bar's
     -- lists (a form's too), never a weapon enchant, one of the pulse's
     -- sounds but None each.
+    -- (Sound when the buff ends the same, in endSounds.)
     if type(shared.sounds) ~= "table" then return "sounds" end
+    if type(shared.endSounds) ~= "table" then return "end sounds" end
     local soundKeys = {}
     for _, key in ipairs(ns.PULSE_SOUND_KEYS) do soundKeys[key] = key ~= "none" or nil end
-    for key, set in pairs(shared.sounds) do
-        if not ns.AURA_BARS[key] or not shared.lists[key] or type(set) ~= "table" then return "sounds on " .. tostring(key) end
-        local listed = {}
-        for _, v in ipairs(shared.lists[key]) do listed[v] = true end
-        for _, lists in pairs(shared.forms) do
-            for _, v in ipairs(lists[key] or {}) do listed[v] = true end
-        end
-        for name, v in pairs(set) do
-            if not listed[name] or not soundKeys[v] or name:find("^hand:") or ns.WEAPON_ENCHANTS[name] then
-                return "a sound " .. tostring(name)
+    for _, sounds in ipairs({ shared.sounds, shared.endSounds }) do
+        for key, set in pairs(sounds) do
+            if not ns.AURA_BARS[key] or not shared.lists[key] or type(set) ~= "table" then return "sounds on " .. tostring(key) end
+            local listed = {}
+            for _, v in ipairs(shared.lists[key]) do listed[v] = true end
+            for _, lists in pairs(shared.forms) do
+                for _, v in ipairs(lists[key] or {}) do listed[v] = true end
+            end
+            for name, v in pairs(set) do
+                if not listed[name] or not soundKeys[v] or name:find("^hand:") or ns.WEAPON_ENCHANTS[name] then
+                    return "a sound " .. tostring(name)
+                end
             end
         end
     end
@@ -1769,9 +1776,13 @@ function H.Sane(ns, shared)
         end
     end
     local layoutKeys = { on = true, preset = true, base = true, left = true, right = true, gap = true, spacing = true,
-        above = true, below = true, hidden = true, beside = true }
+        above = true, below = true, hidden = true, beside = true, freeStack = true, closeRows = true, stackX = true, stackY = true }
     for field, v in pairs(setup.layout) do
         if not layoutKeys[field] then return "a layout setting " .. tostring(field) end
+        if (field == "freeStack" or field == "closeRows") and type(v) ~= "boolean" then return "a layout tick " .. field end
+        if (field == "stackX" or field == "stackY") and not (type(v) == "number" and v == v and math.abs(v) < 4000) then
+            return "the stack's spot"
+        end
         if (field == "left" or field == "right") and not ns.BAR_NAMES[v] then return "a side" end
         if (field == "above" or field == "below") then
             for _, key in pairs(v) do
@@ -1825,7 +1836,8 @@ function H.SetupNow(ns)
         bars[key] = own
     end
     local layout, saved = {}, ns.LayoutData()
-    for _, field in ipairs({ "on", "preset", "base", "gap", "spacing", "left", "right", "above", "below", "hidden", "beside" }) do
+    for _, field in ipairs({ "on", "preset", "base", "gap", "spacing", "left", "right", "above", "below", "hidden", "beside",
+        "freeStack", "closeRows", "stackX", "stackY" }) do
         layout[field] = saved[field]
     end
     local colours, custom, saved, kept = {}, {}, ns.BarColours()
@@ -1871,6 +1883,7 @@ end
 -- never switches one back on), and the window's own. (The parts it
 -- switches on are ns.SHARE_PARTS.)
 H.NOT_SHARED = { "prdByAmount", "prdQueued", -- (28 Nov 2026: not in strings yet; a part each, with a letter, later)
+    "queuedSpell", -- (Show queued spell, 6 Dec 2026: kept out like Show queued swing cost)
     "skin", "prdSkin", "groupFamilies", "oocIgnoreTarget", "ammoSwap", "listItems", "listRanks", "listTicked", "accent", "windowScale", "layoutPreview",
     "growArrows", "snapGrid", "snapSize", "minimap", "minimapAngle", "minimapFree", "minimapX", "minimapY", "talentSwitch", "updateNotice", "noWhatsNew",
     "keybindsPlain", "totemTime", "anyStance" }
@@ -2082,6 +2095,23 @@ do
         .. " " .. shared.setup.layout.left .. " " .. shared.setup.layout.right, "sides 3 true buff debuff", "and the layout")
     Equal(P.Describe(shared), "Holds 14 bar entries and 2 pulse ticks, with icons for 1 form and its look and layout.",
         "said in a line: the bars' own entries (not Bear Form's copies again), and the one form with icons of its own")
+    -- Move the stack on its own and Close up empty rows (6 Dec 2026): the
+    -- layout's own, as gap is, left out while off; the stack's spot with them.
+    Equal(tostring(shared.setup.layout.freeStack) .. " " .. tostring(shared.setup.layout.closeRows) .. " "
+        .. tostring(shared.setup.layout.stackX), "nil nil nil", "off, and no spot of the stack's own: none of them in the string")
+    do
+        local layout = ns.LayoutData()
+        layout.freeStack, layout.closeRows, layout.stackX, layout.stackY = true, true, 120, -240
+        local moved = P.Read(P.Export()).setup.layout
+        Equal(table.concat({ tostring(moved.freeStack), tostring(moved.closeRows), tostring(moved.stackX), tostring(moved.stackY) }, " "),
+            "true true 120 -240", "ticked, with a spot: both ticks and the spot go with the layout")
+        layout.stackX = 5000
+        moved = P.Read(P.Export()).setup.layout
+        Equal(tostring(moved.stackX) .. " " .. tostring(moved.stackY) .. " " .. tostring(ns.LayoutData().stackX),
+            "nil nil nil", "a spot off the screen is never kept, so never shared")
+        layout = ns.LayoutData()
+        layout.freeStack, layout.closeRows = false, false
+    end
 
     -- Another account: its own profile and settings.
     character = { guid = "Player-1-0077", name = "Kess", realm = "Zephras" }
@@ -3766,6 +3796,58 @@ end)()
     P.Import("Still 1.10.15", Made("1.10.15"), true)
     Equal(still .. " | " .. tostring(ns.Get("pulseResets")) .. " " .. ns.BarData("util").heightPct .. " " .. #printed, "false 130 | true 100 0",
         "a 1.10.13 string keeps Early resets and Icon height as before; a 1.10.15 one keeps only Sound on procs")
+end)()
+
+-- Sound when the buff ends in profiles and strings -----------------------------------------------------
+-- (A player's idea, 6 Dec 2026: for a Paladin's seal.) Each aura bar's
+-- entries that play a sound as their aura goes travel under Y (bar -> name ->
+-- sound key), beside Play a sound's y and apart from it: read back the same,
+-- counted among the icon options, imported with or without the look, the
+-- same string back, and none ticked, the string as before. A copy of the
+-- profile keeps them. An edited one is checked as y is. A version from
+-- before it doesn't know Y: left out and said (as every unknown key is).
+
+;(function()
+    character = { guid = "Player-1-0001", name = "Zriel", realm = "Zephras" }
+    local ns = Start({ notesSeen = "dev", helpSeen = true, useBars = true })
+    local P, B = ns.ProfileShare, ns.Bars
+    local db = ForeverEnhancedCooldownManagerDB
+    B:SetAura("buff", "Thorns", true)
+    B:SetAura("debuff", "Moonfire", true)
+    local plain = P.Export()
+    B:SetEndSound("buff", "Thorns", "bell")
+    B:SetEndSound("debuff", "Moonfire", "anvil")
+    B:SetAuraSound("buff", "Thorns", "chime")
+    local text = P.Export()
+    local shared = P.Read(text)
+    local ENDS = '{["buff"]={["Thorns"]="bell"},["debuff"]={["Moonfire"]="anvil"}}'
+    local raw = H.Text(ns.ProfileLists().endSound)
+    ns.CopyProfile("Copied")
+    local copied = H.Text(db.profiles.Copied.endSound)
+    Equal(table.concat({ H.Sane(ns, shared) .. "|" .. shared.skipped, H.Text(shared.endSounds), H.Text(shared.sounds), raw, copied,
+        tostring(text ~= plain) }, " ") .. " | " .. P.Describe(shared), "|0 " .. ENDS .. ' {["buff"]={["Thorns"]="chime"}} ' .. ENDS
+        .. " " .. ENDS .. " true | Holds 2 bar entries, with 3 icon options and its look and layout.",
+        "each entry's end sound goes with the profile apart from Play a sound's, counted among the icon options; a copy keeps them")
+    B:SetEndSound("buff", "Thorns", nil)
+    B:SetEndSound("debuff", "Moonfire", nil)
+    B:SetAuraSound("buff", "Thorns", nil)
+    local back = P.Export()
+    local ok = P.Import("Theirs", shared, false)
+    local without = tostring(ok) .. " " .. H.Text(db.profiles.Theirs.endSound) .. " " .. tostring(B:EndSound("debuff", "Moonfire")) .. " "
+        .. tostring(P.Export() == text)
+    P.Import("Theirs too", shared, true)
+    Equal(tostring(back == plain) .. " | " .. without .. " | " .. H.Text(db.profiles["Theirs too"].endSound),
+        "true | true " .. ENDS .. " anvil true | " .. ENDS, "none ticked: the string as before; imported with or without its look: the"
+        .. " new profile has them, and shares the very same string back")
+    -- Edited: checked as Play a sound's are; not a table, counted.
+    local function Lists() return { cd = {}, util = {}, buff = { "Thorns", "hand:main" }, debuff = { "Moonfire" } } end
+    local odd = P.Read(H.String({ l = Lists(), Y = { buff = { Thorns = "none", ["hand:main"] = "chime" }, debuff = { Moonfire = "gold",
+        Gone = "bell" }, cd = { Moonfire = "chime" } } }))
+    local wrong = P.Read(H.String({ l = Lists(), Y = "Thorns" }))
+    Equal(H.Sane(ns, odd) .. "|" .. odd.skipped .. " " .. H.Text(odd.endSounds) .. " | " .. wrong.skipped .. " " .. H.Text(wrong.endSounds),
+        '|4 {["debuff"]={["Moonfire"]="gold"}} | 1 {}', "None, a hand, a name not on the list and a Cooldowns bar left out and"
+        .. " counted; not a table, counted")
+    Equal(#printed, 0, "no errors")
 end)()
 
 -- The display's own width and the combo points' height and spot in a string ---------------------------

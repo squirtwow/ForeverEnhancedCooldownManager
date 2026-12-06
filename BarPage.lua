@@ -26,6 +26,17 @@ local EMPTY = {
     debuff = "Nothing here yet. Tick spells that put a debuff on your target in the list below, or drag them here.",
 }
 
+-- The note in the tray, by bar kind (a Cooldowns or Utility spell's panel
+-- has no glow or sound), the short one where only that fits, and the room a
+-- line of its own takes (RefreshTray).
+local TRAY_NOTE = {
+    cd = "Click a spell's icon for its own settings: size, font and more.",
+    buff = "Click a spell's icon for its own settings: glow, sound and more.",
+    debuff = "Click a spell's icon for its own settings: glow, sound and more.",
+    short = "Click an icon for its own settings.",
+    line = 14,
+}
+
 local function Full(key)
     return ns.BAR_NAMES[key] .. " is full."
 end
@@ -171,8 +182,10 @@ end
 -- own ticks from the spell list, so they're there without scrolling to its
 -- row. Like the Look page's panels its shade leaves the footer clear, so
 -- each control still says what it does there. Made the first time it opens.
-local PANEL = { width = 470, at = 96, row = 26, own = 84, tray = { 42, 64 }, soundAt = 150, sound = 160, mineAt = 324, away = { 168, 316 },
-    squeeze = 6 }
+-- (tight: the closest its rows go, from row, in a box too tall for the
+-- window; endAt: Sound when the buff ends' own sound, past its longer words.)
+local PANEL = { width = 470, at = 96, row = 26, tight = 22, own = 84, tray = { 42, 64 }, soundAt = 150, sound = 160, mineAt = 324,
+    endAt = 236, away = { 168, 316 }, squeeze = 6 }
 local PANEL_TIME = 75 -- the preview's cooldown, round and round: past a minute, then seconds
 local PANEL_NOTE = "On every bar it's on, and on Blizzard's icon for it while the look is on the Cooldown Manager."
 local PANEL_AURAS = " The Buffs and Debuffs bars change once you're out of combat."
@@ -471,10 +484,66 @@ local function PanelGlowSize(window, dialog, shade, Changed)
     return label, size, Usable
 end
 
+-- A sound's picker: the sound's name between two arrows, which step through
+-- the pulse's sounds (not None: unticked is none) and play each one; its
+-- name plays it again. Get gives the sound ticked (nil while unticked), Set
+-- keeps a new one, and greyed says what to tick first.
+local function SoundPicker(window, dialog, Get, Set, greyed)
+    local picker = CreateFrame("Frame", nil, dialog, "BackdropTemplate")
+    picker:SetSize(PANEL.sound, 20)
+    T:Flat(picker, T.FIELD, T.CONTROL_BORDER)
+    local function Step(by)
+        local now = Get()
+        if not now then return end
+        local keys, at = ns.PULSE_SOUND_KEYS, 2
+        for i, key in ipairs(keys) do
+            if key == now then at = i end
+        end
+        -- (From 2 on: None is first, and never picked here.)
+        local key = keys[(at - 2 + by) % (#keys - 1) + 2]
+        Set(key)
+        ns.Pulse:PlaySound(key)
+    end
+    picker.back = T:Square(picker, "<")
+    picker.back:SetPoint("LEFT", 1, 0)
+    picker.back:SetScript("OnClick", function() Step(-1) end)
+    picker.next = T:Square(picker, ">")
+    picker.next:SetPoint("RIGHT", -1, 0)
+    picker.next:SetScript("OnClick", function() Step(1) end)
+    picker.play = CreateFrame("Button", nil, picker)
+    picker.play:SetSize(PANEL.sound - 2 * 18 - 8, 18)
+    picker.play:SetPoint("CENTER")
+    picker.play:SetScript("OnClick", function()
+        local now = Get()
+        if now then ns.Pulse:PlaySound(now) end
+    end)
+    picker.name = T:Text(picker.play, "GameFontHighlightSmall")
+    picker.name:SetPoint("CENTER")
+    picker.name:SetJustifyH("CENTER")
+    for _, button in ipairs({ picker.back, picker.play, picker.next }) do
+        window:Hint(button, function()
+            if not picker.usable then return greyed() end
+            return "The sound it plays. The arrows step through them and play each one; click its name to hear it again."
+                .. " Play at Master volume on the Cooldown pulse page counts here too."
+        end)
+    end
+    -- Its sound's name, greyed until it's ticked.
+    function picker:Paint(key, usable)
+        self.name:SetText(ns.PULSE_SOUND_NAMES[key] or "")
+        self:SetAlpha(usable and 1 or .45)
+        self.usable = usable
+    end
+    return picker
+end
+
+-- Sound when the buff ends: its words follow the bar's kind.
+local function EndLabel(bar)
+    return ns.BAR_KIND[bar] == "debuff" and "Sound when the debuff ends" or "Sound when the buff ends"
+end
+
 -- Play a sound (a player's idea), in a buff's or debuff's own panel, right
--- under Glow while active: its tick, then beside it the sound's name between
--- two arrows, which step through the pulse's sounds (not None: unticked is
--- none) and play each one; its name plays it again. Greyed until ticked.
+-- under Glow while active: its tick, then beside it its sound (SoundPicker),
+-- greyed until ticked.
 local function PanelSound(window, dialog, shade, Changed)
     local B = ns.Bars
     local tick = T:Check(dialog, "Play a sound", function(self)
@@ -497,63 +566,55 @@ local function PanelSound(window, dialog, shade, Changed)
     end)
     -- Mine only (Oleg's ask, Squirt's yes): a buff's alone, beside the sound
     -- in its row (a row of its own would leave the Buffs page's fullest panel
-    -- taller than the window), greyed until Play a sound is ticked. Off
-    -- unless ticked.
+    -- taller than the window), greyed until Play a sound or Sound when the
+    -- buff ends is ticked, and for both. Off unless ticked.
     local mine = T:Check(dialog, "Mine only", function(self)
         B:SetMineOnly(shade.bar, shade.name, self:GetChecked())
         Changed()
     end)
     window:Hint(mine, function()
         local why = " It only works out of combat, since the addon can't see your own buffs during a fight."
-        if not B:AuraSound(shade.bar, shade.name) then return "Tick Play a sound first." .. why end
+        if not (B:AuraSound(shade.bar, shade.name) or B:EndSound(shade.bar, shade.name)) then
+            return "Tick Play a sound or Sound when the buff ends first." .. why
+        end
         return "Plays the sound only when the buff is yours, never for another player's same buff." .. why
     end)
-    local picker = CreateFrame("Frame", nil, dialog, "BackdropTemplate")
-    picker:SetSize(PANEL.sound, 20)
-    T:Flat(picker, T.FIELD, T.CONTROL_BORDER)
-    local function Step(by)
-        local now = B:AuraSound(shade.bar, shade.name)
-        if not now then return end
-        local keys, at = ns.PULSE_SOUND_KEYS, 2
-        for i, key in ipairs(keys) do
-            if key == now then at = i end
-        end
-        -- (From 2 on: None is first, and never picked here.)
-        local key = keys[(at - 2 + by) % (#keys - 1) + 2]
+    local picker = SoundPicker(window, dialog, function() return B:AuraSound(shade.bar, shade.name) end, function(key)
         B:SetAuraSound(shade.bar, shade.name, key)
-        ns.Pulse:PlaySound(key)
         Changed()
-    end
-    picker.back = T:Square(picker, "<")
-    picker.back:SetPoint("LEFT", 1, 0)
-    picker.back:SetScript("OnClick", function() Step(-1) end)
-    picker.next = T:Square(picker, ">")
-    picker.next:SetPoint("RIGHT", -1, 0)
-    picker.next:SetScript("OnClick", function() Step(1) end)
-    picker.play = CreateFrame("Button", nil, picker)
-    picker.play:SetSize(PANEL.sound - 2 * 18 - 8, 18)
-    picker.play:SetPoint("CENTER")
-    picker.play:SetScript("OnClick", function()
-        local now = B:AuraSound(shade.bar, shade.name)
-        if now then ns.Pulse:PlaySound(now) end
-    end)
-    picker.name = T:Text(picker.play, "GameFontHighlightSmall")
-    picker.name:SetPoint("CENTER")
-    picker.name:SetJustifyH("CENTER")
-    for _, button in ipairs({ picker.back, picker.play, picker.next }) do
-        window:Hint(button, function()
-            if not picker.usable then return "Tick Play a sound first, then pick its sound here." end
-            return "The sound it plays. The arrows step through them and play each one; click its name to hear it again."
-                .. " Play at Master volume on the Cooldown pulse page counts here too."
-        end)
-    end
-    -- Its sound's name, greyed until it's ticked.
-    function picker:Paint(key, usable)
-        self.name:SetText(ns.PULSE_SOUND_NAMES[key] or "")
-        self:SetAlpha(usable and 1 or .45)
-        self.usable = usable
-    end
+    end, function() return "Tick Play a sound first, then pick its sound here." end)
     return tick, picker, mine
+end
+
+-- Sound when the buff ends (a player's idea, for a Paladin's seal; Squirt's
+-- yes, 6 Dec 2026): a row of its own right under Play a sound, its tick and
+-- beside it its own sound (SoundPicker), greyed until ticked. Either can be
+-- ticked without the other. "debuff" in its words on a Debuffs bar.
+local function PanelEndSound(window, dialog, shade, Changed)
+    local B = ns.Bars
+    local tick = T:Check(dialog, EndLabel("buff"), function(self)
+        if B:SetEndSound(shade.bar, shade.name, self:GetChecked() and "chime" or nil) and self:GetChecked() then
+            ns.Pulse:PlaySound("chime")
+        end
+        Changed()
+    end)
+    window:Hint(tick, function()
+        if ns.BAR_KIND[shade.bar] == "debuff" then
+            return "Plays a sound the moment this debuff ends on your target, in a fight too. Another player's same debuff ending plays"
+                .. " it too: the game can't tell whose it is."
+        end
+        if B:MineOnly(shade.bar, shade.name) then
+            return "Plays a sound the moment your own buff ends, never for another player's. With Mine only ticked it only works out"
+                .. " of combat."
+        end
+        return "Plays a sound the moment this buff ends on you, in a fight too. Another player's same buff ending plays it too:"
+            .. " the game can't tell whose it is."
+    end)
+    local picker = SoundPicker(window, dialog, function() return B:EndSound(shade.bar, shade.name) end, function(key)
+        B:SetEndSound(shade.bar, shade.name, key)
+        Changed()
+    end, function() return "Tick " .. EndLabel(shade.bar) .. " first, then pick its sound here." end)
+    return tick, picker
 end
 
 -- Warn at N seconds left (a player's idea: Siphon Life with 3 seconds left,
@@ -828,9 +889,16 @@ local function PaintTicks(shade, bar, name)
     local sound = B:AuraSound(bar, name)
     shade.sound:SetChecked(sound ~= nil)
     shade.soundPick:Paint(sound or "chime", sound ~= nil)
-    -- Mine only beside them, a Buffs bar's alone, greyed until it's ticked.
+    -- Sound when the buff ends, and its own sound beside it, in the row
+    -- under (its words follow the bar).
+    local ends = B:EndSound(bar, name)
+    shade.endSound.text:SetText(EndLabel(bar))
+    shade.endSound:SetWidth(18 + (shade.endSound.text:GetStringWidth() or 0))
+    shade.endSound:SetChecked(ends ~= nil)
+    shade.endPick:Paint(ends or "chime", ends ~= nil)
+    -- Mine only beside Play a sound, a Buffs bar's alone, greyed until either is ticked.
     shade.mine:SetChecked(B:MineOnly(bar, name))
-    shade.mine:SetUsable(sound ~= nil and B:MineOnlyUsable(bar, name))
+    shade.mine:SetUsable((sound ~= nil or ends ~= nil) and B:MineOnlyUsable(bar, name))
     -- (On a Cooldowns or Utility bar a spell's alone, a fixed rank's too: an
     -- item puts no debuff on anyone.)
     local spell = entry and (entry.kind == "spell" or entry.kind == "rank")
@@ -875,11 +943,12 @@ local function SpellPanel(window)
     shade.tray, shade.preview = tray, PanelIcon(tray)
     local function Changed() window:Refresh() end
 
-    -- The rows, each a label at the left and its choices from PANEL.at.
-    local top = -(PANEL.tray[1] + PANEL.tray[2] + 14)
+    -- The rows, each a label at the left and its choices from PANEL.at,
+    -- pitch apart (PANEL.row, closer in a box too tall: shade:Refresh).
+    local top, pitch = -(PANEL.tray[1] + PANEL.tray[2] + 14), PANEL.row
     local function At(region, x, row, down)
         region:ClearAllPoints()
-        region:SetPoint("TOPLEFT", x, top - row * PANEL.row - (down or 0))
+        region:SetPoint("TOPLEFT", x, top - row * pitch - (down or 0))
     end
     local fontLabel = T:Text(dialog, "GameFontHighlight")
     fontLabel:SetText("Font")
@@ -903,6 +972,7 @@ local function SpellPanel(window)
         PanelTicks(window, dialog, shade, Changed)
     shade.pet, shade.inside = PanelAway(window, dialog, shade, Changed)
     shade.sound, shade.soundPick, shade.mine = PanelSound(window, dialog, shade, Changed)
+    shade.endSound, shade.endPick = PanelEndSound(window, dialog, shade, Changed)
     shade.tickLook = PanelTickLook(window, dialog, shade, Changed)
     shade.glowSizeLabel, shade.glowSize, shade.glowSizeUsable = PanelGlowSize(window, dialog, shade, Changed)
     shade.warnLabel, shade.warn = PanelWarn(window, dialog, shade)
@@ -929,10 +999,20 @@ local function SpellPanel(window)
 
     -- The choices as they are now: its own ticks in rows under the size,
     -- the note under them, and the panel as tall as they need. Gone with
-    -- its entry (taken off the bar).
-    function shade:Refresh()
+    -- its entry (taken off the bar). closer: its rows' pitch, when laid out
+    -- again closer to fit the window (below); else PANEL.row.
+    function shade:Refresh(closer)
         local bar, name = self.bar, self.name
         if not (bar and name and B:Index(bar, name)) then return self:Hide() end
+        pitch = type(closer) == "number" and closer or PANEL.row
+        At(fontLabel, 16, 0, 4)
+        At(self.font, PANEL.at, 0)
+        At(sizeLabel, 16, 1, 4)
+        At(self.own, PANEL.at, 1, 2)
+        At(self.size, PANEL.at + PANEL.own, 1)
+        At(iconLabel, 16, 2, 4)
+        At(self.ownIcon, PANEL.at, 2, 2)
+        At(self.iconSize, PANEL.at + PANEL.own, 2)
         local entry = ns.Spells:Find(name)
         self.label = entry and entry.name or name
         title:SetText(((entry and (entry.shown or entry.name)) or name):upper())
@@ -1018,6 +1098,17 @@ local function SpellPanel(window)
                 local mine = on and ns.BAR_KIND[bar] == "buff"
                 self.mine:SetShown(mine)
                 if mine then At(self.mine, PANEL.mineAt, rows - 1, 2) end
+                -- Sound when the buff ends in its own row right under, its
+                -- sound beside it, wherever Play a sound shows (and the game
+                -- can play one as an aura goes).
+                local ends = on and B:EndSoundUsable(bar, name)
+                self.endSound:SetShown(ends)
+                self.endPick:SetShown(ends)
+                if ends then
+                    At(self.endSound, 16, rows, 2)
+                    At(self.endPick, PANEL.endAt, rows)
+                    rows = rows + 1
+                end
             end
             -- A ticked Count ticks on a Cooldowns or Utility bar: its bar's
             -- tick count, Start at 1 and On the edge beside it, the spots
@@ -1048,12 +1139,17 @@ local function SpellPanel(window)
         local changed = look.font ~= nil or look.size ~= nil or ownSize ~= nil
         defaults:SetEnabled(changed)
         defaults:SetAlpha(changed and 1 or .45)
-        -- As tall as its rows need. The fullest box with Colour by time
-        -- left's row open is a touch taller than the window has room for:
-        -- it gives up a few pixels under its note (PANEL.squeeze at most)
-        -- to stay clear of the title bar and the footer.
-        local tall = math.ceil(-top + rows * PANEL.row + 4 + math.max(24, note:GetStringHeight() or 0) + 10 + 22 + 14)
+        -- As tall as its rows need. A box a touch taller than the window has
+        -- room for gives up a few pixels under its note (PANEL.squeeze at
+        -- most) to stay clear of the title bar and the footer. One taller
+        -- still (the fullest, with Colour by time left's row open and Sound
+        -- when the buff ends' row) is laid out again with its rows closer,
+        -- no closer than PANEL.tight, so it fits.
+        local tall = math.ceil(-top + rows * pitch + 4 + math.max(24, note:GetStringHeight() or 0) + 10 + 22 + 14)
         local room = math.floor((window:GetHeight() or 0) - (ns.WINDOW_HEADER or 42) - (ns.WINDOW_FOOTER or 28))
+        if room > 0 and tall - PANEL.squeeze > room and pitch > PANEL.tight and rows > 0 then
+            return self:Refresh(math.max(PANEL.tight, pitch - math.ceil((tall - PANEL.squeeze - room) / rows)))
+        end
         dialog:SetHeight(room > 0 and math.max(tall - PANEL.squeeze, math.min(tall, room)) or tall)
         PaintPanelIcon(self.preview, bar, name)
     end
@@ -1363,6 +1459,10 @@ function ns.BuildBarPage(window, page, width)
     local empty = T:Text(tray, "GameFontHighlightSmall", T.MUTED)
     empty:SetPoint("LEFT", 12, 0)
     empty:SetWidth(inner - 24)
+    -- How to reach a spell's own settings (Squirt's yes, 6 Dec 2026), at the
+    -- tray's right: placed on refresh (RefreshTray).
+    tray.note = T:Text(tray, "GameFontHighlightSmall", T.MUTED)
+    tray.note:SetJustifyH("RIGHT")
     page.tray, page.icons = tray, {}
 
     -- The icon being dragged follows the cursor.
@@ -1549,6 +1649,20 @@ function ns.BuildBarPage(window, page, width)
         icon.pick:SetPoint("BOTTOMLEFT", 2, 2)
         T:Paint(function(accent) T:Fill(icon.pick, accent) end)
         icon.pick:Hide()
+        -- A gold dot, top left (Squirt's yes, 6 Dec 2026): something of its
+        -- own is set in that panel (Bars.lua B:OwnSettings). On a dark edge,
+        -- to show on light art too. Set on refresh, which the panel's every
+        -- change asks for.
+        icon.own = icon:CreateTexture(nil, "OVERLAY", nil, 2)
+        icon.own:SetSize(9, 9)
+        icon.own:SetPoint("TOPLEFT", 1, -1)
+        T:Fill(icon.own, { 0, 0, 0, .85 })
+        icon.own.dot = icon:CreateTexture(nil, "OVERLAY", nil, 3)
+        icon.own.dot:SetSize(7, 7)
+        icon.own.dot:SetPoint("CENTER", icon.own)
+        T:Fill(icon.own.dot, T.GOLD)
+        icon.own:Hide()
+        icon.own.dot:Hide()
         icon.drop = Bar
         -- The footer names the icon under the mouse; its x says what it does.
         -- One added before the add box turned it away (Weakened Soul) says why it never shows.
@@ -1562,9 +1676,19 @@ function ns.BuildBarPage(window, page, width)
                 return self.name .. " can't show here. Drag it off, and tick \"" .. SELF_TICK.buff .. "\" on Buffs."
             end
             -- In a joined icon: right-click picks the one shown, faded, while none is up.
+            -- With the gold dot, what it means (two lines at most).
+            local own = self.own:IsShown()
             if B:Joined(state.bar, self.index) or B:Joined(state.bar, self.index + 1) then
+                if own then
+                    return self.name .. ". Gold dot: it has its own settings, click for them. Right-click: the one shown, faded,"
+                        .. " while none of its icon is up."
+                end
                 return self.name .. ". Click: its own settings. Right-click: the one shown, faded, while none of its icon is up."
                     .. " Drag it onto another icon to swap them."
+            end
+            if own then
+                return self.name .. ". Gold dot: it has its own settings. Click to see them. Drag it onto another icon to swap"
+                    .. " them, or off the bar to take it off."
             end
             return self.name .. ". Click: its own settings. Drag it onto another icon to swap them, or off the bar to take it off."
         end)
@@ -2503,6 +2627,9 @@ function ns.BuildBarPage(window, page, width)
             -- An icon starting a new row has its partner at the end of the row above.
             icon.bridge:SetShown(joined and (n - 1) % cols ~= 0)
             icon.pick:SetShown(aura and B:Picked(state.bar, i) and (B:Joined(state.bar, i) or B:Joined(state.bar, i + 1)))
+            local own = B:OwnSettings(state.bar, key)
+            icon.own:SetShown(own)
+            icon.own.dot:SetShown(own)
             icon:Show()
         end
         -- Icons not in use go, with their join button and line: those sit on
@@ -2515,6 +2642,29 @@ function ns.BuildBarPage(window, page, width)
         end
         local lines = math.max(1, math.ceil(#names / cols))
         local trayHeight = 16 + lines * ICON + (lines - 1) * gap
+        -- The note: right of the last row's icons where it fits; else on a
+        -- line of its own under them while the tray is short of a full bar's
+        -- rows (that one more row's room is spare on every page); else the
+        -- short one on the last row, or none. None while the bar is empty.
+        local note, kind = tray.note, ns.BAR_KIND[state.bar]
+        local room = inner - 10 - (8 + (#names - (lines - 1) * cols) * (ICON + gap) - gap + 12)
+        local rowMiddle = 8 + (lines - 1) * (ICON + gap) + ICON / 2
+        note:SetText(TRAY_NOTE[kind] or TRAY_NOTE.cd)
+        note:ClearAllPoints()
+        if #names == 0 then
+            note:Hide()
+        elseif (note:GetStringWidth() or 0) <= room then
+            note:SetPoint("RIGHT", tray, "TOPRIGHT", -10, -rowMiddle)
+            note:Show()
+        elseif lines < math.ceil(ns.BAR_MAX_SPELLS / cols) then
+            trayHeight = trayHeight + TRAY_NOTE.line
+            note:SetPoint("BOTTOMRIGHT", -10, 6)
+            note:Show()
+        else
+            note:SetText(TRAY_NOTE.short)
+            note:SetPoint("RIGHT", tray, "TOPRIGHT", -10, -rowMiddle)
+            note:SetShown((note:GetStringWidth() or 0) <= room)
+        end
         tray:SetHeight(trayHeight)
         empty:SetShown(#names == 0)
         empty:SetText(EMPTY[ns.BAR_KIND[state.bar]])
@@ -2684,8 +2834,8 @@ function ns.BuildBarPage(window, page, width)
         showAuras:SetUsable(not data.onlyShort)
         -- Swap with my form, for a character who knows a form (ticked in
         -- your profile); Editing with it ticked, naming whose icons show.
-        -- (Cooldowns, Utility and every Debuffs bar: not an extra cooldown
-        -- bar, nor a Buffs bar.)
+        -- (Every cooldown bar, Cooldowns 2 and 3 and Utility 2 and 3 too since
+        -- 6 Dec 2026, and every Debuffs bar: not a Buffs bar.)
         local forms, swaps = ns.CanSwap(key) and #ns.KnownForms() > 0, ns.Swaps(key)
         swapForm:SetShown(forms)
         swapForm:SetChecked(swaps)

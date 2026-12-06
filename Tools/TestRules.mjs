@@ -655,7 +655,10 @@ test('your buffs are read only by Only show missing and Warn at, out of combat, 
   assert.match(buffs, /local ok, aura = pcall\(get, id\)\r?\n\s+if not ok or not Open\(aura\) then\r?\n\s+unknown = true/,
     'each answer through pcall and Open()');
   assert.match(buffs, /local readable = \(watches or counting\) and Readable\(\)[\s\S]*?if readable then on = OnYou\(bar\.slotIDs\[i\], ns\.AuraUnit\(bar\.key\)\) end/, 'read only when readable');
-  assert.equal(count(buffs, /OnYou\(/g), 2, 'OnYou defined once, asked from F:Check only');
+  // Close up empty rows (6 Dec 2026): F:Lit asks too, only when readable.
+  assert.match(buffs, /local readable = Readable\(\)[\s\S]*?if readable and ids then on = OnYou\(ids, unit\) end/,
+    'Close up empty rows reads only when readable');
+  assert.equal(count(buffs, /OnYou\(/g), 3, 'OnYou defined once, asked from F:Check and F:Lit only');
 });
 
 // Play a sound and Sound on procs (a player's idea, 17 Nov 2026): the game's

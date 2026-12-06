@@ -804,8 +804,9 @@ local function Environment(keepCVars)
             end
             return aura
         end,
+        -- (Added logs "add ...", Removed "ends ...": Sound when the buff ends.)
         AddAuraSound = function(trigger, info)
-            assert(trigger == 0, "the Added trigger")
+            assert(trigger == 0 or trigger == 2, "the Added or Removed trigger")
             assert(type(info) == "table" and type(info.unitToken) == "string" and type(info.spellID) == "number", "a unit and a spell ID")
             local throttle = info.throttleSeconds
             assert(throttle == nil or (type(throttle) == "number" and throttle >= 0 and throttle <= 5), "a throttle of 0 to 5 seconds")
@@ -813,7 +814,7 @@ local function Environment(keepCVars)
                 AuraSoundCalls[#AuraSoundCalls + 1] = ("refused %s %d%s"):format(info.unitToken, info.spellID, lockdown and " fight" or "")
                 error(AuraSoundRefuse)
             end
-            AuraSoundCalls[#AuraSoundCalls + 1] = ("add %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
+            AuraSoundCalls[#AuraSoundCalls + 1] = ((trigger == 2 and "ends" or "add") .. " %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
                 tostring(info.soundFileID or info.soundFileName), tostring(info.outputChannel), tostring(throttle), lockdown and " fight" or "")
             NextAuraSound = NextAuraSound + 1
             return NextAuraSound
@@ -3932,6 +3933,63 @@ end)()
         "a loading screen: nothing of the last world's target is left counting down, in a fight as well as out of one")
     lockdown = false
     Fire("PLAYER_REGEN_ENABLED")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- Moving the list -----------------------------------------------------------------------------
+-- A player found the list over their resource display with no way to move it
+-- (6 Dec 2026). Move on the page shows a box over it, dragging it keeps the
+-- spot, and Reset puts it back.
+
+;(function()
+    local ns, D = Fresh()
+    target, hostile = true, true
+    Start(ns)
+    local w, page = Opened(ns)
+    Equal(tostring(S[page.move].alpha) .. " " .. tostring(S[page.reset].alpha), "1 0.35",
+        "Move ready on the page, Reset greyed while the list has not been moved")
+    page.move:Click()
+    local mover = D.mover
+    Equal(tostring(mover ~= nil and mover:IsShown()) .. " " .. tostring(w:IsShown()) .. " " .. S[D.frame].alpha,
+        "true false 0", "Move: the window steps aside and a box shows where the list is, even with nothing running")
+    Equal(S[mover].parent == UIParent, true, "the box hangs off the screen, so it shows while the list is see-through")
+    -- Dragged up and to the left: the list's middle 300 left of the screen's
+    -- and 100 above it.
+    S[UIParent].cx, S[UIParent].cy = 960, 540
+    S[mover].scripts.OnDragStart(mover)
+    local before = #S[D.frame].points
+    Cast(8921)
+    Equal(#S[D.frame].points, before, "a cast mid-drag lays the rows out and leaves the list where the mouse has it")
+    S[D.frame].cx, S[D.frame].cy = 660, 640
+    S[mover].scripts.OnDragStop(mover)
+    Equal(ns.Get("dotX") .. " " .. ns.Get("dotY"), "-300 100", "let go: the spot is kept from the middle of the screen")
+    local spot = S[D.frame].points[#S[D.frame].points]
+    Equal(table.concat({ tostring(spot[1]), tostring(spot[4]), tostring(spot[5]) }, " "), "CENTER -300 100",
+        "and the list is placed there again")
+    mover.done:Click()
+    Equal(tostring(mover:IsShown()) .. " " .. tostring(FECMFrame:IsShown()), "false true",
+        "Done: the box goes and the window comes back")
+    Equal(tostring(S[page.reset].alpha), "1", "Reset lit now it has been moved")
+    page.reset:Click()
+    Equal(ns.Get("dotX") .. " " .. ns.Get("dotY"), "0 -210", "Reset: back under the middle of the screen")
+    -- Growing from its right edge, the spot is that edge.
+    ns.Set("dotGrow", "left")
+    D:StartMove()
+    S[D.frame].width, S[D.frame].cx, S[D.frame].cy = 200, 860, 540
+    S[mover].scripts.OnDragStart(mover)
+    S[mover].scripts.OnDragStop(mover)
+    Equal(ns.Get("dotX") .. " " .. ns.Get("dotY"), "0 0", "growing left, the right edge is the spot it keeps")
+    D:StopMove(false)
+    -- In a fight it waits.
+    lockdown = true
+    local ok, why = D:StartMove()
+    Equal(tostring(ok) .. " " .. tostring(why), "false Finish the fight first, then move it.", "never in a fight")
+    lockdown = false
+    -- Turned off mid-move, the box goes with it.
+    D:StartMove()
+    ns.Set("dots", false)
+    D:Apply()
+    Equal(tostring(mover:IsShown()), "false", "the part turned off mid-move: the box goes too")
     Equal(#printed, 0, "no errors")
 end)()
 

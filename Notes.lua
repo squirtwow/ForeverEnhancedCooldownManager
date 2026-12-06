@@ -10,6 +10,23 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.12.0",
+        sections = {
+            { "Added", {
+                "Sound when the buff ends: on the Buffs page, click a buff's icon and tick Sound when the buff ends. Debuffs have it too.",
+                "Show queued spell: Look page, Health and power text, Set up, tick Show queued spell. The spell going off next shows beside your cast bar.",
+                "Cooldowns 2, Utility 2 and the other extra bars can swap with your form too, like Stealth: tick Swap with my form on the bar's page.",
+                "DoTs list: click DoTs under More, then Move to drag the list anywhere. Reset puts it back.",
+                "Move the stack on its own: on the Layout page, tick Move the stack on its own, then Unlock bars and drag the stack's handle.",
+                "New extra bars now go right under their own kind, not at the bottom.",
+                "Close up empty rows: on the Layout page, empty bars stop leaving gaps out of combat.",
+                "Search settings: type in the box at the top of the settings list, like \"sound\" or \"bigger\", and click a result to go straight to it.",
+                "A gold dot on a spell's icon shows it has its own settings, and a line by the icons says to click one for glow, sound and more.",
+                "A page that's switched off now says so, with a Tick it button to turn it on.",
+            } },
+        },
+    },
+    {
         version = "1.11.1",
         sections = {
             { "Added", {
@@ -1050,4 +1067,151 @@ function N:Start()
             ShowWhenFree()
         end)
     end)
+end
+
+-- Holidays ------------------------------------------------------------------------
+-- A thank-you for the festive season (Squirt, 6 Dec 2026: "happy festive
+-- holiday season ... thank you for all the support", worded for everyone,
+-- not one holiday). Once a season per account, from 20 December to
+-- 5 January, a few seconds after logging in, never in a fight, after What's
+-- new if that's open. EraUI shows the same thanks: whichever of the two
+-- shows first leaves a mark (SQUIRT_HOLIDAY_SHOWN), and the other only
+-- marks its season seen, so a player with both sees it once. Not with What's
+-- new turned off (noWhatsNew): no popups wanted. /ccm holiday shows it any
+-- time, for a look.
+local holiday
+
+-- The season this date falls in (the year its December is in), or nil.
+local function Season()
+    local now = type(date) == "function" and date("*t")
+    if type(now) ~= "table" then return nil end
+    if now.month == 12 and now.day >= 20 then return now.year end
+    if now.month == 1 and now.day <= 5 then return now.year - 1 end
+end
+
+local function BuildHoliday()
+    holiday = CreateFrame("Frame", "FECMHoliday", UIParent, "BackdropTemplate")
+    holiday:SetSize(420, 300)
+    holiday:SetPoint("CENTER", 0, 80)
+    holiday:SetFrameStrata("FULLSCREEN_DIALOG")
+    holiday:SetToplevel(true)
+    holiday:SetClampedToScreen(true)
+    holiday:EnableMouse(true)
+    holiday:SetMovable(true)
+    holiday:RegisterForDrag("LeftButton")
+    holiday:SetScript("OnDragStart", holiday.StartMoving)
+    holiday:SetScript("OnDragStop", holiday.StopMovingOrSizing)
+    T:Flat(holiday, T.BG, T.CONTROL_BORDER)
+    T:Paint(function(accent) holiday:SetBackdropBorderColor(accent[1], accent[2], accent[3], 1) end)
+    holiday:Hide()
+    holiday:SetScript("OnHide", function(self) self:StopMovingOrSizing() end)
+    ns.CloseOnEscape(holiday)
+    T:TitleBar(holiday, HEADER)
+
+    -- A night sky under the title: deep blue at the top fading into the
+    -- window's own colour, with snow falling through it.
+    local sky = CreateFrame("Frame", nil, holiday)
+    sky:SetPoint("TOPLEFT", 1, -(HEADER + 1))
+    sky:SetPoint("BOTTOMRIGHT", -1, 1)
+    sky:SetClipsChildren(true)
+    local glow = sky:CreateTexture(nil, "BACKGROUND")
+    glow:SetPoint("TOPLEFT")
+    glow:SetPoint("TOPRIGHT")
+    glow:SetHeight(170)
+    glow:SetColorTexture(1, 1, 1, 1)
+    if glow.SetGradient and CreateColor then
+        glow:SetGradient("VERTICAL", CreateColor(T.BG[1], T.BG[2], T.BG[3], 0), CreateColor(.10, .16, .34, .9))
+    else
+        glow:SetColorTexture(.10, .16, .34, .4)
+    end
+    -- Flakes of a few sizes, each falling at its own speed from its own
+    -- spot, over and over; only while the window shows.
+    for i = 1, 26 do
+        local flake = sky:CreateTexture(nil, "ARTWORK")
+        local size = 2 + (i * 7) % 4
+        flake:SetSize(size, size)
+        flake:SetColorTexture(1, 1, 1, .35 + ((i * 13) % 5) * .1)
+        local x = ((i * 53) % 410) + 4
+        flake:SetPoint("TOPLEFT", sky, "TOPLEFT", x, 8)
+        local fall = flake:CreateAnimationGroup()
+        fall:SetLooping("REPEAT")
+        local move = fall:CreateAnimation("Translation")
+        move:SetOffset(((i % 3) - 1) * 14, -270)
+        move:SetDuration(6 + (i * 11) % 7)
+        move:SetStartDelay((i * 0.37) % 5)
+        fall:Play()
+    end
+
+    -- A row of the season's things from the game: fireworks, a gift, a
+    -- snowball, each bobbing a little, out of step with the others.
+    local ICONS = { 135989, 133202, 132387, 135808, 136006 }
+    -- Everything else sits in front of the snow.
+    local front = CreateFrame("Frame", nil, holiday)
+    front:SetAllPoints()
+    front:SetFrameLevel(sky:GetFrameLevel() + 2)
+    local row = CreateFrame("Frame", nil, front)
+    row:SetSize(#ICONS * 44 - 10, 34)
+    row:SetPoint("TOP", 0, -(HEADER + 16))
+    for i, file in ipairs(ICONS) do
+        local icon = row:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(34, 34)
+        icon:SetPoint("LEFT", (i - 1) * 44, 0)
+        icon:SetTexture(file)
+        icon:SetTexCoord(.07, .93, .07, .93)
+        local bob = icon:CreateAnimationGroup()
+        bob:SetLooping("BOUNCE")
+        local up = bob:CreateAnimation("Translation")
+        up:SetOffset(0, 4)
+        up:SetDuration(1.1 + i * .15)
+        up:SetSmoothing("IN_OUT")
+        bob:Play()
+    end
+
+    local heading = front:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    heading:SetPoint("TOP", row, "BOTTOM", 0, -14)
+    heading:SetTextColor(1, .84, .35)
+    heading:SetText("Happy holidays!")
+    local body = T:Text(front, "GameFontHighlight")
+    body:SetPoint("TOP", heading, "BOTTOM", 0, -12)
+    body:SetWidth(370)
+    body:SetJustifyH("CENTER")
+    body:SetSpacing(3)
+    body:SetText("Thank you for all your support this year. Your comments, ideas and bug reports"
+        .. " have shaped this addon from the start.\n\nWishing you a happy festive season and a great new year.")
+    local name = T:Text(front, "GameFontHighlight", T.MUTED)
+    name:SetPoint("BOTTOMLEFT", 20, 20)
+    name:SetText("Squirt")
+    local done = T:Button(front, "Thanks!", 100, 24)
+    done:SetPoint("BOTTOMRIGHT", -16, 14)
+    T:Paint(function(accent) done:SetBackdropBorderColor(accent[1], accent[2], accent[3], 1) end)
+    done:SetScript("OnClick", function() holiday:Hide() end)
+end
+
+function ns.ShowHoliday()
+    if not holiday then BuildHoliday() end
+    if ns.EditModeAway then ns.EditModeAway() end
+    holiday:Show()
+    holiday:Raise()
+end
+
+function ns.HolidayStart()
+    local season = Season()
+    if not season or ns.HolidaySeen() == season then return end
+    local events = CreateFrame("Frame")
+    local function Try()
+        if ns.HolidaySeen() == season or InCombatLockdown() then return end
+        -- After What's new, not over it.
+        if ns.notes and ns.notes:IsShown() then return end
+        events:UnregisterAllEvents()
+        ns.SetHolidaySeen(season)
+        if ns.Get("noWhatsNew") or SQUIRT_HOLIDAY_SHOWN == season then return end
+        SQUIRT_HOLIDAY_SHOWN = season
+        ns.ShowHoliday()
+    end
+    events:RegisterEvent("PLAYER_REGEN_ENABLED")
+    C_Timer.After(5, function()
+        Try()
+        if ns.notes and ns.notes:IsShown() then ns.notes:HookScript("OnHide", function() C_Timer.After(1, Try) end) end
+    end)
+    events:SetScript("OnEvent", Try)
 end

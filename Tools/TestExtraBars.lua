@@ -797,8 +797,9 @@ local function Environment(keepCVars)
             end
             return aura
         end,
+        -- (Added logs "add ...", Removed "ends ...": Sound when the buff ends.)
         AddAuraSound = function(trigger, info)
-            assert(trigger == 0, "the Added trigger")
+            assert(trigger == 0 or trigger == 2, "the Added or Removed trigger")
             assert(type(info) == "table" and type(info.unitToken) == "string" and type(info.spellID) == "number", "a unit and a spell ID")
             local throttle = info.throttleSeconds
             assert(throttle == nil or (type(throttle) == "number" and throttle >= 0 and throttle <= 5), "a throttle of 0 to 5 seconds")
@@ -806,7 +807,7 @@ local function Environment(keepCVars)
                 AuraSoundCalls[#AuraSoundCalls + 1] = ("refused %s %d%s"):format(info.unitToken, info.spellID, lockdown and " fight" or "")
                 error(AuraSoundRefuse)
             end
-            AuraSoundCalls[#AuraSoundCalls + 1] = ("add %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
+            AuraSoundCalls[#AuraSoundCalls + 1] = ((trigger == 2 and "ends" or "add") .. " %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
                 tostring(info.soundFileID or info.soundFileName), tostring(info.outputChannel), tostring(throttle), lockdown and " fight" or "")
             NextAuraSound = NextAuraSound + 1
             return NextAuraSound
@@ -1557,7 +1558,7 @@ end)()
 
 -- Cooldowns 2: a spell on one cooldown bar at a time -------------------------------------------------
 -- Ticking a spell on Cooldowns 2 takes it off Cooldowns, and back; its icon
--- is laid out on the bar it's on. No Swap with my form on an extra bar.
+-- is laid out on the bar it's on. Swap with my form there too, off unless ticked.
 ;(function()
     local ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true, bars = { cd = { spells = { "Moonfire", "Wrath" } } } })
     local B = ns.Bars
@@ -1572,11 +1573,15 @@ end)()
     Equal(H.Text(ns.BarData("cd2").spells) .. " " .. H.Text(ns.BarData("util").spells) .. " " .. tostring(B:Find("Moonfire")),
         "{} {[1]=\"Moonfire\"} util", "and on to Utility: off Cooldowns 2")
     B:Assign("Wrath", "cd2")
-    -- Swap with my form: Cooldowns and Utility only.
-    ns.SetSwaps("cd2", true)
+    -- Swap with my form: on Cooldowns 2 too since 6 Dec 2026 (terninn's
+    -- ask), off unless ticked, kept in the profile; unticked, none kept.
+    local before = tostring(ns.Swaps("cd2"))
     B:SetOption("cd2", "swapForm", true)
-    Equal(tostring(ns.Swaps("cd2")) .. " " .. tostring(ns.ProfileLists().swapForm) .. " " .. tostring(ns.CanSwap("cd2")) .. " "
-        .. tostring(ns.CanSwap("cd")), "false nil false true", "no Swap with my form on Cooldowns 2, none kept")
+    local ticked = tostring(ns.Swaps("cd2")) .. " " .. H.Text(ns.ProfileLists().swapForm)
+    B:SetOption("cd2", "swapForm", false)
+    Equal(before .. " " .. ticked .. " " .. tostring(ns.ProfileLists().swapForm) .. " " .. tostring(ns.CanSwap("cd2")) .. " "
+        .. tostring(ns.CanSwap("util2")) .. " " .. tostring(ns.CanSwap("cd")), "false true {[\"cd2\"]=true} nil true true true",
+        "Swap with my form on Cooldowns 2: off by default, ticked and kept, unticked and none kept")
     -- A spell on Cooldowns' list for a form only (Swap with my form), ticked
     -- on Cooldowns 2 in no form: off that form's list too.
     local store = ns.ProfileLists()
@@ -1591,6 +1596,39 @@ end)()
     table.insert(store.cd, "Wrath")
     B:Rebuild()
     Equal(H.Text(store.cd) .. " " .. H.Text(store.cd2), "{[1]=\"Wrath\"} {}", "a spell on both: Cooldowns keeps it, Cooldowns 2 lets it go")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- Cooldowns 2 swapping with your form, in a string (6 Dec 2026) ----------------------------------------
+-- Its tick and its form lists travel as Cooldowns' do. The same spell on
+-- two bars in different forms (Moonfire on Cooldowns out of Bear Form, on
+-- Cooldowns 2 in it) is kept as it loads and comes back the same; one on two
+-- bars in the same form (an edited string) stays on the first bar there.
+;(function()
+    local ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local B, P = ns.Bars, ns.ProfileShare
+    B:AddBar("cd")
+    local store = ns.ProfileLists()
+    store.cd, store.cd2 = { "Moonfire" }, { "Overpower" }
+    store.swapForm, store.forms = { cd = true, cd2 = true }, { [5] = { cd = { "Wrath" }, cd2 = { "Moonfire" } } }
+    B:Rebuild()
+    local kept = H.Text(store.cd) .. " " .. H.Text(store.forms[5].cd) .. " " .. H.Text(store.cd2) .. " " .. H.Text(store.forms[5].cd2)
+    local text = P.Export()
+    local shared = P.Read(text)
+    local ok = ns.ImportProfile("Friend", shared, false)
+    local friend = ns.ProfileLists()
+    Equal(table.concat({ kept, H.Text(shared.swap), H.Text(shared.forms[5]), tostring(shared.skipped), tostring(ok), H.Text(friend.swapForm),
+        H.Text(friend.forms[5].cd2), H.Text(friend.cd), tostring(P.Export() == text) }, " | "),
+        "{[1]=\"Moonfire\"} {[1]=\"Wrath\"} {[1]=\"Overpower\"} {[1]=\"Moonfire\"} | {[\"cd\"]=true,[\"cd2\"]=true} | {[\"cd\"]={[1]=\"Wrath\"},"
+        .. "[\"cd2\"]={[1]=\"Moonfire\"}} | 0 | true | {[\"cd\"]=true,[\"cd2\"]=true} | {[1]=\"Moonfire\"} | {[1]=\"Moonfire\"} | true",
+        "Moonfire on Cooldowns out of Bear Form and on Cooldowns 2 in it: kept; shared, imported and shared back the same")
+    -- Edited: Wrath on both bars' Bear Form lists; Cooldowns keeps it.
+    local odd = P.Read(H.String({ l = { cd = { "Moonfire" }, util = {}, buff = {}, debuff = {}, cd2 = { "Overpower" } }, x = { cd2 = true },
+        w = { cd = true, cd2 = true }, f = { [5] = { cd = { "Wrath" }, cd2 = { "Wrath" } } } }))
+    ns.ImportProfile("Odd", odd, false)
+    local mine = ns.ProfileLists()
+    Equal(tostring(odd.skipped) .. " | " .. H.Text(mine.forms[5].cd) .. " " .. H.Text(mine.forms[5].cd2), "1 | {[1]=\"Wrath\"} {}",
+        "on two bars in one form: Cooldowns keeps it")
     Equal(#printed, 0, "no errors")
 end)()
 
@@ -2567,9 +2605,9 @@ end)()
         H.Text(ns.BarData("cd3").spells), tostring(B:Find("Moonfire")), tostring(cd3.icons[1].name), tostring(InSight(cd3)),
         H.At(B:Get("cd2")) .. ", " .. H.At(cd3), tostring(ns.CanSwap("cd3")), tostring(ns.BarData("cd3").perRow == ns.BarData("cd").perRow) },
         " | "), "cd2 | cd3 | Cooldowns 3 added. Tick spells for it in the list below. | cd cd2 cd3 util buff debuff | {[1]=\"Overpower\"}"
-        .. " | {[1]=\"Wrath\"} | {[1]=\"Moonfire\"} | cd3 | Moonfire | true | BOTTOM 0 454, BOTTOM 0 630 | false | true",
+        .. " | {[1]=\"Wrath\"} | {[1]=\"Moonfire\"} | cd3 | Moonfire | true | BOTTOM 0 454, BOTTOM 0 630 | true | true",
         "Cooldowns 2, then Cooldowns 3, each after its kind; Moonfire on Cooldowns 3 alone, laid out there, higher up the screen"
-        .. " than Cooldowns 2 by default, no Swap with my form, started with Cooldowns' icons across")
+        .. " than Cooldowns 2 by default, able to swap with your form, started with Cooldowns' icons across")
     -- One cooldown bar at a time: onto Cooldowns 2 it comes off Cooldowns 3.
     B:Assign("Moonfire", "cd2")
     Equal(H.Text(ns.BarData("cd2").spells) .. " " .. H.Text(ns.BarData("cd3").spells) .. " " .. tostring(B:Find("Moonfire")),
@@ -3079,9 +3117,10 @@ end)()
 end)()
 
 -- Eight bars in a layout --------------------------------------------------------------------------------
--- Each extra bar added (third ones too) gets a row of its own under the
--- display, last, drawn on the Layout page; moving by numbers steps through
--- all eight; each can be taken out and put back.
+-- Each extra bar added (third ones too) gets a row of its own right under
+-- its kind's (since 6 Dec 2026; it went under the display, last, before),
+-- drawn on the Layout page; moving by numbers steps through all eight; each
+-- can be taken out and put back.
 ;(function()
     local ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true })
     local B, L = ns.Bars, ns.Layout
@@ -3112,10 +3151,10 @@ end)()
     local out = tostring(page.outButtons.cd3:IsShown()) .. " " .. S[page.outButtons.cd3.label].text .. " " .. table.concat(L:Rows(), " ")
     page.outButtons.cd3:Click()
     Equal(table.concat({ H.Text(ns.LayoutData().below), table.concat(drawn, ","), table.concat(steps, " "), out, table.concat(L:Rows(), " ") },
-        " | "), "{[1]=\"util\",[2]=\"buff\",[3]=\"debuff\",[4]=\"cd2\",[5]=\"cd3\",[6]=\"debuff2\",[7]=\"debuff3\"} | Cooldowns,Cooldowns 2,"
-        .. "Cooldowns 3,Utility,Buffs,Debuffs,Debuffs 2,Debuffs 3 | cd cd2 cd3 util buff debuff debuff2 debuff3 | true + Cooldowns 3 cd util"
-        .. " buff debuff cd2 debuff2 debuff3 | cd util buff debuff cd2 cd3 debuff2 debuff3",
-        "each extra a row of its own under the display, drawn on the Layout page; moving by numbers steps through all eight;"
+        " | "), "{[1]=\"util\",[2]=\"buff\",[3]=\"debuff\",[4]=\"debuff2\",[5]=\"debuff3\"} | Cooldowns,Cooldowns 2,"
+        .. "Cooldowns 3,Utility,Buffs,Debuffs,Debuffs 2,Debuffs 3 | cd cd2 cd3 util buff debuff debuff2 debuff3 | true + Cooldowns 3 cd cd2"
+        .. " util buff debuff debuff2 debuff3 | cd cd2 cd3 util buff debuff debuff2 debuff3",
+        "each extra a row of its own right under its kind's, drawn on the Layout page; moving by numbers steps through all eight;"
         .. " Cooldowns 3 taken out and put back")
     Equal(#printed, 0, "no errors")
 end)()
@@ -3526,6 +3565,81 @@ end)()
     L:Pair("buff")
     saved.rows[7]:Click()
     Equal(Rows() .. " " .. tostring(saved:IsOpen()), "cd|util+buff,debuff false", "a click sets it up and closes the box")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- A new extra bar's row: right under its own kind (Squirt, 6 Dec 2026) --------------------------
+-- The first time a bar is added it goes right after the last bar of its
+-- kind in the layout, above or below the display as that one is, and after
+-- the bar sharing that row; with its kind beside the display, first under
+-- it. Added again later, it keeps the place it had.
+;(function()
+    local ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local B, L = ns.Bars, ns.Layout
+    local function Rows()
+        local layout = ns.LayoutData()
+        local function Side(list)
+            local out = {}
+            for _, key in ipairs(list) do out[#out + 1] = (layout.beside[key] and "+" or "") .. key end
+            return table.concat(out, ",")
+        end
+        return Side(layout.above) .. "|" .. tostring(layout.left) .. " " .. tostring(layout.right) .. "|" .. Side(layout.below)
+    end
+    L:Apply("pyramid")
+    Equal(Rows(), "cd|nil nil|util,buff,debuff", "Pyramid: Cooldowns above the display, the rest below")
+    B:AddBar("cd")
+    Equal(Rows(), "cd,cd2|nil nil|util,buff,debuff", "Cooldowns 2 right under Cooldowns, above the display as it is")
+    B:AddBar("cd")
+    Equal(Rows(), "cd,cd2,cd3|nil nil|util,buff,debuff", "Cooldowns 3 right under Cooldowns 2")
+    B:AddBar("buff")
+    Equal(Rows(), "cd,cd2,cd3|nil nil|util,buff,buff2,debuff", "Buffs 2 right under Buffs, not at the bottom")
+    -- A pair stays a pair: Utility 2 goes after the bar sharing Utility's row.
+    L:Pair("buff")
+    Equal(Rows(), "cd,cd2,cd3|nil nil|util,+buff,buff2,debuff", "Buffs shares Utility's row")
+    B:AddBar("util")
+    Equal(Rows(), "cd,cd2,cd3|nil nil|util,+buff,util2,buff2,debuff", "Utility 2 after the pair, which stays a pair")
+    -- Added again later, from wherever its row was: back under its kind,
+    -- before Cooldowns 3 (Squirt, 6 Dec: a re-added Cooldowns 2 went back
+    -- to the bottom).
+    B:RemoveBar("cd2")
+    local layout = ns.LayoutData()
+    table.remove(layout.above, 2)
+    layout.below[#layout.below + 1] = "cd2"
+    B:AddBar("cd")
+    Equal(Rows(), "cd,cd2,cd3|nil nil|util,+buff,util2,buff2,debuff", "added again, Cooldowns 2 goes back under Cooldowns, before Cooldowns 3")
+    -- Cooldowns 3 added again goes after Cooldowns 2.
+    B:RemoveBar("cd3")
+    B:AddBar("cd")
+    Equal(Rows(), "cd,cd2,cd3|nil nil|util,+buff,util2,buff2,debuff", "added again, Cooldowns 3 goes under Cooldowns 2")
+    Equal(#printed, 0, "no errors")
+end)()
+
+;(function()
+    local ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local B, L = ns.Bars, ns.Layout
+    local function Rows()
+        local layout = ns.LayoutData()
+        return table.concat(layout.above, ",") .. "|" .. tostring(layout.left) .. " " .. tostring(layout.right) .. "|"
+            .. table.concat(layout.below, ",")
+    end
+    -- Its kind beside the display: the first row under it.
+    L:Apply("sides")
+    Equal(Rows(), "cd|buff debuff|util", "Sides: Buffs and Debuffs beside the display")
+    B:AddBar("debuff")
+    Equal(Rows(), "cd|buff debuff|debuff2,util", "Debuffs 2 the first row under the display")
+    B:AddBar("buff")
+    Equal(Rows(), "cd|buff debuff|buff2,debuff2,util", "Buffs 2 first under the display too")
+    -- Its kind above the display, the last row there: still above, right under it.
+    L:Apply("funnel")
+    Equal(Rows(), "debuff,buff,util,cd|nil nil|buff2,debuff2", "Funnel: the extra bars at the end, as a preset puts them")
+    B:AddBar("util")
+    Equal(Rows(), "debuff,buff,util,util2,cd|nil nil|buff2,debuff2", "Utility 2 right under Utility, above the display")
+    -- Never in a fight (adding a bar waits for it to end).
+    lockdown = true
+    local ok, why = B:AddBar("cd")
+    lockdown = false
+    Equal(tostring(ok) .. " " .. why .. " " .. Rows(), "false Finish combat first. debuff,buff,util,util2,cd|nil nil|buff2,debuff2",
+        "in a fight nothing is added or moved")
     Equal(#printed, 0, "no errors")
 end)()
 

@@ -23,6 +23,9 @@ local OUT_LABEL, OUT_LEFT = 136, 204
 -- Under the box: each slider's track starts 482 along the page, after its
 -- label's room, and runs 100 to the value.
 local LABEL_ROOM, ALL_BARS_ROOM, TRACK = 100, 190, 100
+-- Under the box: where the second column of ticks starts, past the first
+-- column's short ones (Snap to grid, Own display width).
+local SECOND_TICKS = 170
 local SCALE = .7 -- the drawing's largest scale
 local HEALTH, POWER = { .1, .8, .1 }, { 0, .5, 1 } -- Blizzard's own colours
 local HINT = "- and + change how many fit across; the arrows swap rows. Drag an icon onto another to swap them, to another row, or off to remove it."
@@ -1444,9 +1447,9 @@ function ns.BuildLayoutPage(window, page, width, height)
 
     -- Below the box: the display, the size of all your bars, and the space
     -- between rows and icons.
-    local function Tick(label, y, note, onClick)
+    local function Tick(label, y, note, onClick, x)
         local check = T:Check(page, label, onClick)
-        check:SetPoint("BOTTOMLEFT", 16, y)
+        check:SetPoint("BOTTOMLEFT", x or 16, y)
         window:Hint(check, note)
         return check
     end
@@ -1541,6 +1544,19 @@ function ns.BuildLayoutPage(window, page, width, height)
     end, LABEL_ROOM)
     page.snapSize:SetPoint("BOTTOMRIGHT", -16, 100)
     window:Hint(page.snapSize, "How big the grid's squares are. Tick Snap to grid to use it.")
+    -- Two more ticks (6 Dec 2026), in a second column of short ones clear of
+    -- the sliders on the right: Move the stack on its own beside Snap to
+    -- grid, both about moving; Close up empty rows beside Own display width.
+    page.freeStack = Tick("Move the stack on its own", 102, "Your rows stack round a spot of their own, not the Personal"
+        .. " Resource Display. Unlock bars and drag the purple stack handle to move them all together. Reset positions puts"
+        .. " it back.", function(self)
+            Done(L:SetFreeStack(self:GetChecked()))
+        end, SECOND_TICKS)
+    page.closeRows = Tick("Close up empty rows", 80, "Out of combat, a bar showing nothing right now (no debuffs on your"
+        .. " target, or hidden out of combat) takes no room, and the rows past it move up. In a fight every row is back in"
+        .. " its place.", function(self)
+            Done(L:SetCloseRows(self:GetChecked()))
+        end, SECOND_TICKS)
     -- A width of your own for the display (a player's idea): a fourth row,
     -- over Show grow arrows and All bars; the slider shows while it's ticked
     -- and greys while Match sets the width. Out of a fight only.
@@ -1575,7 +1591,10 @@ function ns.BuildLayoutPage(window, page, width, height)
         if not on then
             text, colour, barsOff = "Your bars are off.", T.WARN, true
         elseif B:IsUnlocked() then
-            text = "Unlocked: drag a bar on screen to move it."
+            text = active and layout.freeStack and "Unlocked: drag a bar, or the Stack handle."
+                or "Unlocked: drag a bar on screen to move it."
+        elseif active and layout.freeStack and layout.stackX then
+            text = "Your rows stay where you put the stack."
         elseif active and L:DisplayOff() then
             -- (Combo points staying up in its spot: Resource.lua R:AwayRoom.)
             local combo = ns.Resource and ns.Resource:AwayRoom()
@@ -1611,6 +1630,8 @@ function ns.BuildLayoutPage(window, page, width, height)
         page.snap:SetChecked(ns.Get("snapGrid"))
         page.snapSize:Set(ns.Get("snapSize"))
         page.snapSize:SetUsable(ns.Get("snapGrid") == true)
+        page.freeStack:SetChecked(layout.freeStack)
+        page.closeRows:SetChecked(layout.closeRows)
         spacing:Set(layout.gap)
         iconSpacing:Set(layout.spacing)
         allBars:Set(ns.Get("barScale"))

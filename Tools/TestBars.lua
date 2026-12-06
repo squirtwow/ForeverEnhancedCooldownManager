@@ -789,8 +789,9 @@ local function Environment(keepCVars)
             end
             return aura
         end,
+        -- (Added logs "add ...", Removed "ends ...": Sound when the buff ends.)
         AddAuraSound = function(trigger, info)
-            assert(trigger == 0, "the Added trigger")
+            assert(trigger == 0 or trigger == 2, "the Added or Removed trigger")
             assert(type(info) == "table" and type(info.unitToken) == "string" and type(info.spellID) == "number", "a unit and a spell ID")
             local throttle = info.throttleSeconds
             assert(throttle == nil or (type(throttle) == "number" and throttle >= 0 and throttle <= 5), "a throttle of 0 to 5 seconds")
@@ -798,7 +799,7 @@ local function Environment(keepCVars)
                 AuraSoundCalls[#AuraSoundCalls + 1] = ("refused %s %d%s"):format(info.unitToken, info.spellID, lockdown and " fight" or "")
                 error(AuraSoundRefuse)
             end
-            AuraSoundCalls[#AuraSoundCalls + 1] = ("add %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
+            AuraSoundCalls[#AuraSoundCalls + 1] = ((trigger == 2 and "ends" or "add") .. " %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
                 tostring(info.soundFileID or info.soundFileName), tostring(info.outputChannel), tostring(throttle), lockdown and " fight" or "")
             NextAuraSound = NextAuraSound + 1
             return NextAuraSound
@@ -8489,6 +8490,190 @@ Equal(tostring(ns.LayoutData().on) .. " " .. ns.LayoutData().preset .. " " .. ta
     "true funnel debuff,buff,util,cd", "the layout kept over a reload")
 ns.Bars:ResetPositions()
 Equal(ns.Layout:Active(), false, "Reset positions ends the layout")
+
+-- Move the stack on its own (a Discord player who plays with the display off) -------------------
+-- Off by default. Ticked, the stack sits where it always has until its
+-- handle is dragged: a gold box of the addon's own, over the stack's middle,
+-- while the bars are unlocked. Let go, the rows stack round that spot, the
+-- display no part of it (wherever it is). Through Snap to grid like a bar,
+-- its own bars left out of the lines; never in a fight; Reset positions puts
+-- it back; unticked, the rows follow the display again and the spot is kept.
+;(function()
+Environment()
+Display()
+ns = Load({ useBars = true, prdSkin = false })
+B, L = ns.Bars, ns.Layout
+local before = #printed
+for _, name in ipairs({ "Moonfire", "Wrath", "Overpower" }) do B:Assign(name, "cd") end
+B:Assign("Attack", "util")
+L:Apply("pyramid")
+local layout = ns.LayoutData()
+local function Spots() return At(B:Get("cd")) .. " | " .. At(B:Get("util")) end
+Equal(tostring(layout.freeStack) .. " " .. tostring(layout.closeRows) .. " " .. tostring(layout.stackX) .. " " .. Spots(),
+    "false false nil BOTTOM 0 -80 | TOP 0 -100", "both off by default, no spot of its own: round the display as ever")
+local ok, message = L:SetFreeStack(true)
+Equal(tostring(ok) .. " " .. message .. " " .. Spots() .. " " .. tostring(L.handle),
+    "true Unlock bars and drag the purple stack handle to move your rows. BOTTOM 0 -80 | TOP 0 -100 nil",
+    "ticked: nothing moves until the handle is dragged, and no handle made while the bars are locked")
+B:SetUnlocked(true)
+local handle = L.handle
+Equal(tostring(S[handle].shown) .. " " .. At(handle) .. " " .. S[handle.label].text .. " " .. tostring(S[handle].parent == UIParent),
+    "true CENTER 0 -90 Drag to move stack true", "unlocked: the handle shows over the stack's middle, the display's, a frame of the addon's own")
+-- Dragged through Snap to grid, the stack's own bars left out of its lines
+-- (Snap.lua stood in for here: Tools/TestSnap.lua checks it).
+local seen, apart, finished = nil, nil, nil
+ns.Snap = { Begin = function(_, frame, set) seen, apart = frame, set end, Finish = function(_, frame) finished = frame end }
+S[handle].cx, S[handle].cy = 600, 250
+S[handle].scripts.OnDragStart(handle)
+S[handle].scripts.OnDragStop(handle)
+ns.Snap = nil
+Equal(tostring(seen == handle) .. " " .. tostring(finished == handle) .. " " .. tostring(apart[B:Get("cd")]) .. " "
+    .. tostring(apart[B:Get("util")]) .. " " .. tostring(apart[handle]), "true true true true nil",
+    "dragged like a bar's mover, through Snap to grid, its own bars left out of the lines")
+Equal(layout.stackX .. " " .. layout.stackY .. " | " .. Spots() .. " | " .. At(handle),
+    "100 -150 | BOTTOM 100 -150 | TOP 100 -150 | CENTER 100 -150",
+    "let go: its spot kept, the rows round it, touching with no room for the display, the handle over their middle")
+-- The display moving (or not there) changes nothing now.
+S[prd].rect, S[prd.HealthBarsContainer].rect, S[prd.PowerBar].rect = { 400, 200, 200, 20 }, { 400, 205, 200, 15 }, { 400, 200, 200, 5 }
+L:Stack()
+Equal(Spots(), "BOTTOM 100 -150 | TOP 100 -150", "the display moved: the stack stays where you put it")
+-- Never in a fight; one started mid-drag lets go where it is.
+lockdown = true
+S[handle].scripts.OnDragStart(handle)
+Equal(tostring(handle.dragging), "nil", "in a fight it can't be picked up")
+lockdown = false
+S[handle].scripts.OnDragStart(handle)
+S[handle].cx, S[handle].cy = 500, 300
+Fire("PLAYER_REGEN_DISABLED")
+Equal(tostring(handle.dragging) .. " " .. layout.stackX .. " " .. layout.stackY .. " " .. Spots(), "nil 0 -100 BOTTOM 0 -100 | TOP 0 -100",
+    "a fight starting mid-drag lets go where it is, before the game locks the bars")
+Fire("PLAYER_REGEN_ENABLED")
+-- Locked: the handle goes.
+B:SetUnlocked(false)
+Equal(tostring(S[handle].shown), "false", "locked: no handle")
+-- Unticked: the display again, the spot kept for next time.
+L:SetFreeStack(false)
+Equal(Spots() .. " " .. tostring(layout.stackX), "BOTTOM 0 -180 | TOP 0 -200 0", "unticked: round the display again, the spot kept")
+L:SetFreeStack(true)
+Equal(Spots(), "BOTTOM 0 -100 | TOP 0 -100", "ticked again: back where you put it")
+-- Kept over a reload, with the layout.
+saved = ForeverEnhancedCooldownManagerDB
+Environment(true)
+Display()
+ns = Load(saved)
+B, L = ns.Bars, ns.Layout
+layout = ns.LayoutData()
+Equal(tostring(layout.freeStack) .. " " .. layout.stackX .. " " .. layout.stackY .. " " .. Spots(), "true 0 -100 BOTTOM 0 -100 | TOP 0 -100",
+    "kept over a reload")
+-- Reset positions puts the stack's spot back too.
+B:ResetPositions()
+Equal(tostring(layout.stackX) .. " " .. tostring(layout.freeStack), "nil true", "Reset positions: the stack's spot goes, the tick stays")
+L:LineUp()
+Equal(Spots(), "BOTTOM 0 -80 | TOP 0 -100", "lined up again: where the display is, until the handle is dragged")
+-- Never in a fight: the tick waits.
+lockdown = true
+Equal(select(2, L:SetFreeStack(false)) .. " " .. tostring(layout.freeStack), "Finish combat first. true", "the tick waits for the fight to end")
+lockdown = false
+L:SetFreeStack(false)
+Equal(#printed - before, 0, "no errors")
+end)()
+
+-- Close up empty rows (Squirt, 6 Dec 2026) ---------------------------------------------------------
+-- Off by default. Ticked, out of a fight a row whose bar shows nothing right
+-- now takes no room and the rows past it move up, again as bars come and go.
+-- A fight puts every row back in its place as it starts (the aura bars can't
+-- move in one); should the game lock first, nothing moves till it ends.
+-- Never while unlocked; a shared row closes only while both bars are empty.
+;(function()
+Environment()
+Display()
+ns = Load({ useBars = true, prdSkin = false })
+B, L = ns.Bars, ns.Layout
+local before = #printed
+for _, name in ipairs({ "Moonfire", "Wrath", "Overpower" }) do B:Assign(name, "cd") end
+B:Assign("Attack", "util")
+L:Apply("pyramid")
+B:AddBar("util")
+B:Assign("Thorns", "util2")
+local layout = ns.LayoutData()
+local util2 = B:Get("util2")
+Equal(table.concat(layout.below, ",") .. " " .. At(util2), "util,util2,buff,debuff TOP 0 -136", "Utility 2 under Utility")
+-- Utility hidden out of combat: off, its row stays, a gap.
+B:SetOption("util", "outOfCombat", "hide")
+Equal(tostring(S[B:Get("util")].shown) .. " " .. At(util2), "false TOP 0 -136", "Utility hidden out of combat leaves a gap")
+local ok, message = L:SetCloseRows(true)
+Equal(tostring(ok) .. " " .. message .. " " .. At(util2) .. " " .. tostring(L:Closed("util")) .. " " .. tostring(L:Closed("util2")),
+    "true Empty rows close up out of combat. In a fight every row is back in its place. TOP 0 -100 true false",
+    "ticked: Utility's row closes and Utility 2 moves up")
+-- A fight: every row back in place as it starts, before the game locks the bars.
+Fire("PLAYER_REGEN_DISABLED")
+Equal(tostring(S[B:Get("util")].shown) .. " " .. At(util2) .. " " .. tostring(L:Closed("util")), "true TOP 0 -136 false",
+    "a fight: Utility shows and has its row, Utility 2 back under it")
+lockdown = true
+L:Stack()
+B:UpdateShown()
+Equal(At(util2), "TOP 0 -136", "nothing moves in the fight")
+lockdown = false
+Fire("PLAYER_REGEN_ENABLED")
+Equal(tostring(S[B:Get("util")].shown) .. " " .. At(util2), "false TOP 0 -100", "the fight over: closed up again")
+-- Locked by the game before the rows went back: they stay as they were.
+lockdown = true
+L:Stack()
+B:UpdateShown()
+Equal(At(util2) .. " " .. tostring(L:Closed("util")), "TOP 0 -100 true", "locked first: nothing moves half way")
+lockdown = false
+Fire("PLAYER_REGEN_ENABLED")
+-- An enemy targeted brings Utility back out of combat: its row opens.
+hostile, target = true, true
+Fire("PLAYER_TARGET_CHANGED")
+Equal(tostring(S[B:Get("util")].shown) .. " " .. At(util2), "true TOP 0 -136", "an enemy targeted: Utility shows, its row opens")
+hostile, target = false, false
+Fire("PLAYER_TARGET_CHANGED")
+Equal(At(util2), "TOP 0 -100", "and closes as it goes")
+-- Unlocked, every row shows to be arranged.
+B:SetUnlocked(true)
+Equal(At(util2), "TOP 0 -136", "unlocked: every row in its place")
+B:SetUnlocked(false)
+Equal(At(util2), "TOP 0 -100", "locked: closed up again")
+-- A shared row closes only while both its bars show nothing.
+L:Pair("util2")
+Equal(At(util2) .. " " .. ns.BarData("util").grow .. " " .. tostring(L.closedKey), "TOPLEFT 0 -100 left util buff debuff",
+    "Utility 2 sharing Utility's row: the row stays, laid out as a pair")
+L:Pair("util2")
+-- A Buffs bar with nothing on you: its row closes; a buff on you opens it.
+B:SetOption("util", "outOfCombat", "show")
+B:SetAura("buff", "Thorns", true)
+table.remove(layout.below, 3)
+table.insert(layout.below, 2, "buff")
+L:Stack()
+Equal(table.concat(layout.below, ",") .. " " .. At(B:Get("buff")) .. " " .. At(util2) .. " " .. tostring(L:Closed("buff")) .. " "
+    .. tostring(S[B.driver].events.UNIT_AURA == true), "util,buff,util2,debuff TOP 0 -136 TOP 0 -136 true true",
+    "Buffs with nothing on you: closed, Utility 2 up under Utility; your buffs heard for it")
+PlayerAuras[467] = true
+Fire("UNIT_AURA", "player")
+S[B.driver].scripts.OnUpdate(B.driver, 0)
+Equal(At(util2) .. " " .. tostring(L:Closed("buff")), "TOP 0 -172 false", "Thorns on you: Buffs' row opens")
+PlayerAuras[467] = nil
+Fire("UNIT_AURA", "player")
+S[B.driver].scripts.OnUpdate(B.driver, 0)
+Equal(At(util2), "TOP 0 -136", "and closes as it goes")
+-- The game not saying: the row stays.
+PlayerAuras[467] = SECRET
+Fire("UNIT_AURA", "player")
+S[B.driver].scripts.OnUpdate(B.driver, 0)
+Equal(At(util2), "TOP 0 -172", "an answer the game keeps secret: the row stays open")
+PlayerAuras[467] = nil
+Fire("UNIT_AURA", "player")
+S[B.driver].scripts.OnUpdate(B.driver, 0)
+-- Unticked: every row keeps its place again, your buffs no longer heard for it.
+ok, message = L:SetCloseRows(false)
+Equal(message .. " " .. At(util2) .. " " .. tostring(S[B.driver].events.UNIT_AURA == true), "Every row keeps its place again. TOP 0 -172 false",
+    "unticked: every row in its place")
+lockdown = true
+Equal(select(2, L:SetCloseRows(true)) .. " " .. tostring(layout.closeRows), "Finish combat first. false", "the tick waits for the fight to end")
+lockdown = false
+Equal(#printed - before, 0, "no errors")
+end)()
 
 -- A width of your own for the display (Layout page, a player's idea) -------------------------------
 -- Off by default. On, the display's bars are that wide, with or without a

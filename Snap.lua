@@ -72,10 +72,12 @@ local function Rect(frame)
     return { left = left, right = left + width * scale, bottom = bottom, top = bottom + height * scale }
 end
 
-local function Others(moving)
+-- (apart: frames moving with it, left out: Begin.)
+local function Others(moving, apart)
     local list = {}
+    apart = apart or {}
     for frame in pairs(tracked) do
-        if frame ~= moving and frame:IsShown() and not frame.gone then
+        if frame ~= moving and not apart[frame] and frame:IsShown() and not frame.gone then
             local rect = Rect(frame)
             if rect and rect.right > rect.left then list[#list + 1] = rect end
         end
@@ -183,7 +185,7 @@ local function Follow(_, delay)
         guide:Hide()
         return
     end
-    local _, _, lineX, lineY = S.Solve(rect, Others(frame), ns.Get("snapSize"))
+    local _, _, lineX, lineY = S.Solve(rect, Others(frame, S.apart), ns.Get("snapSize"))
     local n = 0
     if lineX then
         n = n + 1
@@ -198,7 +200,11 @@ local function Follow(_, delay)
 end
 
 -- A drag starting (after StartMoving): the grid and the guide line show.
-function S:Begin(frame)
+-- apart (a set of frames, or nil): ones that move with it once it's let go,
+-- so never lined up with (the bars in a stack whose handle is dragged:
+-- Layout.lua).
+function S:Begin(frame, apart)
+    self.apart = apart
     if not On() then return end
     self.moving = frame
     self:Refresh()
@@ -210,8 +216,8 @@ end
 -- A drag let go (after StopMovingOrSizing, before its spot is kept): the
 -- frame moved onto the line it lands on. Nothing while it's not ticked.
 function S:Finish(frame)
-    local was = self.moving
-    self.moving = nil
+    local was, apart = self.moving, self.apart
+    self.moving, self.apart = nil, nil
     if grid then
         grid.guide:SetScript("OnUpdate", nil)
         grid.guide:Hide()
@@ -221,7 +227,7 @@ function S:Finish(frame)
     local rect = Rect(frame)
     local x, y = frame:GetCenter()
     if not (rect and x and y) then return end
-    local dx, dy = S.Solve(rect, Others(frame), ns.Get("snapSize"))
+    local dx, dy = S.Solve(rect, Others(frame, apart), ns.Get("snapSize"))
     if dx == 0 and dy == 0 then return end
     local scale = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
     frame:ClearAllPoints()

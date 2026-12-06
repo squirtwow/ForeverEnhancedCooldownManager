@@ -481,6 +481,10 @@ function ns.BuildPulsePage(window, page, width)
     BuildTray(window, page, inner)
     BuildOptions(window, page, inner)
     BuildList(window, page, inner)
+    -- While it's off: "Cooldown pulse is off." and Tick it, the rest dimmed
+    -- (Theme.lua T:OffLine). Preview works either way, so it stays in full.
+    T:OffLine(window, page, { name = "Cooldown pulse", after = title, status = status, ticks = { page.master },
+        parts = { page.tray, page.options, page.styles, page.heading, page.about, page.panel } })
 
     function page:Refresh()
         if not P.STYLES[P.editing] then P.editing = "quick" end
@@ -490,6 +494,8 @@ function ns.BuildPulsePage(window, page, width)
         local elsewhere = P:Elsewhere()
         self.master:SetChecked(on)
         self.master:SetUsable(not elsewhere)
+        -- (Running in the other addon isn't off: its own line says where.)
+        self.off:Update(on or elsewhere)
         self.edit:SetSelected(editing)
         for _, slider in ipairs(self.sliders) do
             slider:SetShown(slider.style == nil or slider.style == editing)

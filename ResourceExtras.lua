@@ -6,6 +6,8 @@
 --   Queued swing cost: with Heroic Strike, Cleave, Maul or Raptor Strike
 --   waiting for your next swing, what it will cost sits as a dark band at the
 --   end of your power bar until the swing goes off.
+-- And Show queued spell (6 Dec 2026): the spell going off next, as an icon
+-- beside your own cast bar (below).
 -- Your health and power are hidden from addons, so nothing here ever reads,
 -- compares or works out a sum with them. The game reads them itself: through
 -- a colour curve, handing back a colour that goes straight onto the bar, and
@@ -110,8 +112,10 @@ end
 -- waiting swing on its button (IsCurrentAction, seen in a fight 28 Nov 2026:
 -- slot 109 while Heroic Strike waited) but not on the spell itself
 -- (C_Spell.IsCurrentSpell answered false then).
+-- The same look over your bars also keeps every spell on them, each once
+-- (spells: the IDs Show queued spell asks the game about, below).
 local MAX_SLOT = 180
-local slots, slotsDirty = {}, true
+local slots, spells, slotsDirty = {}, {}, true
 local function Call(api, ...)
     if type(api) ~= "function" then return nil end
     local ok, a, b = pcall(api, ...)
@@ -120,14 +124,17 @@ local function Call(api, ...)
 end
 local function FindSlots()
     slotsDirty = false
-    slots = {}
+    slots, spells = {}, {}
     local info = C_ActionBar and C_ActionBar.GetActionInfo or GetActionInfo
-    local ids = SwingIDs()
+    local ids, seen = SwingIDs(), {}
     for slot = 1, MAX_SLOT do
         local kind, id = Call(info, slot)
         if Open(kind) and Open(id) then
             if kind == "macro" then id = Call(GetMacroSpell, id) end
-            if Open(id) and type(id) == "number" and ids[id] then slots[#slots + 1] = { slot = slot, id = id } end
+            if Open(id) and type(id) == "number" then
+                if ids[id] then slots[#slots + 1] = { slot = slot, id = id } end
+                if (kind == "spell" or kind == "macro") and not seen[id] then seen[id], spells[#spells + 1] = true, id end
+            end
         end
     end
 end
@@ -205,6 +212,129 @@ local function ShowCost()
 end
 
 ---------------------------------------------------------------------------
+-- Queued spell (terninn's ask, Squirt's yes, 6 Dec 2026)
+---------------------------------------------------------------------------
+-- Off unless ticked (Show queued spell, beside Show queued swing cost): the
+-- spell that goes off next, as a small icon just right of your own cast bar.
+-- A spell the game holds for you while a cast or the global cooldown runs
+-- (IsCurrentSpell for a spell on your bars that isn't the one being cast,
+-- nor Attack, Auto Shot or one waiting for a target) comes first; else one
+-- waiting for your next swing (Queued(), as the cost's band). Only while your
+-- cast bar or swing timer is on (Cast bar page): it sits beside that bar,
+-- in a cast or between them. Driven by the game's events alone, heard only
+-- while ticked; nothing runs each frame.
+local ATTACK = 6603 -- current while you auto-attack
+local QUEUE_EVENTS = { "CURRENT_SPELL_CAST_CHANGED", "ACTIONBAR_UPDATE_STATE", "PLAYER_ENTERING_WORLD" }
+local QUEUE_UNIT_EVENTS = { "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED",
+    "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP" }
+local queue -- the icon, made the first time it shows
+
+-- Whether the game answers true for a spell (secret or no answer: false).
+local function Says(api, id)
+    local on = Call(api, id)
+    return Open(on) and on == true
+end
+
+local function NameOf(id)
+    local name = Call(C_Spell and C_Spell.GetSpellName, id)
+    if not Open(name) then return nil end
+    if type(name) ~= "string" then name = Call(GetSpellInfo, id) end
+    return Open(name) and type(name) == "string" and name or nil
+end
+
+-- The spell held for after the cast or the global cooldown, by ID, or nil.
+local function Held()
+    if slotsDirty then FindSlots() end
+    local targeting = Call(SpellIsTargeting)
+    if Open(targeting) and targeting then return nil end
+    local castName, _, _, _, _, _, _, _, castID = UnitCastingInfo("player")
+    local channelName, _, _, _, _, _, _, channelID = UnitChannelInfo("player")
+    local busy = {}
+    for _, v in ipairs({ castID, channelID }) do
+        if Open(v) and type(v) == "number" then busy[v] = true end
+    end
+    local busyName = {}
+    for _, v in ipairs({ castName, channelName }) do
+        if Open(v) and type(v) == "string" then busyName[v] = true end
+    end
+    local current = C_Spell and C_Spell.IsCurrentSpell or IsCurrentSpell
+    local repeating = C_Spell and C_Spell.IsAutoRepeatSpell or IsAutoRepeatSpell
+    local swings = SwingIDs()
+    for _, id in ipairs(spells) do
+        if id ~= ATTACK and not busy[id] and not swings[id] and Says(current, id) and not Says(repeating, id) then
+            local name = NameOf(id)
+            if not (name and busyName[name]) then return id end
+        end
+    end
+    return nil
+end
+
+local function QueueIcon()
+    if queue then return queue end
+    queue = CreateFrame("Frame", nil, UIParent)
+    queue.edge = queue:CreateTexture(nil, "BACKGROUND")
+    queue.edge:SetPoint("TOPLEFT", -1, 1)
+    queue.edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    queue.edge:SetColorTexture(0, 0, 0, 1)
+    queue.icon = queue:CreateTexture(nil, "ARTWORK")
+    queue.icon:SetAllPoints()
+    if ns.Style and ns.Style.Zoom then ns.Style:Zoom(queue.icon) end
+    queue:Hide()
+    X.queue = queue
+    return queue
+end
+
+local function HideQueue()
+    if queue then
+        queue:Hide()
+        queue.id = nil
+    end
+end
+
+-- Shows the next spell beside your cast bar, or nothing.
+local function ShowNext()
+    local row = ns.CastBar and ns.CastBar.row
+    if not (ns.Get("queuedSpell") and row and row:IsShown()) then return HideQueue() end
+    local id = Held() or Queued()
+    local texture = id and Call(C_Spell and C_Spell.GetSpellTexture or GetSpellTexture, id)
+    if not Open(texture) or not texture then return HideQueue() end
+    local q = QueueIcon()
+    local size = Number(row:GetHeight()) or 18
+    if size < 12 then size = 12 end
+    q:SetSize(size, size)
+    q:ClearAllPoints()
+    q:SetPoint("LEFT", row, "RIGHT", 4, 0)
+    q.icon:SetTexture(texture)
+    q.id = id
+    q:Show()
+end
+
+local queueWatch = CreateFrame("Frame")
+queueWatch:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_LOGIN" then return X:Queue() end
+    local ok = pcall(ShowNext)
+    if not ok then HideQueue() end
+end)
+queueWatch:RegisterEvent("PLAYER_LOGIN")
+local listening = false
+
+-- Its events heard while ticked, and the icon as things are now.
+function X:Queue()
+    local want = ns.Get("queuedSpell") == true
+    if want ~= listening then
+        listening = want
+        for _, event in ipairs(QUEUE_EVENTS) do
+            pcall(want and queueWatch.RegisterEvent or queueWatch.UnregisterEvent, queueWatch, event)
+        end
+        for _, event in ipairs(QUEUE_UNIT_EVENTS) do
+            if want then pcall(queueWatch.RegisterUnitEvent, queueWatch, event, "player") else pcall(queueWatch.UnregisterEvent, queueWatch, event) end
+        end
+    end
+    local ok = pcall(ShowNext)
+    if not ok then HideQueue() end
+end
+
+---------------------------------------------------------------------------
 -- Driving it
 ---------------------------------------------------------------------------
 
@@ -239,4 +369,5 @@ function X:Refresh()
     if ns.Resource and ns.Resource.Apply then pcall(ns.Resource.Apply, ns.Resource) end
     PaintAll()
     if not ns.Get("prdQueued") then Hide() end
+    self:Queue()
 end

@@ -9,6 +9,9 @@
 -- with my bars, on its page: ns.TOTEM_ROW), placed like a bar's but with its
 -- own size and icons across, set on its page. Two bars can share a row, side
 -- by side (layout.beside), and a layout of your own can be saved by name.
+-- The stack can also have a spot of its own, moved by a handle (Move the
+-- stack on its own), and rows showing nothing can close up out of a fight
+-- (Close up empty rows).
 local _, ns = ...
 
 local L = {}
@@ -370,11 +373,183 @@ local function Upright(span)
     if ns.Resource and ns.Resource.PlaceVertical then ns.Resource:PlaceVertical(span) end
 end
 
+-- Move the stack on its own (a Discord player who plays with the display
+-- switched off, 6 Dec 2026; Layout page, off unless ticked): once its handle
+-- has been dragged, the rows stack round a spot of the addon's own
+-- (layout.stackX and stackY, from the middle of the screen) instead of the
+-- display, which is no part of the stack then: no room is kept for it, only
+-- for combo points staying up in its spot (Resource.lua R:AwayRoom), which
+-- go with it, your cast bar under them as before. Until the handle is first
+-- dragged (or after Reset positions) the stack sits where it always has.
+-- Blizzard's display is only ever read, as before; the handle and the rows
+-- are the addon's own frames.
+local function Own(layout, display)
+    if not (layout.freeStack and layout.stackX and layout.stackY) then return display end
+    local edge = display.edge or 0
+    local room = ns.Resource and ns.Resource:AwayRoom()
+    return { x = layout.stackX, y = layout.stackY, width = display.width, height = room and room + 2 * edge or 0,
+        edge = edge, off = true, own = true }
+end
+
+-- The stack's handle: a small gold box of the addon's own, over the middle
+-- of the stack, while the bars are unlocked and the tick is on. Dragged like
+-- a bar's mover, and through Snap to grid the same way (Snap.lua), lined up
+-- with anything but the stack's own frames, which follow it once it's let
+-- go. Never in a fight (the Buffs and Debuffs bars can't move then).
+local HANDLE_W, HANDLE_H = 128, 28
+local handle
+
+-- The stack's own frames, which move with the handle (left out of Snap to
+-- grid's lines while it's dragged).
+local function Stacked()
+    local set = {}
+    for _, key in ipairs(L:Rows()) do
+        local bar = key ~= ns.TOTEM_ROW and ns.Bars:Get(key)
+        if bar then set[bar] = true end
+    end
+    if L.totemsPlaced and ns.Totems and ns.Totems.bar then set[ns.Totems.bar] = true end
+    local cast = ns.CastBar and ns.CastBar.row
+    if cast and not ns.Get("castFree") and not ns.Get("castNative") then set[cast] = true end
+    return set
+end
+
+-- Lets go of the handle, where it is now: the stack's spot kept and the
+-- rows moved there.
+local function DropHandle()
+    if not (handle and handle.dragging) then return end
+    handle.dragging = nil
+    handle:StopMovingOrSizing()
+    if handle.SetUserPlaced then handle:SetUserPlaced(false) end
+    if ns.Snap then ns.Snap:Finish(handle) end
+    local x, y = handle:GetCenter()
+    local cx, cy = UIParent:GetCenter()
+    if x and y and cx and cy then
+        local layout = ns.LayoutData()
+        layout.stackX, layout.stackY = math.floor(x - cx + .5), math.floor(y - cy + .5)
+    end
+    L:Stack()
+    if ns.window and ns.window:IsShown() then ns.window:Refresh() end
+end
+
+local function MakeHandle()
+    handle = CreateFrame("Frame", nil, UIParent)
+    handle:SetSize(HANDLE_W, HANDLE_H)
+    -- Over the bars and their movers, so it can be caught where they meet.
+    handle:SetFrameStrata("HIGH")
+    handle:SetMovable(true)
+    handle:SetClampedToScreen(true)
+    handle:EnableMouse(true)
+    handle:RegisterForDrag("LeftButton")
+    -- A solid purple box with a white edge, so it stands out over the
+    -- blue bar movers and a yellow energy bar (Squirt, 6 Dec: the first,
+    -- see-through gold one was hard to see).
+    handle.edge = handle:CreateTexture(nil, "BACKGROUND")
+    handle.edge:SetAllPoints()
+    handle.edge:SetColorTexture(1, 1, 1, 1)
+    handle.fill = handle:CreateTexture(nil, "BORDER")
+    handle.fill:SetPoint("TOPLEFT", 2, -2)
+    handle.fill:SetPoint("BOTTOMRIGHT", -2, 2)
+    handle.fill:SetColorTexture(.42, .27, .85, 1)
+    handle.label = handle:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    handle.label:SetPoint("CENTER")
+    handle.label:SetText("Drag to move stack")
+    handle:SetScript("OnDragStart", function(self)
+        if InCombatLockdown() then return end
+        self.dragging = true
+        self:StartMoving()
+        if ns.Snap then ns.Snap:Begin(self, Stacked()) end
+    end)
+    handle:SetScript("OnDragStop", DropHandle)
+    -- Hidden mid-drag (the bars locked), it's let go where it is.
+    handle:SetScript("OnHide", DropHandle)
+    handle:Hide()
+    L.handle = handle
+end
+
+-- Shown over the stack's middle while it's wanted; made the first time.
+local function ShowHandle(layout, display)
+    local want = layout ~= nil and layout.freeStack and display ~= nil and ns.Bars:IsUnlocked()
+    if not want then
+        if handle then handle:Hide() end
+        return
+    end
+    if not handle then MakeHandle() end
+    if not handle.dragging then
+        handle:ClearAllPoints()
+        handle:SetPoint("CENTER", UIParent, "CENTER", display.x, display.y)
+    end
+    handle:Show()
+end
+
+-- Close up empty rows (Squirt, 6 Dec 2026: a big gap between Cooldowns and a
+-- new Cooldowns 2, from the bars between them showing nothing; Layout page,
+-- off unless ticked): out of a fight a row whose bars show nothing right now
+-- (Bars.lua B:Empty: no debuffs on your target, Hide out of combat, every
+-- icon hidden with Close up gaps) takes no room, and the rows past it close
+-- up. Read again as bars come and go (B:UpdateShown, your buffs changing,
+-- a weapon enchant), never polled. In a fight every row is back in its
+-- place: the Buffs and Debuffs bars hold the game's aura containers, which
+-- can't move then, so the full stack is put back just as the fight starts
+-- (PLAYER_REGEN_DISABLED, before the game locks them), and a bar lighting up
+-- in the fight already has its room. Should the game have locked them
+-- first, the rows stay exactly as they were till it ends, so nothing moves
+-- half way. A row of two bars closes only while both show nothing; the
+-- Totems bar's always shows its four. The bars in a closed row stay where
+-- the row was, out of sight, so nothing is laid out again as it opens.
+local NONE = {}
+local closedSet = NONE
+L.closedKey = "" -- the closed rows' bars, for telling a change
+local fighting = false
+
+local function Closing(layout)
+    if not layout.closeRows or ns.Bars:Arranging() then return NONE, "" end
+    if InCombatLockdown() then return closedSet, L.closedKey end
+    if fighting then return NONE, "" end
+    local set, names = {}, {}
+    for _, place in ipairs({ "above", "below" }) do
+        for _, key in ipairs(layout[place]) do
+            if key ~= ns.TOTEM_ROW and In(layout, key) and ns.Bars:Empty(key) then
+                set[key] = true
+                names[#names + 1] = key
+            end
+        end
+    end
+    return set, table.concat(names, " ")
+end
+
+-- Whether the tick is on and your bars are stacked (Bars.lua hears your
+-- buffs for it).
+function L:ClosesUp()
+    local layout = ns.SavedLayout()
+    return type(layout) == "table" and layout.closeRows == true and self:Active()
+end
+
+-- Whether a row is closed now. For the tests.
+function L:Closed(key)
+    return closedSet[key] == true
+end
+
+-- A bar came or went (Bars.lua): the rows stacked again when that changes
+-- which are closed. Nothing while the tick is off.
+function L:Reclose()
+    local saved = ns.SavedLayout()
+    if self.reclosing or type(saved) ~= "table" or not (saved.closeRows == true or self.closedKey ~= "") then return end
+    if not self:Active() then return end
+    local _, key = Closing(ns.LayoutData())
+    if key == self.closedKey then return end
+    self.reclosing = true
+    local ok, err = pcall(self.Stack, self)
+    self.reclosing = nil
+    if not ok then error(err, 0) end
+end
+
 function L:Stack()
     -- Combo points onto the display or off it first, should it have just
     -- been switched on or off.
     if ns.Resource then ns.Resource:Rehome() end
     if not self:Active() then
+        closedSet, self.closedKey = NONE, ""
+        ShowHandle(nil)
         if ns.Resource then ns.Resource:Match() end
         if ns.CastBar then ns.CastBar:Place() end
         LetGo()
@@ -391,6 +566,13 @@ function L:Stack()
     -- (Never seen: under the middle, with room for combo points away from it.)
     display = display or { x = 0, y = FALLBACK_Y, width = self:MatchWidth() or 0,
         height = ns.Resource and ns.Resource:AwayRoom() or 0, edge = 0 }
+    -- Move the stack on its own: its own spot, once its handle's been dragged.
+    display = Own(layout, display)
+    ShowHandle(layout, display)
+    -- Close up empty rows: the rows taking no room now.
+    local closed
+    closed, self.closedKey = Closing(layout)
+    closedSet = closed
     if ns.Resource then ns.Resource:PlaceAway(display) end
     -- Each bar grows away from the display; laid out again if that changed.
     local function Grow(key, grow, wrap)
@@ -465,9 +647,22 @@ function L:Stack()
         Across(span, display.x, wide)
         return math.max(B:Get(line[1]):GetHeight(), B:Get(line[2]):GetHeight()) + names
     end
+    -- A closed row (Close up empty rows): its bars placed where it is, as
+    -- ever, but it takes no room and its width isn't taken into the edges.
+    local function Shut(line)
+        return line[1] ~= ns.TOTEM_ROW and closed[line[1]] == true and (line[2] == nil or closed[line[2]] == true)
+    end
+    local function Row(line, edge, wrap, at)
+        if not Shut(line) then return Line(line, edge, wrap, at) end
+        local kept = span
+        span = Span(display, gap)
+        Line(line, edge, wrap, at)
+        span = kept
+        return nil
+    end
     local above = Lines(layout, "above")
     for i = #above, 1, -1 do
-        local room = Line(above[i], "BOTTOM", "up", y)
+        local room = Row(above[i], "BOTTOM", "up", y)
         if room then
             span.top = y + room
             y = y + room + gap
@@ -478,7 +673,7 @@ function L:Stack()
     span.bottom = bottom
     y = bottom - gap
     for _, line in ipairs(Lines(layout, "below")) do
-        local room = Line(line, "TOP", "down", y)
+        local room = Row(line, "TOP", "down", y)
         if room then
             span.bottom = y - room
             y = y - room - gap
@@ -636,6 +831,34 @@ function L:SetSpacing(spacing)
     for _, key in ipairs(ns.BAR_KEYS) do ns.BarData(key).spacing = layout.spacing end
     ns.Bars:Rebuild()
     return true
+end
+
+-- Move the stack on its own, ticked or not (Layout page). Its spot is kept
+-- either way, for when it's ticked again. True, and what to do next.
+function L:SetFreeStack(on)
+    if InCombatLockdown() then return false, "Finish combat first." end
+    ns.LayoutData().freeStack = on and true or false
+    self:Stack()
+    if not on then return true, "Your rows stack round the resource display again." end
+    if not self:Active() then return true, "Line up your bars first, then Unlock bars and drag the purple stack handle." end
+    return true, "Unlock bars and drag the purple stack handle to move your rows."
+end
+
+-- Reset positions (Bars.lua): the stack's own spot goes, so it sits where
+-- the display is again until its handle is dragged.
+function L:HomeStack()
+    local layout = ns.LayoutData()
+    if layout then layout.stackX, layout.stackY = nil, nil end
+end
+
+-- Close up empty rows, ticked or not (Layout page). True, and what it does.
+function L:SetCloseRows(on)
+    if InCombatLockdown() then return false, "Finish combat first." end
+    ns.LayoutData().closeRows = on and true or false
+    ns.Bars:HearAuras() -- (your buffs heard for it while it's on)
+    self:Stack()
+    if not on then return true, "Every row keeps its place again." end
+    return true, "Empty rows close up out of combat. In a fight every row is back in its place."
 end
 
 -- How many icons fit across a row.
@@ -932,12 +1155,22 @@ function L:Start()
     if self.started then return end
     self.started = true
     local events = CreateFrame("Frame")
-    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ADDON_LOADED",
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "ADDON_LOADED",
         "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "CVAR_UPDATE" }) do
         events:RegisterEvent(event)
     end
     events:SetScript("OnEvent", function(_, event, name)
+        if event == "PLAYER_REGEN_DISABLED" then
+            -- A fight starting, just before the game locks the aura bars:
+            -- the stack's handle let go where it is, and every closed row
+            -- back in its place (Close up empty rows).
+            fighting = true
+            DropHandle()
+            if L.closedKey ~= "" then L:Stack() end
+            return
+        end
         if event == "PLAYER_REGEN_ENABLED" then
+            fighting = false
             if ns.Resource and ns.Resource.pendingMatch then
                 ns.Resource:Match()
                 -- Without a layout, the cast bar takes the display's new width too.
@@ -947,6 +1180,8 @@ function L:Start()
                 L.pending = nil
                 L:Stack()
             end
+            -- Close up empty rows: the rows showing nothing close up again.
+            L:Reclose()
         elseif event == "CVAR_UPDATE" then
             -- The display switched on or off in Options: the rows make room
             -- or close up.

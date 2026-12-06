@@ -802,8 +802,9 @@ local function Environment(keepCVars)
             end
             return aura
         end,
+        -- (Added logs "add ...", Removed "ends ...": Sound when the buff ends.)
         AddAuraSound = function(trigger, info)
-            assert(trigger == 0, "the Added trigger")
+            assert(trigger == 0 or trigger == 2, "the Added or Removed trigger")
             assert(type(info) == "table" and type(info.unitToken) == "string" and type(info.spellID) == "number", "a unit and a spell ID")
             local throttle = info.throttleSeconds
             assert(throttle == nil or (type(throttle) == "number" and throttle >= 0 and throttle <= 5), "a throttle of 0 to 5 seconds")
@@ -811,7 +812,7 @@ local function Environment(keepCVars)
                 AuraSoundCalls[#AuraSoundCalls + 1] = ("refused %s %d%s"):format(info.unitToken, info.spellID, lockdown and " fight" or "")
                 error(AuraSoundRefuse)
             end
-            AuraSoundCalls[#AuraSoundCalls + 1] = ("add %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
+            AuraSoundCalls[#AuraSoundCalls + 1] = ((trigger == 2 and "ends" or "add") .. " %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
                 tostring(info.soundFileID or info.soundFileName), tostring(info.outputChannel), tostring(throttle), lockdown and " fight" or "")
             NextAuraSound = NextAuraSound + 1
             return NextAuraSound

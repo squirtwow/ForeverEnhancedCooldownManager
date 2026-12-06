@@ -1583,6 +1583,45 @@ function F:Check(bar)
     return changed
 end
 
+-- Close up empty rows (Layout.lua, Layout page): whether anything on the bar
+-- is in sight now, read out of a fight only. Its greyed spots (missing ones
+-- greyed, or Only show missing / Only when missing while one's missing, as
+-- last read) and your debuffs on yourself always count. A bar watching your
+-- target counts while you have one you can attack (or Keep them greyed with
+-- no target): out of a fight your debuffs on it aren't read, so its row
+-- stays then. Otherwise each packed entry is asked whether it's on you (or
+-- your pet), and any the game won't answer counts as lit, so a row never
+-- closes over something that shows.
+function F:Lit(bar)
+    if not (bar and bar.holders) then return false end
+    if self:SelfOn(bar) then return true end
+    if (bar.count or 0) == 0 then return false end
+    local data, unit = bar.data, ns.AuraUnit(bar.key)
+    if unit == "target" then
+        if self:KeepGreyed(data) then return true end
+        local there = UnitExists("target")
+        if not Open(there) then return true end
+        if there and self:Anyone(bar.key, data) then return true end
+        local hostile = there and UnitCanAttack("player", "target")
+        if not Open(hostile) then return true end
+        return hostile and true or false
+    end
+    if self:Fixed(data) then return true end
+    local readable = Readable()
+    for i = 1, bar.count do
+        if self:Hides(bar, i) then
+            if not (bar.up and bar.up[i]) then return true end
+        elseif bar.imbues and bar.imbues[i] then
+            if EnchantOn(bar.imbues[i]) ~= false then return true end
+        else
+            local ids, on = bar.slotIDs and bar.slotIDs[i], nil
+            if readable and ids then on = OnYou(ids, unit) end
+            if on ~= false then return true end
+        end
+    end
+    return false
+end
+
 -- Whether entry i has a spot on the bar now: always with missing ones
 -- greyed; with Only show missing, or ticked Only when missing, while it's
 -- missing, and every one while the bars are arranged (unlocked, or in Edit
@@ -2587,14 +2626,26 @@ end
 -- a reload. All of ours are let go of as you log out or reload, and the IDs
 -- the game gave are saved (Core.lua ns.SaveAuraSounds), so the next load lets
 -- go of any the game still holds too. Every call through pcall.
+-- Sound when the buff ends (a player's idea, 6 Dec 2026) goes the same way,
+-- on the game's Removed trigger: what's wanted is keyed by trigger as well
+-- as unit and spell ("unit:spellID" as it lands, "unit:spellID:removed" as
+-- it goes), so one spell's two sounds never stand in for each other, and
+-- letting one go keeps the other.
 local SOUND_OWNERS = { "bars", "procs" } -- the first wins a spell both want
+local ENDS = ":removed" -- what a sound as the aura goes adds to its key
 local auraSounds = { owners = {}, live = {}, applied = nil, pending = false, barsLate = false, ready = false, refused = 0, error = nil,
-    mine = {}, held = {}, seen = {}, known = {}, played = {}, fresh = true }
+    mine = {}, held = {}, seen = {}, known = {}, played = {}, gone = {}, fresh = true }
 
 -- Whether the game has the aura sounds.
 function F:CanSound()
     local api = C_UnitAuras
     return type(api) == "table" and type(api.AddAuraSound) == "function" and type(api.RemoveAuraSound) == "function"
+end
+
+-- Whether it can also play one as an aura goes (its Removed trigger).
+function F:CanEndSound()
+    local triggers = Enum and Enum.UnitAuraSoundTrigger
+    return self:CanSound() and type(triggers) == "table" and type(triggers.Removed) == "number"
 end
 
 -- Every one of ours let go of.
@@ -2665,12 +2716,15 @@ function F:ApplySounds()
     LetGo() -- every one of ours goes first
     auraSounds.refused, auraSounds.error = 0, nil
     local api = C_UnitAuras
-    local trigger = Enum and Enum.UnitAuraSoundTrigger and Enum.UnitAuraSoundTrigger.Added or 0
+    local triggers = Enum and Enum.UnitAuraSoundTrigger
+    local added = triggers and triggers.Added or 0
+    local removed = self:CanEndSound() and triggers.Removed or nil
     local ids = {}
     for _, at in ipairs(keys) do
-        local unit, spell = at:match("^(%a+):(%d+)$")
+        local unit, spell, ends = at:match("^(%a+):(%d+)(.*)$")
+        local trigger = ends == "" and added or ends == ENDS and removed or nil
         local file = ns.Pulse and ns.Pulse.SOUND_FILES[wanted[at]]
-        if unit and file then
+        if unit and file and trigger then
             local ok, id = pcall(api.AddAuraSound, trigger, { unitToken = unit, spellID = tonumber(spell), soundFileID = file,
                 outputChannel = channel, throttleSeconds = 1 })
             if ok and Open(id) and type(id) == "number" then
@@ -2716,9 +2770,11 @@ end
 -- in a fight, when nothing can be registered. None while Use my bars is
 -- off, for a bar taken out of your layout, for a weapon enchant (no aura's),
 -- or for an entry not for this character. (Bars.lua's Rebuild asks again
--- after every change.) A buff ticked Mine only isn't given to the game: its
--- IDs go to auraSounds.mine, played by the addon itself (F:MineHeard), and
--- are held back from the procs' too (SoundsWanted).
+-- after every change.) Sound when the buff ends the same, each ID's key
+-- ending in ENDS (the game's Removed trigger). A buff ticked Mine only isn't
+-- given to the game, either sound: its IDs go to auraSounds.mine (id -> {
+-- sound as it lands, sound as it goes }), played by the addon itself
+-- (F:MineHeard), and are held back from the procs' too (SoundsWanted).
 function F:BarSounds()
     if InCombatLockdown() then
         auraSounds.barsLate = true
@@ -2728,11 +2784,16 @@ function F:BarSounds()
     auraSounds.barsLate = false
     local wanted, mine, held = {}, {}, {}
     if ns.Bars:Enabled() and self:CanSound() then
+        local canEnd = self:CanEndSound()
         for _, key in ipairs(ns.BAR_KEYS) do
             local aura = ns.AURA_BARS[key]
             if aura and not (ns.Layout and ns.Layout:IsHidden(key)) then
-                local set, names = ns.AuraSounds(key), {}
-                for name in pairs(set) do names[#names + 1] = name end
+                local sets, names, listed = { ns.AuraSounds(key), canEnd and ns.EndSounds(key) or {} }, {}, {}
+                for _, set in ipairs(sets) do
+                    for name in pairs(set) do
+                        if not listed[name] then listed[name], names[#names + 1] = true, name end
+                    end
+                end
                 table.sort(names)
                 for _, name in ipairs(names) do
                     local found = ns.Spells:Find(name)
@@ -2741,10 +2802,21 @@ function F:BarSounds()
                         -- (A Pet Buffs bar's sounds are for your pet: ns.AuraUnit.)
                         local unit = ns.AuraUnit(key) or aura.unit
                         local own = unit == "player" and ns.BAR_KIND[key] == "buff" and ns.Ticked("mineOnly", key, name)
-                        for _, id in ipairs(found.ids) do
-                            local at = unit .. ":" .. id
-                            if wanted[at] == nil and not held[at] then
-                                if own then mine[id], held[at] = set[name], true else wanted[at] = set[name] end
+                        -- (1: as it lands; 2: as it goes.)
+                        for slot, set in ipairs(sets) do
+                            local sound = set[name]
+                            if sound then
+                                for _, id in ipairs(found.ids) do
+                                    local at = unit .. ":" .. id .. (slot == 2 and ENDS or "")
+                                    if wanted[at] == nil and not held[at] then
+                                        if own then
+                                            mine[id] = mine[id] or {}
+                                            mine[id][slot], held[at] = sound, true
+                                        else
+                                            wanted[at] = sound
+                                        end
+                                    end
+                                end
                             end
                         end
                     end
@@ -2767,6 +2839,9 @@ end
 -- fight only: in one your buffs are secret, so it stays silent, and what
 -- landed meanwhile is read quietly as it ends, never played late. A spell
 -- just ticked is read quietly first, so a buff already on you doesn't play.
+-- Sound when the buff ends the same way: once yours is gone (none on you,
+-- or only another player's), its sound plays, out of a fight only, each
+-- spell at most once a second; one that went in a fight isn't played late.
 -- Heard only while an entry is ticked.
 local MINE_EVENTS = { "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }
 
@@ -2774,7 +2849,9 @@ function F:MineEar()
     local ear, want = auraSounds.ear, next(auraSounds.mine) ~= nil
     -- (Spells no longer ticked are forgotten, so ticked again they start quiet.)
     for id in pairs(auraSounds.known) do
-        if not auraSounds.mine[id] then auraSounds.known[id], auraSounds.seen[id], auraSounds.played[id] = nil, nil, nil end
+        if not auraSounds.mine[id] then
+            auraSounds.known[id], auraSounds.seen[id], auraSounds.played[id], auraSounds.gone[id] = nil, nil, nil, nil
+        end
     end
     if not want then
         if ear and auraSounds.hearing then
@@ -2804,8 +2881,9 @@ function F:MineEar()
 end
 
 -- Reads each Mine only spell on you and plays the sound of any of yours that
--- has newly landed. quiet: read only (a fight just ended). Nothing is read
--- while the game keeps your buffs secret; the next read is then quiet.
+-- has newly landed, or the end sound of any of yours that has gone. quiet:
+-- read only (a fight just ended). Nothing is read while the game keeps your
+-- buffs secret; the next read is then quiet.
 function F:MineHeard(quiet)
     if not Readable() then
         auraSounds.fresh = true
@@ -2817,7 +2895,7 @@ function F:MineHeard(quiet)
     local get = type(auras) == "table" and auras.GetPlayerAuraBySpellID
     if type(get) ~= "function" then return end
     local now, rung = GetTime(), {}
-    for id, sound in pairs(auraSounds.mine) do
+    for id, sounds in pairs(auraSounds.mine) do
         local ok, aura = pcall(get, id)
         if ok and Open(aura) then
             -- What's on you for it: false for none or another player's, else
@@ -2829,9 +2907,16 @@ function F:MineHeard(quiet)
             end
             local before, known = auraSounds.seen[id], auraSounds.known[id]
             auraSounds.seen[id], auraSounds.known[id] = mark, true
-            local last = auraSounds.played[id]
-            if mark and mark ~= before and known and not quiet and not rung[sound] and not (last and now - last < 1) then
-                rung[sound], auraSounds.played[id] = true, now
+            -- Landed (a new one of yours), or gone (yours was there, now isn't).
+            local sound, times
+            if mark and mark ~= before then
+                sound, times = sounds[1], auraSounds.played
+            elseif not mark and before then
+                sound, times = sounds[2], auraSounds.gone
+            end
+            local last = times and times[id]
+            if sound and known and not quiet and not rung[sound] and not (last and now - last < 1) then
+                rung[sound], times[id] = true, now
                 if ns.Pulse then ns.Pulse:PlaySound(sound) end
             end
         end
@@ -2853,6 +2938,10 @@ function F:SoundReport()
         if ns.AURA_BARS[key] then
             for name, sound in pairs(ns.AuraSounds(key)) do
                 ticked[#ticked + 1] = key .. " " .. name .. " " .. sound .. (ns.Ticked("mineOnly", key, name) and " mine only" or "")
+            end
+            -- (Sound when the buff ends: "ends" before its sound.)
+            for name, sound in pairs(ns.EndSounds(key)) do
+                ticked[#ticked + 1] = key .. " " .. name .. " ends " .. sound .. (ns.Ticked("mineOnly", key, name) and " mine only" or "")
             end
         end
     end

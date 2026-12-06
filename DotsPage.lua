@@ -283,6 +283,30 @@ local function BuildOptions(window, page, inner)
             end
             return "Out of combat. It comes back in full in combat, with an enemy targeted, and while this page is open."
         end)
+    -- Where the list sits, with Move and Reset (Dots.lua D:StartMove), as the
+    -- Totems bar's page has.
+    local place = T:Text(options, "GameFontHighlight")
+    place:SetPoint("TOPLEFT", COLUMN, -206)
+    place:SetText("Place")
+    local move = T:Button(options, "Move", 80, 22)
+    move:SetPoint("TOPLEFT", COLUMN + LABEL, -202)
+    move:SetScript("OnClick", function()
+        local ok, why = D:StartMove()
+        if not ok then
+            window:Say(why)
+            window:Refresh()
+        end
+    end)
+    window:Hint(move, "Hides this window and shows a box over the list. Drag it where you want it, then click Done.")
+    local reset = T:Button(options, "Reset", 80, 22)
+    reset:SetPoint("LEFT", move, "RIGHT", 8, 0)
+    reset:SetScript("OnClick", function()
+        D:ResetPlace()
+        window:Say("The list is back where it started.")
+        window:Refresh()
+    end)
+    window:Hint(reset, "Puts the list back where it started, under the middle of the screen.")
+    page.place, page.move, page.reset = place, move, reset
 end
 
 -- The two things a player has to be told in plain words, not hidden in a
@@ -383,6 +407,9 @@ function ns.BuildDotsPage(window, page, width)
     BuildOptions(window, page, inner)
     BuildColours(window, page, inner)
     BuildNotes(page, inner)
+    -- While it's off: "DoTs is off." and Tick it (Theme.lua T:OffLine). The
+    -- page greys its own parts already (Refresh).
+    T:OffLine(window, page, { name = "DoTs", after = title, status = status, ticks = { page.master } })
     -- In full while the page is open, as the Totems bar is (Dots.lua PageOpen).
     page:HookScript("OnShow", function() D:PageOpen(true) end)
     page:HookScript("OnHide", function() D:PageOpen(false) end)
@@ -390,6 +417,7 @@ function ns.BuildDotsPage(window, page, width)
     function page:Refresh()
         local on = D:On()
         self.master:SetChecked(on)
+        self.off:Update(on)
         for _, name in ipairs({ "band", "line", "skull", "list", "numbers", "timer", "procs", "others", "nameplates",
             "amber" }) do
             self[name]:SetChecked(ns.Get(self[name].key) == true)
@@ -428,6 +456,13 @@ function ns.BuildDotsPage(window, page, width)
         self.grow:SetUsable(list)
         self.wrap:SetUsable(list)
         self.outOfCombat:SetUsable(on)
+        -- Move needs the rows to drag; Reset only while it was moved.
+        for _, button in ipairs({ self.move, self.reset }) do
+            local lit = list and (button ~= self.reset or D:Moved())
+            button:SetEnabled(lit)
+            button:SetMotionScriptsWhileDisabled(true)
+            button:SetAlpha(lit and 1 or .35)
+        end
         -- Choose spells follows the master tick, not the list: a spell
         -- unticked there is left out of the band as well as the rows (it is
         -- taken off our clock altogether, Dots.lua D:Wanted), so it still

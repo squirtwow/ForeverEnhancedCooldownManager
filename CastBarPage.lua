@@ -396,6 +396,12 @@ function ns.BuildCastBarPage(window, page, width)
     local KEEPS_ROOM = "It keeps its room between casts, since the Buffs and Debuffs bars can't move in a fight."
     about:SetText("It sits right under your resource display, and in a layout the rows go under it. " .. KEEPS_ROOM)
     page.about = about
+    -- While the cast bar and the swing timer are both off: "The cast bar is
+    -- off." and Tick it, which ticks the cast bar's tick; the rest dimmed,
+    -- both ticks in full (Theme.lua T:OffLine). The preview bars dim on
+    -- their own (Refresh).
+    T:OffLine(window, page, { name = "The cast bar", after = title, status = status, ticks = { shown, swings },
+        parts = { options } })
 
     local function Paint(choice, label, key, default)
         local picked = ns.Get(key)
@@ -405,6 +411,7 @@ function ns.BuildCastBarPage(window, page, width)
 
     function page:Refresh()
         local casts, swinging = ns.Get("castBar"), ns.Get("swingTimer")
+        self.off:Update(casts or swinging)
         local over = ns.Get("castAbove") and true or false
         local where = over and "above" or "under"
         local dragged = ns.Get("castFree") and true or false

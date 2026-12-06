@@ -793,8 +793,9 @@ local function Environment(keepCVars)
             end
             return aura
         end,
+        -- (Added logs "add ...", Removed "ends ...": Sound when the buff ends.)
         AddAuraSound = function(trigger, info)
-            assert(trigger == 0, "the Added trigger")
+            assert(trigger == 0 or trigger == 2, "the Added or Removed trigger")
             assert(type(info) == "table" and type(info.unitToken) == "string" and type(info.spellID) == "number", "a unit and a spell ID")
             local throttle = info.throttleSeconds
             assert(throttle == nil or (type(throttle) == "number" and throttle >= 0 and throttle <= 5), "a throttle of 0 to 5 seconds")
@@ -802,7 +803,7 @@ local function Environment(keepCVars)
                 AuraSoundCalls[#AuraSoundCalls + 1] = ("refused %s %d%s"):format(info.unitToken, info.spellID, lockdown and " fight" or "")
                 error(AuraSoundRefuse)
             end
-            AuraSoundCalls[#AuraSoundCalls + 1] = ("add %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
+            AuraSoundCalls[#AuraSoundCalls + 1] = ((trigger == 2 and "ends" or "add") .. " %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
                 tostring(info.soundFileID or info.soundFileName), tostring(info.outputChannel), tostring(throttle), lockdown and " fight" or "")
             NextAuraSound = NextAuraSound + 1
             return NextAuraSound
@@ -7018,6 +7019,192 @@ end)()
     B:SetAura("buff", "Thorns", true)
     Equal(copied .. " " .. tostring(B:MineOnly("buff", "Thorns")) .. " " .. tostring(ns.ProfileLists().mineOnly.buff.Thorns),
         "true false nil", "a copy keeps it; taken off and put back: unticked")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- Sound when the buff ends ----------------------------------------------------------------------------
+-- (A player's idea, for a Paladin's seal; Squirt's yes, 6 Dec 2026.) An
+-- entry on a Buffs or Debuffs bar can also play a sound as its aura goes:
+-- registered with the game's Removed trigger for every spell ID its icon
+-- watches, on the unit its bar watches. Off by default; separate from Play
+-- a sound (either alone, or both: one registration of each per ID), so
+-- unticking one keeps the other. Only where Play a sound can be, and where
+-- the game has the Removed trigger. With Mine only it isn't given to the
+-- game: the addon plays it as your own buff goes, out of a fight only,
+-- never for another player's, never late. Taken off the bar: forgotten.
+;(function()
+    local FILES = { "Core.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "Ranks.lua", "Forms.lua", "Spells.lua",
+        "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "Pulse.lua", "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua",
+        "CastBarPage.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
+    local rung, on = {}, {}
+    local function Start()
+        Fresh()
+        rung, on = {}, {}
+        _G.PlaySound = function(kit, channel) rung[#rung + 1] = tostring(kit) .. " " .. tostring(channel) end
+        local ns = {}
+        _G.ForeverEnhancedCooldownManagerDB = { useBars = true, notesSeen = "dev", helpSeen = true }
+        for _, file in ipairs(FILES) do assert(loadfile(file))("ForeverEnhancedCooldownManager", ns) end
+        Fire("ADDON_LOADED", "ForeverEnhancedCooldownManager")
+        Fire("PLAYER_LOGIN")
+        Fire("PLAYER_ENTERING_WORLD")
+        _G.C_UnitAuras.GetPlayerAuraBySpellID = function(id)
+            if lockdown then return nil end
+            local aura = on[id]
+            if not aura then return nil end
+            return { spellId = id, isFromPlayerOrPlayerPet = aura[1], auraInstanceID = aura[2] }
+        end
+        return ns
+    end
+    local function Rung()
+        local out = table.concat(rung, ", ")
+        rung = {}
+        return out
+    end
+    -- The registrations asked for since the last ask, by trigger ("add" or
+    -- "ends"), as "unit id file" each, sorted; then forgotten.
+    local function Asked()
+        local out = { add = {}, ends = {} }
+        for _, call in ipairs(AuraSoundCalls) do
+            local how, rest = call:match("^(%a+) (%a+ %d+ %d+)")
+            if out[how] then table.insert(out[how], rest) end
+        end
+        for i = #AuraSoundCalls, 1, -1 do AuraSoundCalls[i] = nil end
+        table.sort(out.add)
+        table.sort(out.ends)
+        return out
+    end
+    -- The lines expected for a spell's every ID on a unit with a file.
+    local function Each(ns, unit, name, file)
+        local out = {}
+        for _, id in ipairs(ns.Spells:Find(name).ids) do out[#out + 1] = unit .. " " .. id .. " " .. file end
+        table.sort(out)
+        return table.concat(out, ",")
+    end
+    local function Goes(id)
+        on[id] = nil
+        Fire("UNIT_AURA", "player")
+    end
+    local function Lands(id, yours, instance)
+        on[id] = { yours, instance }
+        Fire("UNIT_AURA", "player")
+    end
+
+    local ns = Start()
+    local B = ns.Bars
+    local FILE = ns.Pulse.SOUND_FILES
+    local BELL = ns.Pulse.SOUNDS.bell .. " SFX"
+    B:SetAura("buff", "Thorns", true)
+    B:SetAura("debuff", "Moonfire", true)
+    B:SetAura("buff", "hand:main", true)
+    Asked()
+    -- Off by default; usable where Play a sound is, never on a hand.
+    Equal(table.concat({ tostring(B:EndSound("buff", "Thorns")), tostring(ns.ProfileLists().endSound), tostring(B:EndSoundUsable("buff", "Thorns")),
+        tostring(B:EndSoundUsable("debuff", "Moonfire")), tostring(B:EndSoundUsable("buff", "hand:main")),
+        tostring(B:SetEndSound("buff", "hand:main", "chime")), tostring(B:SetEndSound("cd", "Moonfire", "chime")),
+        tostring(B:SetEndSound("buff", "Thorns", "none")), tostring(ns.ProfileLists().endSound), #Asked().ends }, " "),
+        "nil nil true true false false false false nil 0", "off by default, none kept, nothing asked; not for a hand, a Cooldowns bar or None")
+
+    -- Ticked alone: the Removed trigger for every rank of Thorns, on you;
+    -- nothing on the Added trigger for it (Play a sound is off).
+    local set = tostring(B:SetEndSound("buff", "Thorns", "bell"))
+    local alone = Asked()
+    Equal(table.concat({ set, tostring(B:EndSound("buff", "Thorns")), tostring(B:AuraSound("buff", "Thorns")),
+        table.concat(alone.ends, ","), tostring(#alone.add) }, " | "), "true | bell | nil | " .. Each(ns, "player", "Thorns", FILE.bell)
+        .. " | 0", "ticked alone: kept, every rank on the Removed trigger, none on Added")
+    -- Both: one of each per ID, neither standing in for the other.
+    B:SetAuraSound("buff", "Thorns", "chime")
+    local both = Asked()
+    -- Play a sound unticked: only the end sound's again; the end sound
+    -- unticked with Play a sound back: only Play a sound's.
+    B:SetAuraSound("buff", "Thorns", nil)
+    local endOnly = Asked()
+    B:SetAuraSound("buff", "Thorns", "chime")
+    Asked()
+    B:SetEndSound("buff", "Thorns", nil)
+    local landOnly = Asked()
+    Equal(table.concat({ table.concat(both.add, ","), table.concat(both.ends, ","), tostring(#endOnly.add), table.concat(endOnly.ends, ","),
+        table.concat(landOnly.add, ","), tostring(#landOnly.ends), tostring(B:AuraSound("buff", "Thorns")), tostring(ns.ProfileLists().endSound) },
+        " | "), table.concat({ Each(ns, "player", "Thorns", FILE.chime), Each(ns, "player", "Thorns", FILE.bell), "0",
+        Each(ns, "player", "Thorns", FILE.bell), Each(ns, "player", "Thorns", FILE.chime), "0", "chime", "nil" }, " | "),
+        "both: one of each per ID; Play a sound unticked keeps the end sound; the end sound unticked keeps Play a sound")
+    B:SetAuraSound("buff", "Thorns", nil)
+    Asked()
+
+    -- A debuff's: on your target. /ccm debug says so.
+    B:SetEndSound("debuff", "Moonfire", "gold")
+    local debuff = Asked()
+    Equal(table.concat(debuff.ends, ",") .. " | " .. tostring(ns.DebugReport():match("ticked: [^\n]*")),
+        Each(ns, "target", "Moonfire", FILE.gold) .. " | ticked: debuff Moonfire ends gold",
+        "a debuff's: on your target, on the Removed trigger; /ccm debug lists it")
+    B:SetEndSound("debuff", "Moonfire", nil)
+
+    -- Mine only covers it: not given to the game; yours going plays it once,
+    -- out of a fight; another player's going, silent; in a fight silent and
+    -- never late. Play a sound off meanwhile, so nothing as it lands.
+    local thorns = ns.Spells:Find("Thorns").ids
+    local top = thorns[#thorns]
+    B:SetEndSound("buff", "Thorns", "bell")
+    Asked()
+    on[top] = { true, 5 }
+    local mineOk = tostring(B:SetMineOnly("buff", "Thorns", true))
+    local mine = Asked()
+    local quiet = Rung()
+    Goes(top)
+    local gone = Rung()
+    Lands(top, true, 6)
+    local landed = Rung()
+    clock = clock + 2
+    Goes(top)
+    Lands(top, false, 7)
+    local theirs = Rung()
+    Goes(top)
+    local theirsGone = Rung()
+    clock = clock + 2
+    Lands(top, true, 8)
+    Rung()
+    Fire("PLAYER_REGEN_DISABLED")
+    lockdown = true
+    Goes(top)
+    local fight = Rung()
+    lockdown = false
+    Fire("PLAYER_REGEN_ENABLED")
+    Fire("UNIT_AURA", "player")
+    local after = Rung()
+    Equal(table.concat({ mineOk, tostring(table.concat(mine.ends, ","):find("player", 1, true)), quiet, gone, landed, theirs, theirsGone,
+        fight, after, tostring(ns.DebugReport():match("buff Thorns ends bell mine only") ~= nil) }, " | "),
+        "true | nil |  | " .. BELL .. " |  | " .. BELL .. " |  |  |  | true",
+        "Mine only: not the game's; yours going plays once (and its landing nothing, Play a sound off); yours swapped for another"
+        .. " player's plays, theirs going is silent; in a fight silent, and not late after it; /ccm debug says mine only")
+    -- Its land sound back on: both from the addon, each at its own time.
+    B:SetAuraSound("buff", "Thorns", "chime")
+    clock = clock + 5
+    Lands(top, true, 9)
+    local landsNow = Rung()
+    clock = clock + 5
+    Goes(top)
+    Equal(landsNow .. " | " .. Rung() .. " | " .. tostring(table.concat(Asked().add, ","):find("player", 1, true)),
+        ns.Pulse.SOUNDS.chime .. " SFX | " .. BELL .. " | nil", "with Play a sound too: its own sound as it lands, the end sound as it goes,"
+        .. " neither the game's")
+    B:SetMineOnly("buff", "Thorns", false)
+    B:SetAuraSound("buff", "Thorns", nil)
+
+    -- Taken off the bar: forgotten. A game without the Removed trigger: not usable.
+    B:SetAura("buff", "Thorns", false)
+    B:SetAura("buff", "Thorns", true)
+    local forgot = tostring(B:EndSound("buff", "Thorns")) .. " " .. tostring(ns.ProfileLists().endSound)
+    local removed = _G.Enum.UnitAuraSoundTrigger.Removed
+    _G.Enum.UnitAuraSoundTrigger.Removed = nil
+    local without = tostring(B:EndSoundUsable("buff", "Thorns")) .. " " .. tostring(B:SetEndSound("buff", "Thorns", "bell"))
+        .. " " .. tostring(B:SoundUsable("buff", "Thorns"))
+    _G.Enum.UnitAuraSoundTrigger.Removed = removed
+    Equal(forgot .. " | " .. without, "nil nil | false false true", "taken off and put back: none kept; no Removed trigger in the"
+        .. " game: not usable, Play a sound still is")
+    -- An extra Buffs bar has it too, its own; removing the bar lets it go.
+    B:AddBar("buff")
+    B:SetAura("buff2", "Thorns", true)
+    local extra = tostring(B:SetEndSound("buff2", "Thorns", "gold")) .. " " .. tostring(B:EndSound("buff2", "Thorns"))
+    B:RemoveBar("buff2")
+    Equal(extra .. " " .. tostring(ns.ProfileLists().endSound), "true gold nil", "Buffs 2 has its own; removing the bar lets it go")
     Equal(#printed, 0, "no errors")
 end)()
 

@@ -1205,6 +1205,9 @@ local function Make()
     frame:EnableMouse(false)
     frame:SetSize(1, 1)
     frame:SetAlpha(0)
+    -- Dragged from its page with Move, as the Totems bar is (D:StartMove).
+    frame:SetMovable(true)
+    frame:SetClampedToScreen(true)
     state.frame = frame
     D.frame = frame
     for i = 1, MAX_ROWS do NewRow(i) end
@@ -1217,11 +1220,133 @@ end
 -- its right or left edge).
 local function Place()
     local frame = state.frame
-    if not frame then return end
+    -- Mid-drag the mouse has it: a cast laying the rows out leaves it there.
+    if not frame or state.dragging then return end
     local grow = ns.Get("dotGrow")
     local point = grow == "left" and "RIGHT" or grow == "right" and "LEFT" or "CENTER"
     frame:ClearAllPoints()
     frame:SetPoint(point, UIParent, "CENTER", ns.Get("dotX"), ns.Get("dotY"))
+end
+
+-- Moving it -------------------------------------------------------------------------------
+-- A player found the list sat over their resource display with no way to
+-- move it (6 Dec 2026): dotX and dotY were only ever the defaults. Move on
+-- its page shows a box over the list, as the Totems bar's does; the list is
+-- dragged by it, and Done keeps the spot. The box hangs off the screen, not
+-- the list, since the list is see-through while nothing is running.
+
+-- The list's own spot where it is now, as Place reads it: the point it grows
+-- from (its middle, or its right or left edge), from the screen's middle.
+local function Keep()
+    local frame = state.frame
+    local x, y = frame:GetCenter()
+    local cx, cy = UIParent:GetCenter()
+    if not (x and y and cx and cy) then return end
+    local grow, half = ns.Get("dotGrow"), (frame:GetWidth() or 0) / 2
+    if grow == "left" then x = x + half elseif grow == "right" then x = x - half end
+    local limits = ns.TOTEM_PLACE
+    ns.Set("dotX", math.max(limits[1], math.min(limits[2], math.floor(x - cx + .5))))
+    ns.Set("dotY", math.max(limits[1], math.min(limits[2], math.floor(y - cy + .5))))
+end
+
+local function Drop()
+    if not state.dragging then return end
+    state.dragging = false
+    local frame = state.frame
+    frame:StopMovingOrSizing()
+    if frame.SetUserPlaced then frame:SetUserPlaced(false) end
+    Keep()
+    Place()
+end
+
+-- The box: the list's size, or three rows of it while fewer are running, so
+-- there is always something to take hold of.
+local function Fit(mover)
+    local frame = state.frame
+    local size, high, gap = ns.Get("dotSize"), ns.Get("dotRowHeight"), ns.Get("dotSpacing")
+    local rowWide = size + ICON_GAP + math.max(BAR_LEAST, size * BAR_WIDE)
+    local rowHigh = math.max(size, high)
+    local grow = ns.Get("dotGrow")
+    local point = grow == "left" and "RIGHT" or grow == "right" and "LEFT" or "CENTER"
+    mover:ClearAllPoints()
+    mover:SetPoint(point, frame, point)
+    mover:SetSize(math.max(frame:GetWidth() or 0, rowWide) + 8,
+        math.max(frame:GetHeight() or 0, rowHigh * 3 + gap * 2) + 8)
+end
+
+local function Mover()
+    if state.mover then return state.mover end
+    local T, frame = ns.Theme, state.frame
+    local mover = CreateFrame("Frame", nil, UIParent)
+    mover:SetFrameStrata("HIGH")
+    mover:EnableMouse(true)
+    mover:RegisterForDrag("LeftButton")
+    mover.fill = mover:CreateTexture(nil, "BACKGROUND")
+    mover.fill:SetAllPoints()
+    mover.fill:SetColorTexture(.25, .55, 1, .45)
+    mover.label = mover:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    mover.label:SetPoint("CENTER")
+    mover.label:SetText("DoTs")
+    mover.done = T:Button(mover, "Done", 80, 22)
+    mover.done:SetPoint("TOP", mover, "BOTTOM", 0, -6)
+    mover.done:SetScript("OnClick", function() D:StopMove(true) end)
+    mover.note = T:Text(mover, "GameFontHighlightSmall")
+    mover.note:SetPoint("TOP", mover.done, "BOTTOM", 0, -4)
+    mover.note:SetJustifyH("CENTER")
+    mover.note:SetText("Drag the list, then click Done or right-click it.")
+    mover:SetScript("OnDragStart", function()
+        state.dragging = true
+        frame:StartMoving()
+    end)
+    mover:SetScript("OnDragStop", Drop)
+    -- Hidden mid-drag, it never hears the mouse let go: let go there.
+    mover:SetScript("OnHide", Drop)
+    mover:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" and state.moving then D:StopMove(true) end
+    end)
+    mover:Hide()
+    state.mover, D.mover = mover, mover
+    return mover
+end
+
+-- Shows the box with Done, out of a fight, with the /ccm window out of the
+-- way: true, or false and why not.
+function D:StartMove()
+    if InCombatLockdown() then return false, "Finish the fight first, then move it." end
+    if not (state.made and self:On()) then return false, "Tick Show my damage over time spells first." end
+    if not self:Listed() then return false, "Tick List the spells first." end
+    state.moving = true
+    local mover = Mover()
+    Fit(mover)
+    mover:Show()
+    if ns.window then ns.window:Hide() end
+    self:UpdateShown()
+    return true
+end
+
+-- Ends a move where the list is; reopen brings the /ccm window back on the
+-- DoTs page.
+function D:StopMove(reopen)
+    Drop()
+    state.moving = false
+    if state.mover then state.mover:Hide() end
+    self:UpdateShown()
+    if reopen and ns.ShowWindow then
+        ns.ShowWindow()
+        if ns.window and ns.window.pages and ns.window.pages.dots then ns.window:Select("dots") end
+    end
+end
+
+-- Back where it started, under the middle of the screen.
+function D:ResetPlace()
+    ns.Set("dotX", ns.DEFAULTS.dotX)
+    ns.Set("dotY", ns.DEFAULTS.dotY)
+    Place()
+end
+
+-- Whether it sits somewhere of the player's own.
+function D:Moved()
+    return ns.Get("dotX") ~= ns.DEFAULTS.dotX or ns.Get("dotY") ~= ns.DEFAULTS.dotY
 end
 
 -- The stack count on the game's icon, sized to the row's icon. That count is
@@ -1472,7 +1597,7 @@ end
 -- while its page is open, as the Totems bar is. With Stay hidden with an
 -- enemy targeted ticked (General page), a target does not bring it back.
 local function Awake()
-    if state.inCombat or InCombatLockdown() or state.pageOpen then return true end
+    if state.inCombat or InCombatLockdown() or state.pageOpen or state.moving then return true end
     if ns.Get("oocIgnoreTarget") then return false end
     local ok, hostile = pcall(UnitCanAttack, "player", "target")
     if not ok then return true end
@@ -1819,6 +1944,7 @@ function D:Apply()
         Going()
         if #state.list == 0 then Reconcile() end
     else
+        if state.moving then self:StopMove(false) end
         Hear(false)
         if Clear() then Lay() end
         Stop()

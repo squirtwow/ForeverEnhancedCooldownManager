@@ -78,6 +78,7 @@ ns.DEFAULTS = {
     prdHideSpent = false, -- the flash of power just spent on its power bar tinted clear (a player's idea)
     prdByAmount = false, -- health red when low to green when full, power darker as it empties (ResourceExtras.lua)
     prdQueued = false, -- a next-swing spell's cost as a dark band on its power bar until it goes off (ResourceExtras.lua)
+    queuedSpell = false, -- the spell going off next as an icon beside your own cast bar (a player's idea; ResourceExtras.lua)
     prdHealth = "default", -- its bars' colours: Blizzard's, or a bar colour
     prdPower = "default",
     prdMatch = true, -- while a layout holds your bars, the display is as wide as your widest row
@@ -760,9 +761,12 @@ for kind, extras in pairs(ns.EXTRAS_OF) do
 end
 -- Swap with my form: the Cooldowns and Utility bars, and every Debuffs bar
 -- (a player's idea, Squirt's yes 16 Nov 2026: one debuff shown only in a
--- certain form). Not Cooldowns 2 or 3 nor Utility 2 or 3 (a spell sits on
--- one cooldown bar in every form: ns.KeepApart), nor a Buffs bar.
-local SWAP_BARS = { cd = true, util = true, debuff = true, debuff2 = true, debuff3 = true }
+-- certain form), and since 6 Dec 2026 (terninn's ask, Squirt's yes) the
+-- extra cooldown bars too: Cooldowns 2 or 3, Utility 2 or 3. A spell sits on
+-- one cooldown bar in each form (ns.KeepApart), so two bars can hold it only
+-- where they show it in different forms. Not a Buffs bar.
+local SWAP_BARS = { cd = true, util = true, cd2 = true, util2 = true, cd3 = true, util3 = true, debuff = true, debuff2 = true,
+    debuff3 = true }
 function ns.CanSwap(key)
     return SWAP_BARS[key] == true
 end
@@ -1151,12 +1155,13 @@ local function RenameSpells(profile)
     for field in pairs(PULSE_LISTS) do RenameSet(profile[field]) end
     if type(profile.spellLook) == "table" then RenameSet(profile.spellLook) end
     -- And each entry's own choices kept by bar: Warn at, its size, Show the
-    -- trap I last laid, Play a sound, Colour by time left, Cooldown only,
-    -- and its ticks (Count ticks, the glows, Only when missing, Others only,
-    -- Dim until Warn at, a joined icon's shown entry, Hide with my pet,
-    -- Only in instances, Mine only).
-    for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "timeColours", "missingPicks", "glowMissing", "countTicks",
-        "onlyWhenMissing", "glowActive", "handOthers", "dimUntilWarn", "hideWithPet", "onlyInInstances", "cooldownOnly", "mineOnly" }) do
+    -- trap I last laid, Play a sound, Sound when the buff ends, Colour by
+    -- time left, Cooldown only, and its ticks (Count ticks, the glows, Only
+    -- when missing, Others only, Dim until Warn at, a joined icon's shown
+    -- entry, Hide with my pet, Only in instances, Mine only).
+    for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "missingPicks", "glowMissing",
+        "countTicks", "onlyWhenMissing", "glowActive", "handOthers", "dimUntilWarn", "hideWithPet", "onlyInInstances", "cooldownOnly",
+        "mineOnly" }) do
         for _, set in pairs(type(profile[field]) == "table" and profile[field] or {}) do
             if type(set) == "table" then RenameSet(set) end
         end
@@ -1247,22 +1252,26 @@ local function RepairTimes(profile)
     profile.timeColours = next(kept) ~= nil and kept or nil
 end
 
--- A profile's sounds (Play a sound): only an aura bar's it has, only names
--- on that bar's lists (a form's too), each one of the pulse's sounds but
--- None. A profile with none keeps no table for them.
+-- A profile's sounds (Play a sound, and Sound when the buff ends kept the
+-- same way in endSound): only an aura bar's it has, only names on that
+-- bar's lists (a form's too), each one of the pulse's sounds but None. A
+-- profile with none keeps no table for them.
 local function RepairSounds(profile)
-    if profile.auraSound == nil then return end
-    local sets, kept = type(profile.auraSound) == "table" and profile.auraSound or {}, {}
-    for key, set in pairs(sets) do
-        if ns.AURA_BARS[key] and Present(profile, key) and type(set) == "table" then
-            local listed, own = BarNames(profile, key), {}
-            for name, sound in pairs(set) do
-                if listed[name] and ns.AuraSoundValue(sound) then own[name] = sound end
+    for _, field in ipairs({ "auraSound", "endSound" }) do
+        if profile[field] ~= nil then
+            local sets, kept = type(profile[field]) == "table" and profile[field] or {}, {}
+            for key, set in pairs(sets) do
+                if ns.AURA_BARS[key] and Present(profile, key) and type(set) == "table" then
+                    local listed, own = BarNames(profile, key), {}
+                    for name, sound in pairs(set) do
+                        if listed[name] and ns.AuraSoundValue(sound) then own[name] = sound end
+                    end
+                    if next(own) ~= nil then kept[key] = own end
+                end
             end
-            if next(own) ~= nil then kept[key] = own end
+            profile[field] = next(kept) ~= nil and kept or nil
         end
     end
-    profile.auraSound = next(kept) ~= nil and kept or nil
 end
 
 -- An icon's own size (settings per spell): a whole percent of its bar's
@@ -1726,20 +1735,30 @@ function ns.ShownForm(key)
     return formNow
 end
 
--- The two cooldown bars: a spell sits on one of them at a time, in each form.
-local OTHER = { cd = "util", util = "cd" }
+-- The cooldown bars, in the order a spell on two of them in one form stays
+-- (Cooldowns, Utility, then Cooldowns 2, Utility 2, Cooldowns 3, Utility 3):
+-- a spell sits on one of them at a time, in each form.
+local COOLDOWN_BARS, COOLDOWN_BAR = { "cd", "util" }, { cd = true, util = true }
+for _, key in ipairs(ns.EXTRA_BAR_KEYS) do
+    if not ns.AURA_BARS[key] then COOLDOWN_BARS[#COOLDOWN_BARS + 1], COOLDOWN_BAR[key] = key, true end
+end
 
 -- A form's list for a bar, in a profile (or the stand-in lists), made the
 -- first time it's wanted from the normal one, without what that form can't
--- cast, nor what the other cooldown bar shows in that form (its own list
--- for it, once made, or its normal one if it doesn't swap). peek: one not
--- made yet is only worked out, as it would be made, and not kept.
+-- cast, nor (on a cooldown bar) what another cooldown bar shows in that form
+-- (its own list for it, once made, or its normal one if it doesn't swap).
+-- peek: one not made yet is only worked out, as it would be made, and not kept.
 local function FormList(store, form, key, peek)
     local lists = type(store.forms) == "table" and store.forms[form] or nil
     if type(lists) == "table" and type(lists[key]) == "table" then return lists[key] end
-    local other, beside, theirs = OTHER[key], {}, nil
-    if other and Swaps(other) then theirs = type(lists) == "table" and lists[other] or nil elseif other then theirs = store[other] end
-    for _, name in ipairs(type(theirs) == "table" and theirs or {}) do beside[name] = true end
+    local beside = {}
+    for _, other in ipairs(COOLDOWN_BAR[key] and COOLDOWN_BARS or {}) do
+        if other ~= key and Present(store, other) then
+            local theirs
+            if Swaps(other) then theirs = type(lists) == "table" and lists[other] or nil else theirs = store[other] end
+            for _, name in ipairs(type(theirs) == "table" and theirs or {}) do beside[name] = true end
+        end
+    end
     local list = {}
     for _, name in ipairs(type(store[key]) == "table" and store[key] or {}) do
         if not beside[name] and (not ns.Spells or ns.Spells:FormCasts(name, form)) then list[#list + 1] = name end
@@ -1825,65 +1844,64 @@ function ns.BarLists(key)
     return lists
 end
 
--- The other cooldown bar's lists that show beside a bar's list for a form
+-- The other cooldown bars' lists that show beside a bar's list for a form
 -- (0 for Normal), as the bars are ticked now: what a spell put on this one
--- comes off (Bars.lua B:Assign). Every list it has, for a bar that doesn't
--- swap (its list shows in every form); else the one it shows in that form,
--- once made. (One kept while it's unticked gives way as it's ticked again:
--- ns.KeepApart.)
+-- comes off (Bars.lua B:Assign). For a bar that doesn't swap (its list shows
+-- in every form), every list each other cooldown bar has; else the one each
+-- shows in that form, once made (a bar that doesn't swap: its normal one).
+-- (One kept while it's unticked gives way as it's ticked again: ns.KeepApart.)
 function ns.BesideLists(key, form)
-    local other = OTHER[key]
-    if not other then return {} end
-    if not Swaps(key) then return ns.BarLists(other) end
-    return { ShownIn(ns.ProfileLists(), other, form) }
+    if not COOLDOWN_BAR[key] then return {} end
+    local store, swaps, out = ns.ProfileLists(), Swaps(key), {}
+    for _, other in ipairs(COOLDOWN_BARS) do
+        if other ~= key and Present(store, other) then
+            if not swaps then
+                for _, list in ipairs(ns.BarLists(other)) do out[#out + 1] = list end
+            else
+                local list = ShownIn(store, other, form)
+                if list then out[#out + 1] = list end
+            end
+        end
+    end
+    return out
 end
 
--- Keeps each spell on one of the two cooldown bars in every form, as they're
--- ticked now: where the lists both bars show in a form have it, it stays on
--- keep's ("cd" or "util"; Cooldowns' unless given, as a spell on both shows
--- on Cooldowns: Bars.lua B:Find). For lists a tick brings in or out, a
--- profile switched to, or one made from a string; a move between the bars
--- keeps them apart as it goes (B:Assign). True when any list changed.
-function ns.KeepApart(keep)
-    if not OTHER[keep] then keep = "cd" end
+-- Keeps each spell on one cooldown bar in each form, as they're ticked now
+-- (since 6 Dec 2026 per form, so an extra bar swapping with your form can
+-- show in Stealth what another shows out of it): where the lists two bars
+-- show in a form both have it, it stays on keep's (any cooldown bar's key),
+-- then Cooldowns', Utility's, Cooldowns 2's, Utility 2's, Cooldowns 3's and
+-- Utility 3's, as a spell on two shows on the first (Bars.lua B:Find), and
+-- yield's last (a bar just ticked to swap: its form lists kept from before
+-- give way). A bar that doesn't swap shows its list in every form. For lists
+-- a tick brings in or out, a profile switched to, or one made from a string;
+-- a move between the bars keeps them apart as it goes (B:Assign). True when
+-- any list changed. (Each form's lists a profile kept under the old rule,
+-- one cooldown bar in every form, already keep this one: nothing moves.)
+function ns.KeepApart(keep, yield)
     local store, forms, changed = ns.ProfileLists(), { 0 }, false
     for form in pairs(type(store.forms) == "table" and store.forms or {}) do
         if OwnList(form) then forms[#forms + 1] = form end
     end
+    local order = {}
+    if COOLDOWN_BAR[keep] then order[1] = keep end
+    for _, key in ipairs(COOLDOWN_BARS) do
+        if key ~= keep and key ~= yield then order[#order + 1] = key end
+    end
+    if COOLDOWN_BAR[yield] and yield ~= keep then order[#order + 1] = yield end
     for _, form in ipairs(forms) do
-        local mine, theirs = ShownIn(store, keep, form), ShownIn(store, OTHER[keep], form)
-        if mine and theirs then
-            local on = {}
-            for _, name in ipairs(mine) do on[name] = true end
-            for i = #theirs, 1, -1 do
-                if on[theirs[i]] then
-                    table.remove(theirs, i)
-                    changed = true
+        local taken = {}
+        for _, key in ipairs(order) do
+            local list = Present(store, key) and ShownIn(store, key, form)
+            if type(list) == "table" then
+                for i = #list, 1, -1 do
+                    if taken[list[i]] then
+                        table.remove(list, i)
+                        changed = true
+                    end
                 end
+                for _, name in ipairs(list) do taken[name] = true end
             end
-        end
-    end
-    -- An extra cooldown bar (Extra bars, below) never swaps, and a spell on
-    -- it is on no other cooldown bar's list, in any form (B:Assign keeps it
-    -- so). Where one is (a profile made from a string), the Cooldowns and
-    -- Utility bars' lists keep it, then the extras in order (Cooldowns 2,
-    -- Utility 2, Cooldowns 3, Utility 3).
-    local taken = {}
-    for _, key in ipairs({ "cd", "util" }) do
-        for _, list in ipairs(ns.BarLists(key)) do
-            for _, name in ipairs(list) do taken[name] = true end
-        end
-    end
-    for _, key in ipairs(ns.EXTRA_BAR_KEYS) do
-        local list = not ns.AURA_BARS[key] and Present(store, key) and store[key]
-        if type(list) == "table" then
-            for i = #list, 1, -1 do
-                if taken[list[i]] then
-                    table.remove(list, i)
-                    changed = true
-                end
-            end
-            for _, name in ipairs(list) do taken[name] = true end
         end
     end
     return changed
@@ -2191,40 +2209,51 @@ end
 -- picked in the panel its tray icon opens (the game plays it, Buffs.lua).
 -- Kept by bar and entry, as the sound's key, only once one is ticked
 -- (profile.auraSound[key][name] = "chime"), so a profile from before loads
--- unchanged.
-local function AuraSoundSets(make)
+-- unchanged. Sound when the buff ends (a player's idea: for a Paladin's
+-- seal) is kept the same way in a table of its own (profile.endSound), so
+-- either can be ticked without the other.
+local function AuraSoundSets(field, make)
     local store = ns.ProfileLists()
-    if type(store.auraSound) ~= "table" then
+    if type(store[field]) ~= "table" then
         if not make then return nil end
-        store.auraSound = {}
+        store[field] = {}
     end
-    return store.auraSound
+    return store[field]
 end
 
--- An aura bar's entries that play a sound (name -> sound key), to read:
--- none kept gives an empty table of its own.
-function ns.AuraSounds(key)
-    local sets = AuraSoundSets(false)
+local function SoundsOf(field, key)
+    local sets = AuraSoundSets(field, false)
     local set = sets and sets[key]
     return type(set) == "table" and set or {}
 end
 
--- Sets (or with nil, clears) an entry's sound on an aura bar. True when it
--- changed. Whether it can play one is the caller's (Bars.lua B:SetAuraSound).
-function ns.SetAuraSound(key, name, sound)
+local function SetSoundOf(field, key, name, sound)
     if not (ns.AURA_BARS[key] and Present(ns.ProfileLists(), key)) or type(name) ~= "string"
         or (sound ~= nil and not ns.AuraSoundValue(sound)) then
         return false
     end
-    if ns.AuraSounds(key)[name] == sound then return false end
-    local sets = AuraSoundSets(sound ~= nil)
+    if SoundsOf(field, key)[name] == sound then return false end
+    local sets = AuraSoundSets(field, sound ~= nil)
     if not sets then return false end
     if type(sets[key]) ~= "table" then sets[key] = {} end
     sets[key][name] = sound
     if next(sets[key]) == nil then sets[key] = nil end
-    if next(sets) == nil then ns.ProfileLists().auraSound = nil end
+    if next(sets) == nil then ns.ProfileLists()[field] = nil end
     return true
 end
+
+-- An aura bar's entries that play a sound (name -> sound key), to read:
+-- none kept gives an empty table of its own.
+function ns.AuraSounds(key) return SoundsOf("auraSound", key) end
+
+-- Sets (or with nil, clears) an entry's sound on an aura bar. True when it
+-- changed. Whether it can play one is the caller's (Bars.lua B:SetAuraSound).
+function ns.SetAuraSound(key, name, sound) return SetSoundOf("auraSound", key, name, sound) end
+
+-- Sound when the buff ends: the same, for the sound as its aura goes
+-- (Bars.lua B:SetEndSound).
+function ns.EndSounds(key) return SoundsOf("endSound", key) end
+function ns.SetEndSound(key, name, sound) return SetSoundOf("endSound", key, name, sound) end
 
 -- The IDs the game gave for the sounds registered now (Buffs.lua F:ApplySounds),
 -- kept so the next load can let go of any the game still holds after a reload.
@@ -2470,14 +2499,64 @@ function ns.AddBar(kind)
             to.size, to.heightPct, to.spacing, to.perRow = from.size, from.heightPct, from.spacing, from.perRow
         end
     end
+    -- Every time, new or coming back (Squirt, 6 Dec: a re-added Cooldowns 2
+    -- went back to its old spot at the bottom), its row goes under its kind.
+    ns.SettleNewBar(key)
     return true, key
+end
+
+-- A new extra bar's row (Squirt, 6 Dec 2026: a new Cooldowns 2 landed at the
+-- bottom of the stack, under empty bars, far from Cooldowns): each time
+-- it's added, it goes right after the last bar of its kind in your layout
+-- (Cooldowns 2 after Cooldowns, Cooldowns 3 after Cooldowns 2), above or
+-- below the display as that one is, and after the bar sharing its row, so a
+-- pair stays a pair. With its kind beside the display, it's the first row
+-- under it. Added again later, it goes there again too.
+-- Out of a fight only, as adding a bar is (ns.CanAddBar).
+function ns.SettleNewBar(key)
+    local layout, kind = ns.LayoutData(), ns.BAR_KIND[key]
+    if not (layout and kind and kind ~= key) then return end
+    local kin = { [kind] = true }
+    -- Only those before it in number, so a Cooldowns 2 added back goes
+    -- between Cooldowns and Cooldowns 3, not under Cooldowns 3.
+    for _, extra in ipairs(ns.EXTRAS_OF[kind] or {}) do
+        if extra == key then break end
+        if present[extra] then kin[extra] = true end
+    end
+    -- Out of where ns.LayoutData put it (the end of the rows under the display).
+    for _, place in ipairs({ "above", "below" }) do
+        local list = layout[place]
+        for i = #list, 1, -1 do
+            if list[i] == key then table.remove(list, i) end
+        end
+    end
+    if layout.left == key then layout.left = nil end
+    if layout.right == key then layout.right = nil end
+    layout.beside[key] = nil
+    -- The last of its kind, top to bottom: the rows above, beside, then below.
+    local place, at
+    for _, where in ipairs({ "above", "below" }) do
+        for i, other in ipairs(layout[where]) do
+            if kin[other] then place, at = where, i end
+        end
+        if where == "above" and (kin[layout.left] or kin[layout.right]) then place, at = "below", 0 end
+    end
+    if not place then
+        layout.below[#layout.below + 1] = key
+        return
+    end
+    local list = layout[place]
+    -- (Past the bar sharing that row.)
+    while list[at + 1] ~= nil and layout.beside[list[at + 1]] do at = at + 1 end
+    table.insert(list, at + 1, key)
 end
 
 -- Removes an extra bar from the profile you're on, with its list and its
 -- entries' choices there (joins, picks, glow, ticks, only when missing,
 -- Warn at and Dim until Warn at, Play a sound, icon sizes, Show the trap I last laid); a
 -- look goes once no list of yours has its entry.
--- Its settings and place stay, for when one is added again. True, or false
+-- Its settings stay, for when one is added again (its row goes back under
+-- its kind: ns.SettleNewBar). True, or false
 -- and why not. Bars.lua B:RemoveBar empties its frame.
 function ns.RemoveBar(key)
     if not ns.BAR_NAMES[key] or ns.EXTRAS_OF[key] then return false, "Only an extra bar can be removed." end
@@ -2505,12 +2584,12 @@ function ns.RemoveBar(key)
         if next(store.swapForm) == nil then store.swapForm = nil end
     end
     for _, field in ipairs({ "joins", "missingPicks", "glowMissing", "countTicks", "onlyWhenMissing", "glowActive", "handOthers", "warnAt",
-        "iconSize", "dimUntilWarn", "lastTrap", "auraSound", "hideWithPet", "onlyInInstances", "timeColours", "cooldownOnly",
+        "iconSize", "dimUntilWarn", "lastTrap", "auraSound", "endSound", "hideWithPet", "onlyInInstances", "timeColours", "cooldownOnly",
         "mineOnly" }) do
         local sets = store[field]
         if type(sets) == "table" then sets[key] = nil end
     end
-    for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "timeColours", "cooldownOnly" }) do
+    for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "cooldownOnly" }) do
         if type(store[field]) == "table" and next(store[field]) == nil then store[field] = nil end
     end
     for _, name in ipairs(names) do ns.ForgetSpellLook(name) end
@@ -2782,9 +2861,9 @@ local function Duplicate(from)
     profile.glowActiveSize = GlowSizeValue(from.glowActiveSize) and from.glowActiveSize or nil
     -- And each warned entry's seconds (Warn at N seconds left), each icon's
     -- own size, each trap ticked Show the trap I last laid, each entry's
-    -- sound (Play a sound) and each icon ticked Cooldown only (Lists checks
-    -- them).
-    for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "cooldownOnly" }) do
+    -- sound (Play a sound, Sound when the buff ends) and each icon ticked
+    -- Cooldown only (Lists checks them).
+    for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "cooldownOnly" }) do
         if type(from[field]) == "table" then
             profile[field] = {}
             for key, set in pairs(from[field]) do
@@ -3338,6 +3417,13 @@ function ns.ImportProfile(text, shared, withLook)
         profile.auraSound = {}
         for key, set in pairs(shared.sounds) do
             if ns.AURA_BARS[key] and type(set) == "table" then profile.auraSound[key] = CopySet(set) end
+        end
+    end
+    -- And each entry's Sound when the buff ends, the same way. A string from before it has none.
+    if type(shared.endSounds) == "table" then
+        profile.endSound = {}
+        for key, set in pairs(shared.endSounds) do
+            if ns.AURA_BARS[key] and type(set) == "table" then profile.endSound[key] = CopySet(set) end
         end
     end
     local custom, yours = ns.CustomSpells(), NamesInUse()
@@ -3894,6 +3980,17 @@ function ns.LayoutData()
     if type(layout.base) ~= "string" then layout.base = nil end
     layout.gap = Limit(layout.gap, ns.ROW_GAP)
     layout.spacing = Limit(layout.spacing, ns.ICON_GAP)
+    -- Move the stack on its own (a Discord player who plays with the display
+    -- switched off, 6 Dec 2026): the rows round a spot of the addon's own,
+    -- from the middle of the screen, once its handle is dragged (stackX and
+    -- stackY, both or neither; none: where the display is). And Close up
+    -- empty rows: a row showing nothing out of a fight takes no room
+    -- (Layout.lua). Both off unless ticked on the Layout page.
+    layout.freeStack = layout.freeStack == true
+    layout.closeRows = layout.closeRows == true
+    if not (Finite(layout.stackX) and Finite(layout.stackY) and math.abs(layout.stackX) < 4000 and math.abs(layout.stackY) < 4000) then
+        layout.stackX, layout.stackY = nil, nil
+    end
     -- Bars taken out: they keep their row and spells, but don't show.
     if type(layout.hidden) ~= "table" then layout.hidden = {} end
     for key, out in pairs(layout.hidden) do
@@ -4230,6 +4327,15 @@ function ns.SetNotesSeen(version)
     db.notesSeen = version
 end
 
+-- The holiday thanks' last season shown (its December's year: Notes.lua).
+function ns.HolidaySeen()
+    return db ~= nil and type(db.holidaySeen) == "number" and db.holidaySeen or nil
+end
+
+function ns.SetHolidaySeen(season)
+    if db then db.holidaySeen = season end
+end
+
 -- A first install's welcome, until it shows: still due after a reload or
 -- logout before it does, when the settings file isn't empty any more.
 function ns.WelcomeDue()
@@ -4435,6 +4541,8 @@ local function Load()
             ns.ShowPresets()
         elseif msg:match("^%s*debug%s*$") and ns.ShowDebug then
             ns.ShowDebug()
+        elseif msg:match("^%s*holiday%s*$") and ns.ShowHoliday then
+            ns.ShowHoliday()
         elseif ns.Toggle then
             ns.Toggle()
         end
@@ -4457,6 +4565,7 @@ local function Load()
     if ns.Layout then ns.Layout:Start() end
     if ns.MinimapButton then ns.MinimapButton:Start() end
     if ns.Notes then ns.Notes:Start() end
+    if ns.HolidayStart then ns.HolidayStart() end
     NoticeUpdates()
 end
 

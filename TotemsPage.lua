@@ -248,6 +248,10 @@ function ns.BuildTotemsPage(window, page, width)
     BuildTray(window, page, inner)
     BuildOptions(window, page, inner)
     BuildOrder(window, page)
+    -- While it's off: "The Totems bar is off." and Tick it, the rest dimmed
+    -- (Theme.lua T:OffLine).
+    T:OffLine(window, page, { name = "The Totems bar", after = title, status = status, ticks = { page.master },
+        parts = { page.tray, page.options } })
     -- In full while the page is open (Totems.lua PageOpen).
     page:HookScript("OnShow", function() M:PageOpen(true) end)
     page:HookScript("OnHide", function() M:PageOpen(false) end)
@@ -255,6 +259,7 @@ function ns.BuildTotemsPage(window, page, width)
     function page:Refresh()
         local on = ns.Get("totemBar") == true
         self.master:SetChecked(on)
+        self.off:Update(on)
         self.range:SetChecked(ns.Get("totemRange") == true)
         self.range:SetUsable(M:CanRange())
         self.timer:SetChecked(ns.Get("totemTimer") == true)

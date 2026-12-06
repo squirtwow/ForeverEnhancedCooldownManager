@@ -174,7 +174,7 @@ function ns.DebugReport()
     if ns.Style then Warns(Add) end
     -- The Cooldown pulse's procs: what the game took, and what it keeps secret.
     if ns.Pulse and ns.Pulse.ProcReport then ns.Pulse:ProcReport(Add) end
-    -- Play a sound and Sound on procs: what the game took, and what's ticked.
+    -- Play a sound, Sound when the buff ends and Sound on procs: what the game took, and what's ticked.
     if ns.BuffBar and ns.BuffBar.SoundReport then Add(ns.BuffBar:SoundReport()) end
     Heals(Add)
     -- The display's width: Match, your own width, and the width it has now.

@@ -795,8 +795,9 @@ local function Environment(keepCVars)
             end
             return aura
         end,
+        -- (Added logs "add ...", Removed "ends ...": Sound when the buff ends.)
         AddAuraSound = function(trigger, info)
-            assert(trigger == 0, "the Added trigger")
+            assert(trigger == 0 or trigger == 2, "the Added or Removed trigger")
             assert(type(info) == "table" and type(info.unitToken) == "string" and type(info.spellID) == "number", "a unit and a spell ID")
             local throttle = info.throttleSeconds
             assert(throttle == nil or (type(throttle) == "number" and throttle >= 0 and throttle <= 5), "a throttle of 0 to 5 seconds")
@@ -804,7 +805,7 @@ local function Environment(keepCVars)
                 AuraSoundCalls[#AuraSoundCalls + 1] = ("refused %s %d%s"):format(info.unitToken, info.spellID, lockdown and " fight" or "")
                 error(AuraSoundRefuse)
             end
-            AuraSoundCalls[#AuraSoundCalls + 1] = ("add %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
+            AuraSoundCalls[#AuraSoundCalls + 1] = ((trigger == 2 and "ends" or "add") .. " %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
                 tostring(info.soundFileID or info.soundFileName), tostring(info.outputChannel), tostring(throttle), lockdown and " fight" or "")
             NextAuraSound = NextAuraSound + 1
             return NextAuraSound
@@ -1299,7 +1300,7 @@ end
 local FILES = { "Core.lua", "SquirtVersions.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "RaidTimers.lua", "Ranks.lua", "Forms.lua", "Spells.lua",
     "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "Pulse.lua", "Fill.lua", "FillBars.lua", "Dots.lua", "DotsBand.lua",
     "Layout.lua", "Theme.lua", "BarPage.lua",
-    "LayoutPage.lua", "CastBarPage.lua", "RaidTimersPage.lua", "PulsePage.lua", "FillPage.lua", "DotsPage.lua", "ComboSetUp.lua", "ProfileShare.lua", "ProfileMenu.lua", "Window.lua",
+    "LayoutPage.lua", "CastBarPage.lua", "RaidTimersPage.lua", "PulsePage.lua", "FillPage.lua", "DotsPage.lua", "ComboSetUp.lua", "ProfileShare.lua", "ProfileMenu.lua", "Search.lua", "Window.lua",
     "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
 -- A fresh game, logged in with these saved settings (nil: a first install).
 local function Start(saved)
@@ -1932,6 +1933,31 @@ end)()
             and Fit.Clear(page.displayWidth, page.allBars) and Fit.Clear(page.snap, page.ownWidth) and Fit.Clear(page.snapSize, page.displayWidth)
             and Fit.Clear(page.snap, page.snapSize) and Fit.Clear(page.snap, page.box) and Fit.Clear(page.snapSize, page.box)),
         "true true true true true true", "each tick level with its slider, each row clear of the next, Snap to grid's row clear of the box")
+    -- Move the stack on its own and Close up empty rows (6 Dec 2026): a second
+    -- column of ticks, level with Snap to grid and Own display width, clear
+    -- of them, of the sliders on the right (Display width showing) and of
+    -- each other; off at the start, each with its note.
+    local function Note(control) return type(control.hint) == "function" and control.hint(control) or tostring(control.hint) end
+    Equal(table.concat({ tostring(Middle(page.freeStack) == Middle(page.snap)), tostring(Middle(page.closeRows) == Middle(page.ownWidth)),
+        tostring(Fit.Clear(page.freeStack, page.snap) and Fit.Clear(page.freeStack, page.snapSize) and Fit.Clear(page.freeStack, page.box)
+            and Fit.Clear(page.closeRows, page.ownWidth) and Fit.Clear(page.closeRows, page.displayWidth)
+            and Fit.Clear(page.closeRows, page.freeStack) and Fit.Clear(page.closeRows, page.growArrows)
+            and Fit.Clear(page.closeRows, page.allBars)),
+        S[page.freeStack.text].text, S[page.closeRows.text].text, tostring(page.freeStack:GetChecked()), tostring(page.closeRows:GetChecked()) },
+        " "), "true true true Move the stack on its own Close up empty rows false false",
+        "two more ticks, level with the first column's, clear of everything round them, off at the start")
+    Equal(Note(page.freeStack) .. " | " .. Note(page.closeRows), "Your rows stack round a spot of their own, not the Personal Resource"
+        .. " Display. Unlock bars and drag the purple stack handle to move them all together. Reset positions puts it back. | Out of"
+        .. " combat, a bar showing nothing right now (no debuffs on your target, or hidden out of combat) takes no room, and the rows"
+        .. " past it move up. In a fight every row is back in its place.", "each with its note")
+    page.freeStack:Click()
+    page.closeRows:Click()
+    Equal(tostring(ns.LayoutData().freeStack) .. " " .. tostring(ns.LayoutData().closeRows) .. " " .. tostring(page.freeStack:GetChecked())
+        .. " " .. tostring(page.closeRows:GetChecked()) .. " | " .. Fit.Problems(page), "true true true true | ",
+        "clicked: both kept with the layout and shown ticked, everything still clear")
+    page.freeStack:Click()
+    page.closeRows:Click()
+    Equal(tostring(ns.LayoutData().freeStack) .. " " .. tostring(ns.LayoutData().closeRows), "false false", "and off again")
     local tracks = {}
     local pageLeft = Fit.Rect(page)
     for _, slider in ipairs({ page.snapSize, page.displayWidth, page.allBars, page.spacing, page.iconSpacing }) do
@@ -1999,7 +2025,15 @@ end)()
     ns.Bars:SetUnlocked(true)
     w:Refresh()
     Check("unlocked")
+    -- Move the stack on its own (6 Dec 2026): its handle, and its own spot.
+    ns.LayoutData().freeStack = true
+    w:Refresh()
+    Check("unlocked, the stack on its own")
     ns.Bars:SetUnlocked(false)
+    ns.LayoutData().stackX, ns.LayoutData().stackY = 0, 100
+    w:Refresh()
+    Check("the stack's own spot")
+    ns.LayoutData().freeStack, ns.LayoutData().stackX, ns.LayoutData().stackY = false, nil, nil
     L:TurnOff()
     L.moved = true
     w:Refresh()
@@ -2013,7 +2047,8 @@ end)()
     ns.Set("useBars", true)
     Equal(table.concat(said, " | "), "Pick a layout to stack your bars around the display. | Your bars follow your resource display. | "
         .. "Your rows close up where the display would be. | Your rows close up round your combo points. | "
-        .. "Unlocked: drag a bar on screen to move it. | "
+        .. "Unlocked: drag a bar on screen to move it. | Unlocked: drag a bar, or the Stack handle. | "
+        .. "Your rows stay where you put the stack. | "
         .. "You moved a bar, so they're no longer stacked. | Your bars stay where you put them. | Your bars are off.",
         "every state's words, each clear of Undo, Reset and Turn on")
     Equal(#printed, 0, "no errors")
@@ -2345,6 +2380,22 @@ end)()
     Equal(tostring(bp.options.swapForm:IsVisible()) .. " " .. tostring(bp.options.editing:IsVisible()) .. " "
         .. S[bp.options.editing.name].text, "true true Defensive Stance", "(the tick and Editing, on its longest name, checked there)")
     ns.SetEditingForm(nil)
+    -- Cooldowns 2 too (6 Dec 2026): the same tick beside Remove bar's row,
+    -- off until ticked, then Editing under it, all clear.
+    ns.Bars:AddBar("cd")
+    w:Select("cd2")
+    local extraOff = tostring(bp.options.swapForm:IsVisible()) .. " " .. tostring(bp.options.swapForm:GetChecked()) .. " "
+        .. S[bp.options.swapForm.text].text
+    ns.Bars:SetOption("cd2", "swapForm", true)
+    ns.SetEditingForm(18)
+    w:Refresh()
+    Check("cd2", "cd2 with Swap with my form")
+    Equal(extraOff .. " | " .. tostring(bp.options.swapForm:GetChecked()) .. " " .. tostring(bp.options.editing:IsVisible()),
+        "true false Swap with my form | true true", "(Cooldowns 2: the same tick, off, then ticked with Editing under it, checked there)")
+    ns.SetEditingForm(nil)
+    ns.Bars:SetOption("cd2", "swapForm", false)
+    ns.Bars:RemoveBar("cd2")
+    w:Select("cd")
     -- (Swap with my form off for the full bars: with Editing showing, Show
     -- only when I can't afford it goes a row lower, so the list shows one
     -- row less then.)
@@ -2396,7 +2447,9 @@ end)()
 -- there. With every page under More (a shaman's Totems too) and a + under
 -- all four bars, it all fits: 486 of the list's 489, nothing scrolls,
 -- nothing on What's new. Each tile opens its page and only it is lit.
--- More bars: rows shorter first, the list scrolling only past that.
+-- More bars: rows shorter first, the list scrolling only past that. (The
+-- search box over Presets, 6 Dec 2026, takes 24 off the top: a shaman's
+-- four with a + under each are 33 high now, not 39.)
 ;(function()
     -- Where each tile sits in the list (x,y down from the list's top), and
     -- the list's own fit checks.
@@ -2438,10 +2491,10 @@ end)()
     local lowest, news = Lowest(w)
     Equal(Tiles(w, ALL) .. " | " .. tostring(w.barScrolls) .. " " .. w.barRoom .. " " .. w.barHeight .. " | " .. lowest .. " " .. news
         .. " | " .. Fit.Problems(w.navFrame) .. Fit.BarList(w),
-        "look 8,288 80x26, layout 92,288 80x26, cast 8,316 80x26, general 92,316 80x26, raid 8,367 80x26, pulse 92,367 80x26,"
-        .. " fill 8,395 80x26, dots 92,395 80x26 | false 251 220 | 421 455 | ",
+        "look 8,312 80x26, layout 92,312 80x26, cast 8,340 80x26, general 92,340 80x26, raid 8,391 80x26, pulse 92,391 80x26,"
+        .. " fill 8,419 80x26, dots 92,419 80x26 | false 227 220 | 445 455 | ",
         "no Totems: two tiles to a row, Fill and DoTs flowing into its place with no gap; the four bars and their + lines fit"
-        .. " (220 in 251), nothing scrolls, all clear of What's new")
+        .. " (220 in 227, under the search box), nothing scrolls, all clear of What's new")
     Equal(#printed, 0, "no errors")
 
     -- (a) A shaman: all five pages under More.
@@ -2472,10 +2525,10 @@ end)()
     Equal(Tiles(w, ALL) .. " | " .. tostring(w.barScrolls) .. " " .. w.barRoom .. " " .. w.barHeight .. " " .. S[w.nav.cd].height
         .. " | " .. table.concat(plus, " ") .. " | " .. lowest .. " " .. news .. " " .. (lowest + 489 - news + 3) .. " | "
         .. Fit.Problems(w.navFrame) .. Fit.BarList(w),
-        "look 8,288 80x26, layout 92,288 80x26, cast 8,316 80x26, general 92,316 80x26, raid 8,367 80x26, pulse 92,367 80x26,"
-        .. " totems 8,395 80x26, fill 92,395 80x26, dots 8,423 80x26 | false 223 220 39 | true true true true | 449 455 486 | ",
-        "a shaman with all five pages under More and a + under each bar: rows 39 high, three rows of tiles, 486 of 489,"
-        .. " nothing scrolls, nothing on What's new or on anything else")
+        "look 8,291 80x26, layout 92,291 80x26, cast 8,319 80x26, general 92,319 80x26, raid 8,370 80x26, pulse 92,370 80x26,"
+        .. " totems 8,398 80x26, fill 92,398 80x26, dots 8,426 80x26 | false 199 196 33 | true true true true | 452 455 489 | ",
+        "a shaman with all five pages under More and a + under each bar, under the search box: rows a little shorter (33),"
+        .. " three rows of tiles, 489 of 489, nothing scrolls, nothing on What's new or on anything else")
 
     -- (b, c) Each tile: centred name, the accent's mark along its foot;
     -- clicked, its page shows and only it is lit.
@@ -2524,11 +2577,11 @@ end)()
     Equal(table.concat(lines, " ") .. " | " .. five .. " | " .. table.concat(ns.BAR_KEYS, " ") .. " " .. w.selected .. " "
         .. tostring(w.barScrolls) .. " " .. S[w.nav.cd].height .. " " .. w.barHeight .. " " .. Tiles(w, { "look" }) .. " "
         .. tostring(lowest <= news) .. " " .. Fit.Problems(w.navFrame) .. Fit.BarList(w),
-        "true false false true | cd cd2 util buff debuff cd2 true false 37 37 12 223 look 8,291 80x26  | cd cd2 util buff debuff"
+        "true false false true | cd cd2 util buff debuff cd2 true false 32 32 12 198 look 8,291 80x26  | cd cd2 util buff debuff"
         .. " debuff2 debuff2 true 32 232 look 8,291 80x26 true ",
-        "a + under the two bars with spells; clicked, Cooldowns 2 made and opened; five bars: rows shorter (37, 12 px icons), all"
-        .. " in the room, no scrolling; six: rows 32, the least, and only then the list scrolls; the tiles stay put, clear of"
-        .. " What's new")
+        "a + under the two bars with spells; clicked, Cooldowns 2 made and opened; five bars, under the search box: rows"
+        .. " shorter (32, 12 px icons), all in the room, no scrolling; six: rows 32, the least, and only then the list scrolls;"
+        .. " the tiles stay put, clear of What's new")
 
     for i = #FILES, 1, -1 do
         for _, file in ipairs(added) do
@@ -4423,14 +4476,30 @@ end)()
         "Glow while active on the Debuffs page too (a player's idea), with its Glow size")
     -- Play a sound (a player's idea) under Glow size, unticked; on the Debuffs
     -- page its hover says another player's same debuff plays it too. With
-    -- Count ticks, Glow while active and Glow size showing too: ten rows
-    -- (the note's), and the panel still fits.
+    -- Count ticks, Glow while active, Glow size and Sound when the debuff
+    -- ends showing too: eleven rows (the note's), and the panel still fits.
     local noteRow = ("%.2f"):format((-S[panel.note].points[1][3] - (42 + 64 + 14) - 4) / 26)
     Equal(table.concat({ tostring(panel.sound:IsVisible()), tostring(panel.sound:GetChecked()), tostring(panel.soundPick:IsVisible()),
-        noteRow }, " ") .. " | " .. Note(panel.sound), "true false true 10.00 | Plays a sound the moment this debuff lands on your"
+        noteRow }, " ") .. " | " .. Note(panel.sound), "true false true 11.00 | Plays a sound the moment this debuff lands on your"
         .. " target, in a fight too. Another player's same debuff plays it too: the game can't tell whose it is.",
-        "Play a sound on the Debuffs page too, saying any player's same debuff plays it; ten rows")
+        "Play a sound on the Debuffs page too, saying any player's same debuff plays it; eleven rows")
     Check(panel, "Debuffs, Play a sound")
+    -- Sound when the debuff ends (a player's idea, 6 Dec 2026) in its own
+    -- row right under Play a sound, its words saying debuff, off, its sound
+    -- greyed beside it saying so; its hover says it's on your target and any
+    -- player's same debuff can play it.
+    do
+        local ends, endPick = panel.endSound, panel.endPick
+        local soundY = S[panel.sound].points[1][3]
+        Equal(table.concat({ tostring(ends:IsVisible()), S[ends.text].text, tostring(ends:GetChecked()), tostring(endPick:IsVisible()),
+            tostring(endPick.usable), S[endPick.name].text, S[ends].points[1][2] .. "," .. S[ends].points[1][3],
+            S[endPick].points[1][2] .. "," .. S[endPick].points[1][3], tostring(Fit.Clear(ends, endPick)) }, " ") .. " | " .. Note(ends)
+            .. " | " .. Note(endPick.next), "true Sound when the debuff ends false true false Chime 16," .. (soundY - 26) .. " 236,"
+            .. (soundY - 24) .. " true | Plays a sound the moment this debuff ends on your target, in a fight too. Another player's same"
+            .. " debuff ending plays it too: the game can't tell whose it is. | Tick Sound when the debuff ends first, then pick its sound"
+            .. " here.", "Sound when the debuff ends in the row under Play a sound, off, its sound greyed beside it saying so")
+        Check(panel, "Debuffs, Sound when the debuff ends")
+    end
     Equal(tostring(panel.mine:IsVisible()), "false", "no Mine only on the Debuffs page: it's for your own buffs")
     panel.ticks:Click()
     Equal(tostring(B:CountsTicks("debuff", "Moonfire")) .. " " .. tostring(panel.ticks:GetChecked()) .. " " .. tostring(RowOf("Moonfire").ticks:GetChecked()),
@@ -4535,7 +4604,10 @@ end)()
             return table.concat(out, " ")
         end
         local function At(region) return S[region].points[1][2] .. "," .. S[region].points[1][3] end
-        local function NoteRow() return ("%.2f"):format((-S[panel.note].points[1][3] - (42 + 64 + 14) - 4) / 26) end
+        -- (The rows' pitch now: 26, closer in a box too tall for the window.
+        -- The note's row counted at that pitch.)
+        local function Pitch() return math.floor((S[panel.font].points[1][3] - S[panel.warn].points[1][3]) / 3 + .5) end
+        local function NoteRow() return ("%.2f"):format((-S[panel.note].points[1][3] - (42 + 64 + 14) - 4) / Pitch()) end
         local long = {}
         local function Said(control)
             local note = Note(control)
@@ -4549,9 +4621,9 @@ end)()
         for _, part in ipairs(parts) do if part:IsVisible() then shownParts = shownParts + 1 end end
         Equal(table.concat({ tostring(tick:IsVisible()), S[tick.text].text, tostring(tick:GetChecked()), tostring(tick.usable), At(tick),
             tostring(shownParts), NoteRow(), tostring(B:TimeColours("debuff", "Moonfire")), Rules(preview.cooldown) }, " ") .. " | " .. Said(tick),
-            "true Colour by time left false true 168," .. glowY .. " 0 10.00 nil - | Its countdown changes colour as it runs out, at the two"
+            "true Colour by time left false true 168," .. glowY .. " 0 11.00 nil - | Its countdown changes colour as it runs out, at the two"
             .. " times you pick under this. With a Warn at time, Warn at's red wins.",
-            "the tick on Glow when missing's row, right of it, off: nothing under it and the box no taller (the note's still on row ten)")
+            "the tick on Glow when missing's row, right of it, off: nothing under it and the box no taller (the note's still on row eleven)")
         Check(panel, "Debuffs, Colour by time left off")
 
         -- Ticked: the defaults kept, the row under it, the preview coloured.
@@ -4564,24 +4636,28 @@ end)()
             last = r
         end
         local dialogLeft, _, dialogRight = Fit.Rect(panel.dialog)
-        local rowY = glowY + 2 - 26
+        -- (Twelve rows with Sound when the debuff ends' row: 26 apart the box
+        -- would be 28 too tall for the window, so its rows go 24 apart.)
+        local pitch = Pitch()
+        local rowY = S[panel.glow].points[1][3] + 2 - pitch
         Equal(table.concat({ tostring(tick:GetChecked()), table.concat(rows, " "), tostring(order), tostring(last <= dialogRight - 16),
-            S[parts[2].value].text, S[parts[4].value].text, NoteRow() }, " ") .. " | " .. table.concat({ Kept(), tostring(S[panel].shown),
-            Rules(preview.cooldown) }, " | "),
-            "true 96," .. rowY .. " 134," .. rowY .. " 244," .. rowY .. " 282," .. rowY .. " 392," .. rowY .. " true true 10s 5s 11.00 | 10 5 green"
-            .. " yellow red | true | 0=red(%d) 5=yellow(%d) 10=green(%d) 60=green(%dm) 3600=green(%dh)",
+            S[parts[2].value].text, S[parts[4].value].text, NoteRow(), tostring(pitch) }, " ") .. " | " .. table.concat({ Kept(),
+            tostring(S[panel].shown), Rules(preview.cooldown) }, " | "),
+            "true 96," .. rowY .. " 134," .. rowY .. " 244," .. rowY .. " 282," .. rowY .. " 392," .. rowY .. " true true 10s 5s 12.00 24 | 10 5"
+            .. " green yellow red | true | 0=red(%d) 5=yellow(%d) 10=green(%d) 60=green(%dm) 3600=green(%dh)",
             "ticked: 10 and 5 seconds, green, yellow and red kept for Moonfire; the colours and times in the row right under it, left to"
-            .. " right inside the box; the preview red under 5, yellow under 10, green above")
+            .. " right inside the box; the preview red under 5, yellow under 10, green above; twelve rows, 24 apart")
         Check(panel, "Debuffs, Colour by time left ticked (the fullest box)")
-        -- (One row more than the window has room for by 2 pixels: the box
-        -- gives them up under its note, so it fits exactly.)
+        -- (The fullest box, every option open: its rows closer, then 4 pixels
+        -- given up under its note, so it fits exactly. Every piece still
+        -- clear of the others: Check above.)
         local function Room()
             local _, top, _, bottom = Fit.Rect(panel.dialog)
             local _, _, _, noteBottom = Fit.Rect(panel.note)
             local _, doneTop = Fit.Rect(panel.done)
             return ("%g to %g, %g under the note"):format(top, bottom, doneTop - noteBottom)
         end
-        Equal(Room(), "42 to 532, 8 under the note", "the fullest box, ticked: inside the window, 2 pixels less under its note")
+        Equal(Room(), "42 to 532, 6 under the note", "the fullest box, ticked: inside the window, its rows closer, 4 pixels less under its note")
         local _, _, popupRight = Fit.Rect(parts[5].popup)
         Equal(Said(parts[1]) .. " | " .. Said(parts[2]) .. " | " .. Said(parts[3]) .. " | " .. Said(parts[4]) .. " | " .. Said(parts[5])
             .. " | " .. Said(parts[3].swatches[3]) .. " | " .. tostring(popupRight <= 820),
@@ -4654,18 +4730,18 @@ end)()
         Check(panel, "Debuffs, Colour by time left ticked, countdown numbers off")
         B:SetOption("debuff", "showTimer", true)
         w:Refresh()
-        Equal(off .. " || " .. tostring(parts[1]:IsVisible()) .. " " .. NoteRow(), "true true 0 10.00 12 3 green orange #00ffff | Show"
-            .. " countdown numbers is off on this bar, so no countdown to colour. || true 11.00", "the bar's countdown numbers off: the"
+        Equal(off .. " || " .. tostring(parts[1]:IsVisible()) .. " " .. NoteRow(), "true true 0 11.00 12 3 green orange #00ffff | Show"
+            .. " countdown numbers is off on this bar, so no countdown to colour. || true 12.00", "the bar's countdown numbers off: the"
             .. " row shut, the box no taller, the tick still there to untick, saying why; numbers back on: the row again")
         -- Unticked: none kept, the row gone, the box back as it was, the preview plain.
         tick:Click()
         shownParts = 0
         for _, part in ipairs(parts) do if part:IsVisible() then shownParts = shownParts + 1 end end
         Equal(table.concat({ tostring(tick:GetChecked()), tostring(B:TimeColours("debuff", "Moonfire")), tostring(ns.ProfileLists().timeColours),
-            tostring(shownParts), NoteRow(), Rules(preview.cooldown) }, " "), "false nil nil 0 10.00 -",
-            "unticked: none kept, the row gone, the box back to ten rows, the preview's countdown plain")
+            tostring(shownParts), NoteRow(), Rules(preview.cooldown) }, " "), "false nil nil 0 11.00 -",
+            "unticked: none kept, the row gone, the box back to eleven rows, the preview's countdown plain")
         Check(panel, "Debuffs, Colour by time left unticked")
-        Equal(Room(), "54 to 520, 10 under the note", "unticked: the box as it always was")
+        Equal(Room() .. " " .. Pitch(), "42 to 532, 8 under the note 26", "unticked: the box as before, its rows 26 apart again")
         Equal(table.concat(long, " | "), "", "every hover: two lines of the footer at most, plain, none marked experimental")
         _G.C_StringUtil, _G.Enum = util, enum
     end
@@ -4834,7 +4910,8 @@ end)()
     mine:Click()
     local WHY = " It only works out of combat, since the addon can't see your own buffs during a fight."
     Equal(mineGreyed .. " | " .. mineShown .. " | " .. mineTicked .. " | " .. tostring(B:MineOnly("buff", "Thorns")),
-        "true false | Tick Play a sound first." .. WHY .. " | true Mine only false true 324," .. (glowY - 28) .. " true | Plays the sound"
+        "true false | Tick Play a sound or Sound when the buff ends first." .. WHY .. " | true Mine only false true 324," .. (glowY - 28)
+        .. " true | Plays the sound"
         .. " only when the buff is yours, never for another player's same buff." .. WHY .. " | true true | Plays a sound the moment you"
         .. " put this buff on yourself, never for another player's. With Mine only ticked it only works out of combat. | false",
         "Mine only beside the sound: greyed until Play a sound is ticked, then off and usable, saying it only works out of combat;"
@@ -4859,6 +4936,63 @@ end)()
     _G.PlaySound = playSound
     Equal(plain .. " | " .. soundOff .. " | " .. without, "4 | nil 5 nil Chime 0.45 | false false", "every hover plain and within two lines;"
         .. " unticked: none kept, nothing played, Chime greyed again; a game without aura sounds: no row")
+    -- Sound when the buff ends (a player's idea, for a Paladin's seal;
+    -- Squirt's yes, 6 Dec 2026): its own row right under Play a sound, off,
+    -- its own sound greyed beside it saying so. Ticked without Play a sound:
+    -- Chime kept and played, Play a sound still off, Mine only usable; the
+    -- arrows step its own sound; with Mine only its hover says so; every
+    -- hover plain within two lines. Unticked: none kept. A game without the
+    -- Removed trigger: no row, Play a sound's still there.
+    do
+        local ends, endPick = panel.endSound, panel.endPick
+        local played = {}
+        _G.PlaySound = function(kit) played[#played + 1] = tostring(kit) end
+        local soundY = S[panel.sound].points[1][3]
+        local shown = table.concat({ tostring(ends:IsVisible()), S[ends.text].text, tostring(ends:GetChecked()), tostring(endPick:IsVisible()),
+            tostring(endPick.usable), S[endPick.name].text, Row(ends), Row(endPick), tostring(Fit.Clear(ends, endPick)),
+            tostring(B:EndSound("buff", "Thorns")) }, " ") .. " | " .. Note(ends) .. " | " .. Note(endPick.play)
+        Check(panel, "Buffs, Sound when the buff ends")
+        endPick.next:Click()
+        local idle = #played .. " " .. tostring(B:EndSound("buff", "Thorns"))
+        ends:Click()
+        local ticked = table.concat({ tostring(B:EndSound("buff", "Thorns")), tostring(ns.ProfileLists().endSound.buff.Thorns),
+            tostring(B:AuraSound("buff", "Thorns")), tostring(panel.sound:GetChecked()), tostring(endPick.usable), tostring(S[endPick].alpha),
+            tostring(panel.mine.usable), table.concat(played, ",") }, " ")
+        Check(panel, "Buffs, Sound when the buff ends ticked")
+        played = {}
+        endPick.next:Click()
+        local stepped = tostring(B:EndSound("buff", "Thorns")) .. " " .. S[endPick.name].text
+        endPick.play:Click()
+        panel.mine:Click()
+        local mineNote = Note(ends)
+        local plainNotes = 0
+        for _, control in ipairs({ ends, endPick.back, endPick.play, endPick.next, panel.mine }) do
+            local hint = Note(control)
+            if #hint > 10 and not hint:find("\226\128[\147\148]") and Fits(hint) then plainNotes = plainNotes + 1 end
+        end
+        panel.mine:Click()
+        Equal(table.concat({ shown, idle, ticked, stepped, table.concat(played, ","), mineNote, tostring(plainNotes) }, " || "),
+            "true Sound when the buff ends false true false Chime 16," .. (soundY - 26) .. " 236," .. (soundY - 24) .. " true nil | Plays a"
+            .. " sound the moment this buff ends on you, in a fight too. Another player's same buff ending plays it too: the game can't tell"
+            .. " whose it is. | Tick Sound when the buff ends first, then pick its sound here. || 0 nil || chime chime nil false true 1 true "
+            .. ns.Pulse.SOUNDS.chime .. " || bell Bell || " .. ns.Pulse.SOUNDS.bell .. "," .. ns.Pulse.SOUNDS.bell .. " || Plays a sound the"
+            .. " moment your own buff ends, never for another player's. With Mine only ticked it only works out of combat. || 5",
+            "Sound when the buff ends: its own row under Play a sound, off, its sound greyed saying so, arrows idle; ticked alone: Chime"
+            .. " kept and played, Play a sound still off, Mine only usable; > Bell, played, its name again; Mine only in its hover;"
+            .. " every hover plain")
+        ends:Click()
+        local off = tostring(B:EndSound("buff", "Thorns")) .. " " .. tostring(ns.ProfileLists().endSound) .. " " .. tostring(endPick.usable)
+        local removed = _G.Enum.UnitAuraSoundTrigger.Removed
+        _G.Enum.UnitAuraSoundTrigger.Removed = nil
+        w:Refresh()
+        local without = tostring(ends:IsVisible()) .. " " .. tostring(endPick:IsVisible()) .. " " .. tostring(panel.sound:IsVisible())
+        Check(panel, "Buffs, no Removed trigger")
+        _G.Enum.UnitAuraSoundTrigger.Removed = removed
+        w:Refresh()
+        _G.PlaySound = playSound
+        Equal(off .. " | " .. without, "nil nil false | false false true", "unticked: none kept, greyed again; a game without the"
+            .. " Removed trigger: no row, Play a sound still there")
+    end
     B:SetOption("buff", "onlyMissing", true)
     w:Refresh()
     local greyed = tostring(panel.active.usable) .. " " .. tostring(panel.active:GetChecked()) .. " | " .. Note(panel.active)
@@ -5831,8 +5965,9 @@ end)()
     local label = S[item.label]
     Equal(table.concat({ p1[1], p1[2], p1[3], p2[1], p2[2], S[item].height, S[w.nav.look].height, S[w.yourBars].points[1][3],
         S[w.barList].points[1][5], label.text, tostring(S[item.star].texture), tostring(S[item.label].points[1][2] == item.star) }, " "),
-        "TOPLEFT 8 -6 RIGHT -8 26 26 -40 -56 Presets Interface\\TargetingFrame\\UI-RaidTargetingIcon_1 true",
-        "Presets first in the list (6 down, 26 high like Look), Your bars under it (40), the bars under that (56); the game's star by its name")
+        "TOPLEFT 8 -30 RIGHT -8 26 26 -64 -80 Presets Interface\\TargetingFrame\\UI-RaidTargetingIcon_1 true",
+        "Presets first in the list under the search box (30 down, 26 high like Look), Your bars under it (64), the bars under that"
+        .. " (80); the game's star by its name")
     Equal(item.hint, "Ready-made setups for every spec, and setups other players share, on squirtsaddons.com.", "its note on hover")
     -- Gold whatever the accent: its name, edge, wash, lit fill, glow and mark,
     -- the page's heading, the official card, its button and the profile
@@ -6194,6 +6329,334 @@ end)()
     SlashCmdList.FECM("")
     Equal(sized .. " | " .. Scale(FECMFrame) .. " " .. tostring(odd.Get("windowScale")), "1.2 120 | 1 100",
         "after a reload: the size saved; one out of its range is 100")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- Show queued spell (terninn's ask, Squirt's yes, 6 Dec 2026) -----------------------------------------
+-- Off by default: nothing made, no events heard. Ticked in the display's
+-- text panel (under Show queued swing cost, saying what it does), with the
+-- cast bar on: a spell the game holds while a cast runs (IsCurrentSpell)
+-- shows as an icon just right of the cast bar, never the spell being cast,
+-- nor Attack or an auto-repeat spell, nor one waiting for a target; with
+-- none held, a next-swing spell waiting on its button (IsCurrentAction);
+-- with neither, no icon. The cast bar and swing timer off: no icon.
+-- Unticked: gone, and nothing heard.
+;(function()
+    Environment()
+    BlizzardFrames()
+    _G.FECMFrame, _G.FECMTour, _G.FECMNotes = nil, nil, nil
+    local ns = {}
+    _G.ForeverEnhancedCooldownManagerDB = { useBars = true, notesSeen = "dev", helpSeen = true, castBar = true }
+    for _, file in ipairs(FILES) do
+        assert(loadfile(file))("ForeverEnhancedCooldownManager", ns)
+        -- (Loaded where the .toc has it, right after Resource.lua.)
+        if file == "Resource.lua" then assert(loadfile("ResourceExtras.lua"))("ForeverEnhancedCooldownManager", ns) end
+    end
+    ns.FILL_PAGE_READY, ns.DOTS_PAGE_READY = true, true
+    Fire("ADDON_LOADED", "ForeverEnhancedCooldownManager")
+    Fire("PLAYER_LOGIN")
+    Fire("PLAYER_ENTERING_WORLD")
+    local X, row = ns.ResourceExtras, ns.CastBar.row
+    local heroic = ns.RANKS["Heroic Strike"][1]
+    local FROSTBOLT, FIREBALL, ATTACK, AUTO_SHOT = 116, 133, 6603, 75
+    actionSlots[1], actionSlots[2], actionSlots[3] = { "spell", FROSTBOLT }, { "spell", FIREBALL }, { "spell", heroic }
+    actionSlots[4], actionSlots[5] = { "spell", ATTACK }, { "spell", AUTO_SHOT }
+    Fire("ACTIONBAR_SLOT_CHANGED", 1)
+    local current, currentSlot, casting, targeting = {}, {}, nil, false
+    C_Spell.IsCurrentSpell = function(id) return current[id] == true end
+    C_Spell.IsAutoRepeatSpell = function(id) return id == AUTO_SHOT end
+    C_Spell.GetSpellTexture = function(id) return 1000 + id end
+    _G.IsCurrentAction = function(slot) return currentSlot[slot] == true end
+    _G.SpellIsTargeting = function() return targeting end
+    _G.UnitCastingInfo = function() if casting then return table.unpack(casting) end end
+    -- The icon as it stands: "none", or its spell and where it sits.
+    local function Shown()
+        local q = X.queue
+        if not (q and q:IsShown()) then return "none" end
+        local p = S[q].points[1]
+        return tostring(q.id) .. " " .. S[q.icon].texture .. " " .. p[1] .. " " .. tostring(p[2] == row) .. " " .. p[3] .. " " .. p[4]
+    end
+    local function Heard(event, ...)
+        Fire(event, ...)
+        return Shown()
+    end
+
+    -- Off by default: nothing made, whatever the game says.
+    current[FIREBALL] = true
+    local off = tostring(ns.Get("queuedSpell")) .. " " .. Heard("CURRENT_SPELL_CAST_CHANGED") .. " " .. tostring(X.queue)
+    current[FIREBALL] = nil
+    -- The tick in the display's text panel, under Show queued swing cost.
+    SlashCmdList.FECM("")
+    local w = FECMFrame
+    w:Select("look")
+    w.prdTextSetUp:Click()
+    local panel = w.textPanel
+    local tick = panel.queuedSpell
+    local _, costTop, costRight = Fit.Rect(panel.queued)
+    local tickLeft, tickTop, tickRight = Fit.Rect(tick)
+    local _, _, dialogRight = Fit.Rect(panel.dialog)
+    local problems = Fit.Problems(panel.dialog)
+    local _, top, _, bottom = Fit.Rect(panel.dialog)
+    Equal(table.concat({ off, tostring(tick:IsVisible()), S[tick.text].text, tostring(tick:GetChecked()), tostring(tickLeft > costRight),
+        tostring(tickTop == costTop), tostring(tickRight <= dialogRight - 16), problems, tostring(top >= 42 and bottom <= 532) }, " | ")
+        .. " | " .. tostring(tick.hint), "false none nil | true | Show queued spell | false | true | true | true |  | true | Shows the"
+        .. " spell that goes off next as a small icon beside your cast bar: one queued during a cast, or Heroic Strike and the like"
+        .. " waiting for your swing. Needs the cast bar or swing timer on.", "off by default, nothing made; its tick beside Show"
+        .. " queued swing cost in its row, inside the panel, off, saying what it does; the panel still fits")
+    tick:Click()
+    panel.done:Click()
+
+    -- Ticked: nothing held, no icon. Fireball held while Frostbolt casts:
+    -- Fireball beside the cast bar, as tall as it. Frostbolt itself current
+    -- (the cast) never shows.
+    local ticked = tostring(ns.Get("queuedSpell")) .. " " .. Shown()
+    casting = { "Frostbolt", "Frostbolt", 135846, 1000, 3000, false, 77, false, FROSTBOLT }
+    current[FROSTBOLT] = true
+    local castOnly = Heard("UNIT_SPELLCAST_START", "player")
+    current[FIREBALL] = true
+    local held = Heard("CURRENT_SPELL_CAST_CHANGED")
+    local size = S[X.queue].width .. "x" .. S[X.queue].height .. " " .. tostring(S[X.queue].width == S[row].height)
+    -- Attack and Auto Shot current: never shown. Waiting for a target: nothing.
+    current[FIREBALL], current[ATTACK], current[AUTO_SHOT] = nil, true, true
+    local auto = Heard("CURRENT_SPELL_CAST_CHANGED")
+    current[FIREBALL], targeting = true, true
+    local aiming = Heard("CURRENT_SPELL_CAST_CHANGED")
+    targeting = false
+    -- The cast over, Fireball going off: gone.
+    casting, current[FROSTBOLT], current[FIREBALL] = nil, nil, nil
+    local done = Heard("UNIT_SPELLCAST_SUCCEEDED", "player")
+    -- Heroic Strike waiting on its button for the next swing; the swing: gone.
+    currentSlot[3] = true
+    local swing = Heard("ACTIONBAR_UPDATE_STATE")
+    currentSlot[3] = nil
+    local swung = Heard("ACTIONBAR_UPDATE_STATE")
+    Equal(table.concat({ ticked, castOnly, held, size, auto, aiming, done, swing, swung }, " | "),
+        "true none | none | " .. FIREBALL .. " " .. (1000 + FIREBALL) .. " LEFT true RIGHT 4 | " .. S[row].height .. "x" .. S[row].height
+        .. " true | none | none | none | " .. heroic .. " " .. (1000 + heroic) .. " LEFT true RIGHT 4 | none",
+        "ticked: a spell held during a cast beside the cast bar, as tall as it, never the cast itself, Attack, Auto Shot or one"
+        .. " waiting for a target; gone as it goes off; a Heroic Strike waiting for the swing shows until it swings")
+    -- Cast bar off (and no swing timer): no icon. Unticked: gone, nothing heard.
+    currentSlot[3] = true
+    ns.Set("castBar", false)
+    ns.CastBar:Apply()
+    local barOff = Shown()
+    ns.Set("castBar", true)
+    ns.CastBar:Apply()
+    local barOn = Shown()
+    ns.Set("queuedSpell", false)
+    X:Refresh()
+    local unticked = Shown()
+    current[FIREBALL] = true
+    Equal(table.concat({ barOff, barOn, unticked, Heard("CURRENT_SPELL_CAST_CHANGED") }, " | "), "none | " .. heroic .. " "
+        .. (1000 + heroic) .. " LEFT true RIGHT 4 | none | none", "the cast bar off: no icon; back on: there again; unticked: gone,"
+        .. " and nothing heard")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- Settings per spell, seen from the tray (Squirt's yes, 6 Dec 2026) -------------------------------
+-- Every bar page says, in the tray, to click a spell's icon for its own
+-- settings (glow and sound on the Buffs and Debuffs bars, size and font on
+-- the others): right of the last row's icons where it fits, else on a line
+-- of its own while the tray is short of a full bar's rows, else the short
+-- one or none, and never on an empty bar. A full bar's spell list still
+-- shows two rows. A gold dot on the icon of a spell with anything of its
+-- own set in its box, gone once it's all back to the default; its footer
+-- says what the dot means, in two lines.
+;(function()
+    local ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true,
+        bars = { cd = { spells = { "Moonfire", "Wrath" } }, util = { spells = { "Thorns" } } } })
+    for _, timer in ipairs(timers) do timer() end
+    SlashCmdList.FECM("")
+    local w, B = FECMFrame, ns.Bars
+    B:SetAura("buff", "Thorns", true)
+    B:SetAura("debuff", "Moonfire", true)
+    local bp = w.pages.bar
+    local note = bp.tray.note
+    local function Note(control) return type(control.hint) == "function" and control.hint(control) or tostring(control.hint) end
+    local function Fits(text) return Fit.Wide(text, "GameFontHighlightSmall") <= 2 * S[w.note].width end
+    -- Text measured as the fit checks count it, so where the note goes is tried for real.
+    local width = Proto.GetStringWidth
+    function Proto:GetStringWidth()
+        local s = S[self]
+        if s.kind == "FontString" then return Fit.Wide(s.text, Last(self, "SetFontObject") or s.template) end
+        return width(self)
+    end
+    -- Where the note is: shown, its words, clear of every icon and inside the tray.
+    local function Where()
+        if not note:IsVisible() then return "none" end
+        local clear = true
+        for _, icon in ipairs(bp.icons) do
+            if icon:IsVisible() and not Fit.Clear(note, icon) then clear = false end
+        end
+        local l, t, r, b = Fit.Rect(note)
+        local tl, tt, tr, tb = Fit.Rect(bp.tray)
+        return S[note].text .. " " .. tostring(clear) .. " " .. tostring(l >= tl and r <= tr and t >= tt and b <= tb)
+    end
+    local seen = {}
+    for _, key in ipairs({ "cd", "util", "buff", "debuff" }) do
+        w:Select(key)
+        seen[#seen + 1] = key .. ": " .. Where() .. " " .. S[bp.tray].height .. " " .. (Fit.Problems(bp) == "" and "clear" or Fit.Problems(bp))
+    end
+    Equal(table.concat(seen, " | "), "cd: Click a spell's icon for its own settings: size, font and more. true true 48 clear"
+        .. " | util: Click a spell's icon for its own settings: size, font and more. true true 48 clear"
+        .. " | buff: Click a spell's icon for its own settings: glow, sound and more. true true 48 clear"
+        .. " | debuff: Click a spell's icon for its own settings: glow, sound and more. true true 48 clear",
+        "each bar page: the note right of its icons, in the tray, its words for that bar, the tray no taller, all clear")
+    -- A full row (15 on Cooldowns): on a line of its own under them; 40: no
+    -- room on the last row or for a line, so none, and the list keeps two
+    -- rows; 40 on Buffs: its last row has room. An empty bar: none.
+    local profile = ForeverEnhancedCooldownManagerDB.profiles[ns.ProfileName()]
+    local kept = profile.cd
+    local function Fill(key, count)
+        local list = {}
+        for i = 1, count do list[i] = "item:" .. (20000 + i) end
+        profile[key] = list
+        B:Changed()
+        w:Select(key)
+        local _, top, _, bottom = Fit.Rect(bp.list)
+        return key .. " " .. count .. ": " .. Where() .. " " .. S[bp.tray].height .. " " .. math.floor((bottom - top) / 22) .. " rows"
+    end
+    local full = { Fill("cd", 15), Fill("cd", 40), Fill("buff", 40) }
+    profile.buff = {}
+    B:Changed()
+    w:Select("buff")
+    full[#full + 1] = "empty: " .. Where() .. " " .. tostring(bp.tray.note:IsShown())
+    profile.cd = kept
+    B:Changed()
+    B:SetAura("buff", "Thorns", true)
+    Equal(table.concat(full, " | "), "cd 15: Click a spell's icon for its own settings: size, font and more. true true 62 5 rows"
+        .. " | cd 40: none 128 2 rows | buff 40: Click a spell's icon for its own settings: glow, sound and more. true true 180 2 rows"
+        .. " | empty: none false",
+        "a full row: the note on a line under it; a full Cooldowns bar: no room, none, two rows of list; a full Buffs bar: on its"
+        .. " last row; an empty bar: none")
+    Proto.GetStringWidth = width
+
+    -- The gold dot: none at first.
+    w:Select("cd")
+    local function Dots()
+        local out = {}
+        for _, icon in ipairs(bp.icons) do
+            if icon:IsVisible() then out[#out + 1] = icon.name .. (icon.own.dot:IsVisible() and "*" or "") end
+        end
+        return table.concat(out, " ")
+    end
+    local plain = Dots() .. " | " .. Note(bp.icons[1])
+    -- Ticked in its box (Its own countdown size): Moonfire's dot, gold, top
+    -- left, its footer saying so; unticked, gone. Its own icon size too.
+    bp.icons[1]:Click()
+    local panel = w.spellPanel
+    panel.own:Click()
+    local dot = bp.icons[1].own.dot
+    local colour = table.concat({ tostring(Last(dot, "SetColorTexture", 1)), tostring(Last(dot, "SetColorTexture", 2)),
+        tostring(Last(dot, "SetColorTexture", 3)) }, ",")
+    local gold = table.concat({ tostring(ns.Theme.GOLD[1]), tostring(ns.Theme.GOLD[2]), tostring(ns.Theme.GOLD[3]) }, ",")
+    local ticked = Dots() .. " " .. tostring(colour == gold) .. " " .. S[bp.icons[1].own].points[1][1] .. " | " .. Note(bp.icons[1])
+        .. " " .. tostring(Fits(Note(bp.icons[1])))
+    -- (Moonfire's look is by name: its dot on the Debuffs page too.)
+    w:Select("debuff")
+    local elsewhere = Dots()
+    w:Select("cd")
+    bp.icons[1]:Click()
+    panel.own:Click()
+    local unticked = Dots()
+    panel.ownIcon:Click()
+    local size = Dots()
+    panel.ownIcon:Click()
+    local back = Dots()
+    panel:Hide()
+    Equal(table.concat({ plain, ticked, elsewhere, unticked, size, back }, " | "),
+        "Moonfire Wrath | Moonfire. Click: its own settings. Drag it onto another icon to swap them, or off the bar to take it off."
+        .. " | Moonfire* Wrath true TOPLEFT | Moonfire. Gold dot: it has its own settings. Click to see them. Drag it onto another"
+        .. " icon to swap them, or off the bar to take it off. true | Moonfire* | Moonfire Wrath | Moonfire* Wrath | Moonfire Wrath",
+        "no dots at first; Its own size ticked in the box: a gold dot top left on Moonfire alone, its footer saying what it"
+        .. " means (in two lines), on the Debuffs page too; unticked, gone; its own icon size the same")
+    -- On the Debuffs bar: Glow while active and Warn at; set back, gone.
+    w:Select("debuff")
+    B:SetGlowActive("debuff", "Moonfire", true)
+    w:Refresh()
+    local glow = Dots()
+    B:SetGlowActive("debuff", "Moonfire", false)
+    B:SetWarnAt("debuff", "Moonfire", 5)
+    w:Refresh()
+    local warn = Dots()
+    B:SetWarnAt("debuff", "Moonfire", 0)
+    w:Refresh()
+    Equal(table.concat({ glow, warn, Dots(), tostring(B:OwnSettings("debuff", "Moonfire")), tostring(B:OwnSettings("cd", "Wrath")) }, " | "),
+        "Moonfire* | Moonfire* | Moonfire | false | false",
+        "Debuffs: Glow while active, then Warn at, each a dot; both back to none, no dot")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- A page that's off says so (Squirt's yes, 6 Dec 2026) ---------------------------------------------
+-- DoTs, Cooldown pulse, Resource fill, the cast bar and a shaman's Totems:
+-- while off, "<it> is off." after the title in the warning colour and Tick
+-- it beside it, the page's own line hidden, the rest dimmed (DoTs greys its
+-- own) with the ticks that turn it on in full, all clear. Tick it ticks the
+-- real tick (the same setting), and the line goes; unticked, it's back.
+;(function()
+    local added = {}
+    local function Add(file, after)
+        for i, name in ipairs(FILES) do
+            if name == after then
+                table.insert(FILES, i + 1, file)
+                added[#added + 1] = file
+                return
+            end
+        end
+    end
+    Add("Totems.lua", "FillBars.lua")
+    Add("TotemsPage.lua", "PulsePage.lua")
+    local ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local druid, totemInfo = _G.UnitClass, _G.GetTotemInfo
+    for _, timer in ipairs(timers) do timer() end
+    _G.UnitClass = function() return "Shaman", "SHAMAN", 7 end
+    _G.GetTotemInfo = _G.GetTotemInfo or function() return false, "", 0, 0, 0 end
+    SlashCmdList.FECM("")
+    local w = FECMFrame
+    local function Note(control) return type(control.hint) == "function" and control.hint(control) or tostring(control.hint) end
+    local results = {}
+    for _, case in ipairs({ { "dots", "dots" }, { "pulse", "pulse" }, { "fill", "fill" }, { "cast", "castBar" }, { "totems", "totemBar" } }) do
+        local key, setting = case[1], case[2]
+        w:Select(key)
+        local page = w.pages[key]
+        local off = page.off
+        local before = table.concat({ tostring(off.line:IsVisible()), S[off.line].text, tostring(off.button:IsVisible()),
+            S[off.button.label].text, tostring(page.status and page.status:IsVisible() or false), tostring(S[page.options].alpha),
+            tostring(Last(off.tick, "SetIgnoreParentAlpha")), Fit.Problems(page) == "" and "clear" or Fit.Problems(page) }, " ")
+        off.button:Click()
+        local after = table.concat({ tostring(ns.Get(setting)), tostring(off.tick:GetChecked()), tostring(off.line:IsVisible()),
+            tostring(off.button:IsVisible()), tostring(page.status and page.status:IsVisible() or false), tostring(S[page.options].alpha) }, " ")
+        off.tick:Click()
+        results[#results + 1] = key .. ": " .. before .. " / " .. after .. " / " .. tostring(ns.Get(setting)) .. " "
+            .. tostring(off.line:IsVisible()) .. " | " .. Note(off.button)
+    end
+    Equal(table.concat(results, "\n"), table.concat({
+        "dots: true DoTs is off. true Tick it false 1 true clear / true true false false true 1 / false true"
+            .. " | Turns it on, the same as ticking Show my damage over time spells on this page.",
+        "pulse: true Cooldown pulse is off. true Tick it false 0.4 true clear / true true false false true 1 / false true"
+            .. " | Turns it on, the same as ticking Pulse an icon when a cooldown is ready on this page.",
+        "fill: true Resource fill is off. true Tick it false 0.4 true clear / true true false false true 1 / false true"
+            .. " | Turns it on, the same as ticking Fill an icon I can't pay for on this page.",
+        "cast: true The cast bar is off. true Tick it false 0.4 true clear / true true false false true 1 / false true"
+            .. " | Turns it on, the same as ticking Show my cast bar under the resource display on this page.",
+        "totems: true The Totems bar is off. true Tick it false 0.4 true clear / true true false false true 1 / false true"
+            .. " | Turns it on, the same as ticking Show the Totems bar on this page.",
+    }, "\n"), "each page off: its line, Tick it, its own line hidden, the rest dimmed, its tick in full, all clear; Tick it"
+        .. " ticks the real tick and the line goes, everything in full; unticked, the line is back")
+    -- The line in the warning colour; the cast bar's swing timer tick in full too.
+    w:Select("cast")
+    local cast = w.pages.cast.off
+    local warn = ns.Theme.WARN
+    local shade = S[cast.line].colour or {}
+    Equal(table.concat({ (shade[1] == warn[1] and shade[2] == warn[2] and shade[3] == warn[3]) and "warn" or "other",
+        tostring(Last(cast.ticks[2], "SetIgnoreParentAlpha")), S[cast.ticks[2].text].text }, " "),
+        "warn true Swing timer in this spot", "the line in the warning colour; the swing timer's tick in full too")
+    for i = #FILES, 1, -1 do
+        for _, file in ipairs(added) do
+            if FILES[i] == file then table.remove(FILES, i) end
+        end
+    end
+    _G.UnitClass, _G.GetTotemInfo = druid, totemInfo
     Equal(#printed, 0, "no errors")
 end)()
 

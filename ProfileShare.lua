@@ -367,12 +367,19 @@ local function Fits(field, key)
     return not fits or fits(key)
 end
 -- The layout's own settings; its rows and the bars taken out are lists.
+-- (The stack's own spot: as far from the middle of the screen as a bar's, ns.LayoutData.)
+local STACK_REACH = { -3999, 3999 }
 local LAYOUT_CHECKS = {
     on = Bool, preset = Preset, base = Preset, left = BarKey, right = BarKey,
     gap = function(v) return Within(v, ns.ROW_GAP) end,
     spacing = function(v) return Within(v, ns.ICON_GAP) end,
+    -- Move the stack on its own and its spot, and Close up empty rows (6 Dec
+    -- 2026): the layout's own, as gap and spacing are, so they travel with it.
+    freeStack = Bool, closeRows = Bool,
+    stackX = function(v) return Within(v, STACK_REACH) end,
+    stackY = function(v) return Within(v, STACK_REACH) end,
 }
-local LAYOUT_FIELDS = { "on", "preset", "base", "left", "right", "gap", "spacing" }
+local LAYOUT_FIELDS = { "on", "preset", "base", "left", "right", "gap", "spacing", "freeStack", "closeRows", "stackX", "stackY" }
 local LOOK = {}
 for _, key in ipairs(ns.SHARE_LOOK) do LOOK[key] = true end
 -- Icon details' Icons goes in the look as I = "b", not iconStyle =
@@ -384,7 +391,7 @@ local PART = {}
 for _, part in ipairs(ns.SHARE_PARTS) do PART[part.code] = part end
 -- The layout's settings at their default, which a string leaves out
 -- (ns.LayoutData puts them back).
-local LAYOUT_DEFAULTS = { on = false, gap = ns.ROW_GAP[3], spacing = ns.ICON_GAP[3] }
+local LAYOUT_DEFAULTS = { on = false, gap = ns.ROW_GAP[3], spacing = ns.ICON_GAP[3], freeStack = false, closeRows = false }
 -- What a string's top table holds: its name (n), the addon's version (a),
 -- the bars' lists (l), each form's lists (f: Swap with my form, form ->
 -- bar -> list) and the bars swapping with your form (w: bar -> true),
@@ -403,13 +410,15 @@ local LAYOUT_DEFAULTS = { on = false, gap = ns.ROW_GAP[3], spacing = ns.ICON_GAP
 -- Mine only (every small letter was taken by then); bar -> name ->
 -- true), how big the buffs' glows while up
 -- are (s: Glow size, a percent), each entry's sound (y: bar -> name ->
--- sound key, Play a sound) and the aura bars' entries coloured by time
+-- sound key, Play a sound), each entry's Sound when the buff ends (Y,
+-- beside y, the same way; since the update after 1.11.1, so an older FECM
+-- leaves it out and says so) and the aura bars' entries coloured by time
 -- left (T, beside Warn at's t: "buff"/"debuff" -> name -> { first time,
 -- second time, first, middle and last colours }, as Core.lua keeps them;
 -- since the update after 1.10.19, so an older FECM leaves it out and says
 -- so).
 local KNOWN = { n = true, a = true, l = true, f = true, w = true, j = true, m = true, p = true, q = true, c = true, g = true,
-    i = true, t = true, x = true, z = true, r = true, s = true, y = true, T = true }
+    i = true, t = true, x = true, z = true, r = true, s = true, y = true, Y = true, T = true }
 for _, tick in ipairs(ns.SHARE_TICKS) do KNOWN[tick.code] = true end
 local MAX_LOOKS = 200 -- entries with a look of their own
 
@@ -702,7 +711,7 @@ local function Clean(data)
         if not KNOWN[key] then Skip() end
     end
     local shared = { lists = {}, forms = {}, swap = {}, joins = {}, only = {}, pick = {}, style = {}, added = {}, looks = {}, warns = {},
-        times = {}, sounds = {}, extras = {}, sizes = {}, traps = {}, options = {}, count = 0, picks = 0 }
+        times = {}, sounds = {}, endSounds = {}, extras = {}, sizes = {}, traps = {}, options = {}, count = 0, picks = 0 }
     -- Its extra bars (Extra bars, Core.lua): the keys this version knows,
     -- true each, four at most (Cooldowns 3 and the like too; a version from
     -- before them counts those as left out).
@@ -747,10 +756,12 @@ local function Clean(data)
             Skip()
         end
     end
-    -- Each form's own lists for the Cooldowns, Utility and Debuffs bars
-    -- (Swap with my form; an extra Debuffs bar's only with it), only the
-    -- ones it has, each checked as a bar's is: an entry on one of a form's
-    -- two cooldown bars, not both, and once on a Debuffs bar's.
+    -- Each form's own lists for the cooldown and Debuffs bars (Swap with my
+    -- form; an extra bar's only with it, Cooldowns 2 and 3 and Utility 2
+    -- and 3 since 6 Dec 2026), only the ones it has, each checked as a bar's is:
+    -- an entry on one of a form's cooldown bars, not two, and once on a
+    -- Debuffs bar's. (One also on a bar that doesn't swap, which shows in
+    -- every form, gives way to it as the profile loads: Core.lua ns.KeepApart.)
     if data.f ~= nil and type(data.f) ~= "table" then Skip() end
     for form, own in pairs(Table(data.f)) do
         if ns.OwnFormList(form) and type(own) == "table" then
@@ -783,8 +794,9 @@ local function Clean(data)
             Skip()
         end
     end
-    -- The bars swapping with your form: the Cooldowns, Utility and Debuffs
-    -- bars (an extra Debuffs bar with it), true each.
+    -- The bars swapping with your form: the cooldown and Debuffs bars (an
+    -- extra one with it; an older FECM leaves an extra cooldown bar's out
+    -- and says so), true each.
     if data.w ~= nil and type(data.w) ~= "table" then Skip() end
     for key, on in pairs(Table(data.w)) do
         if ns.CanSwap(key) and shared.lists[key] and on == true then shared.swap[key] = true else Skip() end
@@ -893,23 +905,26 @@ local function Clean(data)
             Skip()
         end
     end
-    -- The Buffs and Debuffs bars' entries that play a sound (Play a sound):
-    -- a bar the string has, names on its lists (a form's too), never a
-    -- weapon enchant (no aura's), each one of the pulse's sounds but None.
-    if data.y ~= nil and type(data.y) ~= "table" then Skip() end
-    for key, set in pairs(Table(data.y)) do
-        if shared.lists[key] and ns.AURA_BARS[key] and type(set) == "table" then
-            local onBar, kept = OnLists(shared.lists, shared.forms, key), {}
-            for name, sound in pairs(set) do
-                if type(name) == "string" and onBar[name] and not Enchant(name) and ns.AuraSoundValue(sound) then
-                    kept[name] = sound
-                else
-                    Skip()
+    -- The Buffs and Debuffs bars' entries that play a sound (Play a sound,
+    -- y; Sound when the buff ends, Y): a bar the string has, names on its
+    -- lists (a form's too), never a weapon enchant (no aura's), each one of
+    -- the pulse's sounds but None.
+    for code, into in pairs({ y = shared.sounds, Y = shared.endSounds }) do
+        if data[code] ~= nil and type(data[code]) ~= "table" then Skip() end
+        for key, set in pairs(Table(data[code])) do
+            if shared.lists[key] and ns.AURA_BARS[key] and type(set) == "table" then
+                local onBar, kept = OnLists(shared.lists, shared.forms, key), {}
+                for name, sound in pairs(set) do
+                    if type(name) == "string" and onBar[name] and not Enchant(name) and ns.AuraSoundValue(sound) then
+                        kept[name] = sound
+                    else
+                        Skip()
+                    end
                 end
+                if next(kept) then into[key] = kept end
+            else
+                Skip()
             end
-            if next(kept) then shared.sounds[key] = kept end
-        else
-            Skip()
         end
     end
     -- Each icon's own size (settings per spell): a bar the string has, names
@@ -1046,15 +1061,18 @@ function P.Describe(shared)
     end
     if traps > 0 then with[#with + 1] = ("the trap you last laid shown on %d %s"):format(traps, traps == 1 and "icon" or "icons") end
     -- Each entry's own ticks, all counted together (Count ticks, the glows,
-    -- Others only, Dim until Warn at, a joined icon's shown entry, Play a sound).
+    -- Others only, Dim until Warn at, a joined icon's shown entry, Play a
+    -- sound, Sound when the buff ends).
     local options = 0
     for _, sets in pairs(shared.options or {}) do
         for _, set in pairs(sets) do
             for _ in pairs(set) do options = options + 1 end
         end
     end
-    for _, set in pairs(shared.sounds or {}) do
-        for _ in pairs(set) do options = options + 1 end
+    for _, sounds in ipairs({ shared.sounds or {}, shared.endSounds or {} }) do
+        for _, set in pairs(sounds) do
+            for _ in pairs(set) do options = options + 1 end
+        end
     end
     if options > 0 then with[#with + 1] = ("%d icon %s"):format(options, options == 1 and "option" or "options") end
     if shared.setup then with[#with + 1] = "its look and layout" end
@@ -1282,17 +1300,20 @@ function P.Export()
         if next(set) then times[key] = set end
     end
     if next(times) then data.T = times end
-    -- The aura bars' entries that play a sound (Play a sound), those on that
-    -- bar's lists (a form's too), never a weapon enchant.
-    local sounds = {}
-    for key in pairs(ns.AURA_BARS) do
-        local onBar, set = OnLists(data.l, forms, key), {}
-        for name, sound in pairs(ns.AuraSounds(key)) do
-            if onBar[name] and not Enchant(name) and ns.AuraSoundValue(sound) then set[name] = sound end
+    -- The aura bars' entries that play a sound (Play a sound, y; Sound when
+    -- the buff ends, Y), those on that bar's lists (a form's too), never a
+    -- weapon enchant.
+    for code, Sounds in pairs({ y = ns.AuraSounds, Y = ns.EndSounds }) do
+        local sounds = {}
+        for key in pairs(ns.AURA_BARS) do
+            local onBar, set = OnLists(data.l, forms, key), {}
+            for name, sound in pairs(Sounds(key)) do
+                if onBar[name] and not Enchant(name) and ns.AuraSoundValue(sound) then set[name] = sound end
+            end
+            if next(set) then sounds[key] = set end
         end
-        if next(set) then sounds[key] = set end
+        if next(sounds) then data[code] = sounds end
     end
-    if next(sounds) then data.y = sounds end
     -- Each icon's own size, for those on its bar's lists (a form's too).
     local sizes = {}
     for key, set in pairs(Table(store.iconSize)) do

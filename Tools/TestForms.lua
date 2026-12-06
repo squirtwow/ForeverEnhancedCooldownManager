@@ -799,8 +799,9 @@ local function Environment(keepCVars)
             end
             return aura
         end,
+        -- (Added logs "add ...", Removed "ends ...": Sound when the buff ends.)
         AddAuraSound = function(trigger, info)
-            assert(trigger == 0, "the Added trigger")
+            assert(trigger == 0 or trigger == 2, "the Added or Removed trigger")
             assert(type(info) == "table" and type(info.unitToken) == "string" and type(info.spellID) == "number", "a unit and a spell ID")
             local throttle = info.throttleSeconds
             assert(throttle == nil or (type(throttle) == "number" and throttle >= 0 and throttle <= 5), "a throttle of 0 to 5 seconds")
@@ -808,7 +809,7 @@ local function Environment(keepCVars)
                 AuraSoundCalls[#AuraSoundCalls + 1] = ("refused %s %d%s"):format(info.unitToken, info.spellID, lockdown and " fight" or "")
                 error(AuraSoundRefuse)
             end
-            AuraSoundCalls[#AuraSoundCalls + 1] = ("add %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
+            AuraSoundCalls[#AuraSoundCalls + 1] = ((trigger == 2 and "ends" or "add") .. " %s %d %s %s %s%s"):format(info.unitToken, info.spellID,
                 tostring(info.soundFileID or info.soundFileName), tostring(info.outputChannel), tostring(throttle), lockdown and " fight" or "")
             NextAuraSound = NextAuraSound + 1
             return NextAuraSound
@@ -1799,6 +1800,79 @@ do
     Equal(#printed, 0, "no errors")
 end
 
+-- A rogue's Cooldowns 2 in Stealth (terninn's ask, Squirt's yes, 6 Dec 2026) -------------------------
+-- An extra cooldown bar can swap with your form too, off unless ticked. A
+-- spell sits on one cooldown bar in each form: two bars can hold it only
+-- where they show it in different forms. Cooldowns keeps its always-shown
+-- spells; Cooldowns 2 shows Ambush, Premeditation and Cold Blood in Stealth
+-- and Hemorrhage and Kidney Shot out of it.
+
+do
+    local ns, B, bar = Character("ROGUE", { { "Sinister Strike", 1752, "Rank 1" }, { "Ambush", 8676, "Rank 1" },
+        { "Premeditation", 14183 }, { "Cold Blood", 14177 }, { "Hemorrhage", 16511, "Rank 1" }, { "Kidney Shot", 408, "Rank 1" },
+        { "Sprint", 2983, "Rank 1" }, { "Stealth", 1784, "Rank 1" } }, { useBars = true })
+    B:AddBar("cd")
+    B:Assign("Hemorrhage", "cd2")
+    B:Assign("Kidney Shot", "cd2")
+    local off = tostring(ns.Swaps("cd2")) .. " " .. tostring(ns.CanSwap("cd2")) .. " " .. tostring(ns.CanSwap("util3"))
+    B:SetOption("cd2", "swapForm", true)
+    -- In Stealth: Cooldowns 2's own list, made from its normal one; the
+    -- stealth spells moved onto it there (off Cooldowns, which shows in every
+    -- form), Hemorrhage and Kidney Shot taken off it there only.
+    Shift(ns, 30, true)
+    B:Assign("Hemorrhage", nil)
+    B:Assign("Kidney Shot", nil)
+    for _, name in ipairs({ "Ambush", "Premeditation", "Cold Blood" }) do B:Assign(name, "cd2") end
+    local cd2 = B:Get("cd2")
+    local stealthed = List(ns, "cd2", 30) .. " | " .. List(ns, "cd2") .. " | " .. List(ns, "cd") .. " | " .. Showing(cd2)
+    Shift(ns, nil, false, "UPDATE_STEALTH")
+    Equal(table.concat({ off, Ticks(ForeverEnhancedCooldownManagerDB.profiles[ns.ProfileName()]), stealthed, Showing(cd2) }, " || "),
+        "false true true || cd2 || Ambush,Premeditation,Cold Blood | Hemorrhage,Kidney Shot | Sinister Strike,Sprint,Stealth,slot:13"
+        .. " | Ambush 0 | Premeditation 40 | Cold Blood 80 || Hemorrhage 0 | Kidney Shot 40",
+        "off by default; ticked on Cooldowns 2: Ambush, Premeditation and Cold Blood in Stealth, Hemorrhage and Kidney Shot out of"
+        .. " it, Cooldowns keeping the rest in every form")
+    -- Cooldowns swapping too: the same spell on two bars in different forms
+    -- (Hemorrhage on Cooldowns in Stealth, on Cooldowns 2 out of it); in the
+    -- same form never: Ambush onto Cooldowns in Stealth leaves Cooldowns 2's
+    -- list for Stealth. A spell on both in one form (a profile from a
+    -- string): Cooldowns keeps it.
+    B:SetOption("cd", "swapForm", true)
+    Shift(ns, 30, true)
+    B:Assign("Hemorrhage", "cd")
+    local twoForms = List(ns, "cd", 30) .. " | " .. List(ns, "cd2") .. " | " .. tostring(B:Find("Hemorrhage"))
+    B:Assign("Ambush", "cd")
+    local sameForm = List(ns, "cd", 30) .. " | " .. List(ns, "cd2", 30)
+    local store = ForeverEnhancedCooldownManagerDB.profiles[ns.ProfileName()]
+    table.insert(store.forms[30].cd, "Cold Blood")
+    B:Rebuild()
+    local fromString = List(ns, "cd", 30) .. " | " .. List(ns, "cd2", 30)
+    Equal(twoForms .. " || " .. sameForm .. " || " .. fromString, "Sinister Strike,Sprint,Stealth,slot:13,Hemorrhage | Hemorrhage,Kidney Shot"
+        .. " | cd || Sinister Strike,Sprint,Stealth,slot:13,Hemorrhage,Ambush | Premeditation,Cold Blood || Sinister Strike,Sprint,Stealth,"
+        .. "slot:13,Hemorrhage,Ambush,Cold Blood | Premeditation", "the same spell on two bars in different forms, never in the same"
+        .. " one; on two in one form: Cooldowns keeps it")
+    -- Cooldowns 2 unticked: its normal list shows in every form and keeps
+    -- what's on it, so Cooldowns' list for Stealth lets Hemorrhage go.
+    B:SetOption("cd2", "swapForm", false)
+    Equal(List(ns, "cd", 30) .. " | " .. List(ns, "cd2") .. " | " .. Showing(cd2), "Sinister Strike,Sprint,Stealth,slot:13,Ambush,Cold Blood"
+        .. " | Hemorrhage,Kidney Shot | Hemorrhage 0 | Kidney Shot 40", "unticked: Cooldowns 2's normal list in every form, Cooldowns"
+        .. " letting Hemorrhage go in Stealth")
+    Equal(#printed, 0, "no errors")
+end
+
+-- A profile kept under the old rule (one cooldown bar in every form) loads
+-- unchanged: Cooldowns swapping with its own Bear Form list, Utility, and
+-- Cooldowns 2 (which never swapped then), every spell on one bar.
+do
+    Environment()
+    Load({ useBars = true, chars = { ["Player-1-0001"] = "Old" },
+        profiles = { Old = { cd = { "Moonfire", "Claw" }, util = { "Barkskin" }, cd2 = { "Maul", "Pounce" }, extraBars = { cd2 = true },
+            swapForm = { cd = true }, forms = { [5] = { cd = { "Bear Form" } } } } } })
+    local old = ForeverEnhancedCooldownManagerDB.profiles.Old
+    Equal(table.concat({ table.concat(old.cd, ","), table.concat(old.util, ","), table.concat(old.cd2, ","), table.concat(old.forms[5].cd, ","),
+        Ticks(old) }, " | "), "Moonfire,Claw | Barkskin | Maul,Pounce | Bear Form | cd", "an old profile: every list as it was")
+    Equal(#printed, 0, "no errors")
+end
+
 -- Your bars off and on again: your form still heard -----------------------------------------------
 
 do
@@ -2483,7 +2557,8 @@ do
         Equal(#printed, 0, "no errors")
     end
 
-    -- An extra Debuffs bar swaps too; the extra cooldown bars and Buffs bars never.
+    -- An extra Debuffs bar swaps too, as the extra cooldown bars do since
+    -- 6 Dec 2026; a Buffs bar never.
     do
         local ns, B = Druid(false, true)
         B:AddBar("debuff")
@@ -2491,8 +2566,8 @@ do
         B:SetAura("debuff2", "Moonfire", true)
         Shift(ns, 1)
         Equal(tostring(ns.Swaps("debuff2")) .. " " .. tostring(ns.CanSwap("debuff2")) .. " " .. tostring(ns.CanSwap("cd2")) .. " "
-            .. tostring(ns.CanSwap("buff")) .. " | " .. List(ns, "debuff2", 1) .. " " .. List(ns, "debuff2"), "true true false false | empty Moonfire",
-            "Debuffs 2 ticked: cat form's own list (no Moonfire); never on Cooldowns 2 or a Buffs bar")
+            .. tostring(ns.CanSwap("buff")) .. " | " .. List(ns, "debuff2", 1) .. " " .. List(ns, "debuff2"), "true true true false | empty Moonfire",
+            "Debuffs 2 ticked: cat form's own list (no Moonfire); Cooldowns 2 can swap too, never a Buffs bar")
         B:RemoveBar("debuff2")
         local profile = Profile(ns)
         Equal(Ticks(profile) .. " " .. tostring(profile.forms[1].debuff2) .. " " .. tostring(ns.Swaps("debuff2")), "nil nil false",

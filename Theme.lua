@@ -192,11 +192,17 @@ function T:TitleBar(window, height)
     return header
 end
 
+-- Every text made here, in the order made: the window's search finds a
+-- setting by the words on its row (Search.lua). The game never frees a
+-- frame's text, so the list only grows as the window is built.
+T.texts = {}
+
 function T:Text(parent, font, colour)
     local text = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
     text:SetJustifyH("LEFT")
     colour = colour or T.TEXT
     text:SetTextColor(colour[1], colour[2], colour[3])
+    T.texts[#T.texts + 1] = text
     return text
 end
 
@@ -275,6 +281,39 @@ function T:Button(parent, label, width, height)
     end)
     button:SetScript("OnLeave", function(self) self:SetBackdropColor(T.CONTROL[1], T.CONTROL[2], T.CONTROL[3], 1) end)
     return button
+end
+
+-- A page whose part is off (Squirt's yes, 6 Dec 2026): "<name> is off." after
+-- its title in the warning colour, and Tick it, which clicks the page's own
+-- tick (the same setting and code as ticking it there). Until it's on, the
+-- page's parts (spec.parts) are dimmed but still work, so choices can be
+-- made first; its ticks (spec.ticks, the first the one Tick it ticks) stay
+-- in full, and its own line after the title (spec.status) is hidden. The
+-- page's Refresh calls off:Update(on).
+T.OFF_DIM = .4
+function T:OffLine(window, page, spec)
+    local line = self:Text(page, "GameFontHighlightSmall", T.WARN)
+    line:SetPoint("LEFT", spec.after, "RIGHT", 10, 0)
+    line:SetText(spec.name .. " is off.")
+    local tick = spec.ticks[1]
+    local button = self:Button(page, "Tick it", 60, 18)
+    button:SetPoint("LEFT", line, "RIGHT", 8, 0)
+    button:SetScript("OnClick", function()
+        if not tick:GetChecked() then tick:Click() end
+    end)
+    window:Hint(button, "Turns it on, the same as ticking " .. tick.text:GetText() .. " on this page.")
+    local off = { line = line, button = button, name = spec.name, tick = tick, ticks = spec.ticks }
+    function off:Update(on)
+        on = on and true or false
+        self.off = not on
+        line:SetShown(not on)
+        button:SetShown(not on)
+        if spec.status then spec.status:SetShown(on) end
+        for _, part in ipairs(spec.parts or {}) do part:SetAlpha(on and 1 or T.OFF_DIM) end
+        for _, each in ipairs(spec.ticks) do each:SetIgnoreParentAlpha(not on) end
+    end
+    page.off = off
+    return off
 end
 
 -- A small square button, for arrows, remove and plus or minus.

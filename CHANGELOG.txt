@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.12.0
+
+### Added
+- Sound when the buff ends: on the Buffs page, click a buff's icon and tick Sound when the buff ends. Debuffs have it too.
+- Show queued spell: Look page, Health and power text, Set up, tick Show queued spell. The spell going off next shows beside your cast bar.
+- Cooldowns 2, Utility 2 and the other extra bars can swap with your form too, like Stealth: tick Swap with my form on the bar's page.
+- DoTs list: click DoTs under More, then Move to drag the list anywhere. Reset puts it back.
+- Move the stack on its own: on the Layout page, tick Move the stack on its own, then Unlock bars and drag the stack's handle.
+- New extra bars now go right under their own kind, not at the bottom.
+- Close up empty rows: on the Layout page, empty bars stop leaving gaps out of combat.
+- Search settings: type in the box at the top of the settings list, like "sound" or "bigger", and click a result to go straight to it.
+- A gold dot on a spell's icon shows it has its own settings, and a line by the icons says to click one for glow, sound and more.
+- A page that's switched off now says so, with a Tick it button to turn it on.
+
 ## 1.11.1
 
 ### Added

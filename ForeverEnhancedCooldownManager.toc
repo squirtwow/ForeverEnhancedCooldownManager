@@ -42,6 +42,7 @@ DotsPage.lua
 ComboSetUp.lua
 ProfileShare.lua
 ProfileMenu.lua
+Search.lua
 Window.lua
 Tour.lua
 MinimapButton.lua

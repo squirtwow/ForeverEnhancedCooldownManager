@@ -103,6 +103,24 @@ S:Finish(big)
 equal(big.y * 2 - 300, 16, "the hidden bar left out: foot onto the grid's 16")
 bar.shown = true
 
+-- Frames moving with the one dragged (the stack's bars, as its handle is
+-- dragged: Layout.lua) aren't lined up with, for that drag only.
+local near = New()
+near.x, near.y, near.w, near.h = 300, 163, 100, 20 -- its foot at -137, middle -127, top -117
+S:Track(near)
+local handle = New()
+handle.x, handle.y, handle.w, handle.h = 472, 166, 56, 18 -- its foot at -134, middle -125, top -116
+S:Begin(handle, { [near] = true })
+equal(S.apart ~= nil, true, "the frames moving with it kept for the drag")
+S:Finish(handle)
+equal(S.apart, nil, "and let go with it")
+equal(handle.y - 300, -137, "near left out: its middle onto the grid's -128")
+handle.y = 166
+S:Begin(handle)
+S:Finish(handle)
+equal(handle.y - 300, -135, "with nothing left out its top lines up with near's, 1 off")
+near.shown = false
+
 -- The grid with your bars unlocked, and its size changed: no errors.
 unlocked = true
 S:Refresh()

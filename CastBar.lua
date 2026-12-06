@@ -1102,6 +1102,8 @@ function C:Apply()
     if cast and cast.ticks then PlaceMarks() end
     ShowLag()
     self:ShowMover()
+    -- Show queued spell's icon beside it, gone with it (ResourceExtras.lua).
+    if ns.ResourceExtras and ns.ResourceExtras.Queue then ns.ResourceExtras:Queue() end
 end
 
 function C:Start()
