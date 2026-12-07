@@ -82,6 +82,25 @@ local function Outline(size)
     return size >= THICK and "THICKOUTLINE" or "OUTLINE"
 end
 
+-- The countdown's own outline (Icon details, a player's idea): Thick as
+-- always (the heavier one from 16 up), Thin (the light one at every size)
+-- or None, with a soft shadow in its place so the numbers stay readable.
+local function CountdownFlags(size, way)
+    way = way or ns.Get("countdownOutline")
+    if way == "thin" then return "OUTLINE" end
+    if way == "none" then return "" end
+    return Outline(size)
+end
+
+local function CountdownShadow(font, way)
+    if (way or ns.Get("countdownOutline")) == "none" then
+        font:SetShadowColor(0, 0, 0, .9)
+        font:SetShadowOffset(1, -1)
+    else
+        font:SetShadowOffset(0, 0)
+    end
+end
+
 -- An outlined font of the given size, made once and shared. No drop shadow,
 -- so the numbers stay crisp over bright icon art.
 function S:Font(size)
@@ -128,7 +147,7 @@ local numbers = {}
 function S:ApplyFont()
     local file = self:FontFile()
     for size, font in pairs(made) do Face(font, file, size, Outline(size)) end
-    for size, font in pairs(numbers) do Face(font, file, size, Outline(size)) end
+    for _, font in pairs(numbers) do Face(font, file, font.fontSize, CountdownFlags(font.fontSize, font.outlineKey)) end
 end
 
 -- Spell names under icons: the game's own small text (in Friz Quadrata or
@@ -178,11 +197,17 @@ end
 local spellNumbers = {} -- in a spell's own font: by name
 
 local function Coloured(store, slot, name, file, size, key)
+    -- Each outline is a font of its own (its name says which), as the game
+    -- takes a countdown's font when it's handed one: a new outline is a new
+    -- font to hand over, not the same one changed.
+    local way = ns.Get("countdownOutline")
+    if way ~= "thick" then slot, name = way .. slot, name .. way end
     local font = store[slot]
     if not font then
         font = CreateFont(name)
-        Face(font, file or S:FontFile(), size, Outline(size))
-        font:SetShadowOffset(0, 0)
+        font.fontSize, font.outlineKey = size, way
+        Face(font, file or S:FontFile(), size, CountdownFlags(size, way))
+        CountdownShadow(font, way)
         store[slot] = font
     end
     if font.colourKey ~= key then
@@ -203,13 +228,15 @@ function S:Countdown(iconSize, look, stacked)
     if self:BigStacks(stacked) then look = { font = look and look.font, size = S.SMALL_COUNTDOWN } end
     local size, key = self:CountdownSize(iconSize, look and look.size), ns.ColourKey("countdownColour")
     local own = look and S.FONTS[look.font] and look.font or nil
+    -- White with the Thick outline: the shared fonts, exactly as always.
+    local plain = key == "white" and ns.Get("countdownOutline") == "thick"
     if own then
-        if key == "white" then return self:FontIn(own, size) end
+        if plain then return self:FontIn(own, size) end
         size = math.max(8, size)
         local name = "FECMCountdown" .. own .. size
         return Coloured(spellNumbers, name, name, S.FONTS[own], size, key)
     end
-    if key == "white" then return self:Font(size) end
+    if plain then return self:Font(size) end
     size = math.max(8, size)
     -- (Kept by size, so a new Look page font reaches them: S:ApplyFont.)
     return Coloured(numbers, size, "FECMCountdown" .. size, nil, size, key)

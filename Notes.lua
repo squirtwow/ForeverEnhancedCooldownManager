@@ -10,6 +10,18 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.12.1",
+        sections = {
+            { "Added", {
+                "Countdown outline: Thick, Thin or None under Look > Icon details.",
+            } },
+            { "Fixed", {
+                "A talent your other spec doesn't have now leaves your bars when you swap spec.",
+                "No more \"forbidden object\" errors from the Buffs bar in battlegrounds.",
+            } },
+        },
+    },
+    {
         version = "1.12.0",
         sections = {
             { "Added", {

@@ -1049,7 +1049,7 @@ end
 -- Like the Health and power text panel, its shade leaves the footer clear.
 -- Made the first time it opens.
 -- (rows: how many rows of choices there are, Key press glow's the seventh; the note goes under them.)
-local DETAIL = { width = 540, at = 110, row = 25, rows = 7, icon = 40, gap = 14, tray = { 38, 64 } }
+local DETAIL = { width = 540, at = 110, row = 25, rows = 8, icon = 40, gap = 14, tray = { 38, 64 } }
 local DETAIL_TIMES = { 9, 15, 24, 40 } -- each preview icon's cooldown, in seconds, round and round
 local DETAIL_NOTE = "On your bars, and on Blizzard's icons while Apply this look to the Cooldown Manager is on"
     .. " (Icons and Key press glow: your bars only). Changes show at once."
@@ -1194,7 +1194,20 @@ local function CountdownRows(window, dialog, Changed)
         window:Hint(button, button.key == "game" and "The countdown as the game writes it, like 2:52, as it's always been."
             or "Whole minutes, then seconds under a minute: 3m, 2m, 1m, then 59s. On your bars and Blizzard's icons.")
     end
-    return size, colourLabel, colour, spot, format
+    -- Its outline (a player's idea): thick as always, thin, or none.
+    local outlines = {}
+    for _, key in ipairs(ns.COUNTDOWN_OUTLINES) do outlines[#outlines + 1] = { key = key, label = ns.COUNTDOWN_OUTLINE_NAMES[key] } end
+    local outline = T:Segmented(dialog, outlines, 240, function(key)
+        ns.Set("countdownOutline", key)
+        Changed()
+    end)
+    local OUTLINE_HINTS = {
+        thick = "A heavier outline on bigger numbers, as it's always been.",
+        thin = "A light outline at every size, for softer numbers.",
+        none = "No outline, just a soft shadow behind the numbers.",
+    }
+    for _, button in ipairs(outline.buttons) do window:Hint(button, OUTLINE_HINTS[button.key]) end
+    return size, colourLabel, colour, spot, format, outline
 end
 
 -- The icons' row: square as your bars have always been, or drawn like
@@ -1305,21 +1318,22 @@ local function IconPanel(window)
     At(swipeColour, DETAIL.at, 1)
     At(seeThrough, DETAIL.width - 16 - 292, 1)
     At(DetailLabel(dialog, "Countdown"), 16, 2, 4)
-    local size, colourLabel, countdownColour, spot, format = CountdownRows(window, dialog, Changed)
+    local size, colourLabel, countdownColour, spot, format, outline = CountdownRows(window, dialog, Changed)
     At(size, DETAIL.at, 2)
     At(colourLabel, DETAIL.at + 248, 2, 4)
     At(countdownColour, DETAIL.at + 298, 2)
     -- The countdown's own two rows under it, their labels set in and quieter.
-    for row, label in ipairs({ "Spot", "Text" }) do
+    for row, label in ipairs({ "Spot", "Text", "Outline" }) do
         local text = DetailLabel(dialog, label)
         text:SetTextColor(T.MUTED[1], T.MUTED[2], T.MUTED[3])
         At(text, 28, row + 2, 4)
     end
     At(spot, DETAIL.at, 3)
     At(format, DETAIL.at, 4)
+    At(outline, DETAIL.at, 5)
     local edge, edgeColour = EdgeRow(window, dialog, Changed)
-    At(edge, 16, 5, 2)
-    At(edgeColour, DETAIL.at, 5)
+    At(edge, 16, 6, 2)
+    At(edgeColour, DETAIL.at, 6)
     -- Big stacks in the middle beside it (Style.lua, a player's idea): buff icons only.
     local stacks = T:Check(dialog, "Big stacks in the middle", function(self)
         ns.Set("bigStacks", self:GetChecked())
@@ -1327,13 +1341,13 @@ local function IconPanel(window)
     end)
     window:Hint(stacks, "Buff icons show their stack count big in the middle and the countdown small at the bottom, or in"
         .. " the Spot picked. Not on Cooldowns or Utility icons.")
-    At(stacks, DETAIL.at + 140, 5, 2)
+    At(stacks, DETAIL.at + 140, 6, 2)
     local press = PressRow(window, dialog)
-    At(press, 16, 6, 2)
+    At(press, 16, 7, 2)
     local totem = TotemRow(window, dialog)
-    At(totem, DETAIL.at + 140, 6, 2)
+    At(totem, DETAIL.at + 140, 7, 2)
     shade.swipeColour, shade.seeThrough, shade.size, shade.countdownColour = swipeColour, seeThrough, size, countdownColour
-    shade.spot, shade.format, shade.edge, shade.edgeColour = spot, format, edge, edgeColour
+    shade.spot, shade.format, shade.edge, shade.edgeColour, shade.outline = spot, format, edge, edgeColour, outline
     shade.iconStyle, shade.press, shade.totem, shade.stacks = iconStyle, press, totem, stacks
 
     local note = T:Text(dialog, "GameFontHighlightSmall", T.MUTED)
@@ -1377,6 +1391,7 @@ local function IconPanel(window)
         size:Set(ns.Get("countdownSize"))
         spot:SetSelected(ns.Get("countdownSpot"))
         format:SetSelected(ns.Get("countdownFormat"))
+        outline:SetSelected(ns.Get("countdownOutline"))
         press:SetChecked(ns.Get("keyPressGlow"))
         totem:SetChecked(ns.Get("totemTime"))
         stacks:SetChecked(ns.Get("bigStacks"))

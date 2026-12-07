@@ -4271,14 +4271,14 @@ end)()
     for _, key in ipairs(ns.ICON_DETAILS) do back[#back + 1] = tostring(ns.Get(key)) end
     Equal(table.concat(back, " ") .. " " .. ns.Get("countdownColourCustom") .. " | " .. Looks(icon.cooldown) .. " | "
         .. Looks(panel.tray.icons[1].cooldown) .. " " .. S[panel.defaults].alpha .. " " .. #(S[icon.texture].masks or {}),
-        "black 30 100 white CENTER game false game square false 00ffff |"
+        "black 30 100 white CENTER game thick false game square false 00ffff |"
         .. " 0,0,0,0.7 false FECMFont18 CENTER CENTER 0 0 | 0,0,0,0.7 false FECMFont20 CENTER CENTER 0 0 0.45 0",
         "Defaults: every detail back, square icons too, on your icons and the preview, the custom colour kept beside")
     -- Anything odd saved goes back to its default.
     kept = ForeverEnhancedCooldownManagerDB
     kept.swipeColour, kept.swipeSeeThrough, kept.countdownSize, kept.countdownColour = "pink", 101, 49.5, ns.CUSTOM
     kept.countdownColourCustom, kept.countdownSpot, kept.swipeEdge, kept.edgeColour = "zzzzzz", "MIDDLE", "yes", "gold"
-    kept.countdownFormat, kept.iconStyle, kept.bigStacks = "hours", "round", "yes"
+    kept.countdownFormat, kept.iconStyle, kept.bigStacks, kept.countdownOutline = "hours", "round", "yes", "huge"
     -- (And Colour by time left's settings from a development build, when it
     -- was one for every countdown here: it's each spell's own now.)
     kept.timeColours, kept.timeStepHigh, kept.timeStepLow, kept.timeColourHigh = true, 12, 3, "white"
@@ -4293,7 +4293,7 @@ end)()
         old[#old + 1] = tostring(ForeverEnhancedCooldownManagerDB[key])
     end
     Equal(table.concat(back, " ") .. " " .. tostring(ForeverEnhancedCooldownManagerDB.countdownColourCustom) .. " | " .. table.concat(old, " "),
-        "black 30 100 white CENTER game false game square false nil | nil nil nil nil nil nil nil",
+        "black 30 100 white CENTER game thick false game square false nil | nil nil nil nil nil nil nil",
         "odd values saved: each back to its default, a Custom with no colour too; the old Colour by time left settings let go quietly")
     _G.ColorPickerFrame = nil
     Equal(table.concat(found, " | "), "", "in every state: every piece inside the panel and none on another, under the title bar, clear of the footer")

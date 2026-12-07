@@ -255,6 +255,7 @@ Add("look", "Countdown size", "@timer @size", { panel = "icon", label = "Size", 
 Add("look", "Countdown colour", "@timer @colour", { panel = "icon", label = "Colour" })
 Add("look", "Countdown spot", "@timer @spot", { panel = "icon", label = "Spot" })
 Add("look", "Countdown text", "@timer format minutes seconds mm ss", { panel = "icon", label = "Text" })
+Add("look", "Countdown outline", "@timer outline shadow border thick thin bold heavy stroke", { panel = "icon", label = "Outline" })
 Add("look", "Edge line", "edge line border swipe bright", { panel = "icon" })
 Add("look", "Big stacks in the middle", "stacks stack charges count counts big middle centre center", { panel = "icon" })
 Add("look", "Key press glow", "@keybind press pressed keypress click clicked @glow", { panel = "icon" })

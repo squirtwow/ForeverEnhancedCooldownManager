@@ -264,6 +264,7 @@ ns.DEFAULTS = {
     countdownColour = "white", -- a count colour (ns.COUNT_COLOURS), or Custom
     countdownSpot = "CENTER", -- where on the icon (ns.COUNTDOWN_SPOTS)
     countdownFormat = "game", -- its text: the game's own (2:52), or "minutes" (3m, 2m, 1m, then 59s; a player's idea)
+    countdownOutline = "thick", -- its outline (a player's idea): thick from 16 up as always, thin, or none with a soft shadow
     swipeEdge = false, -- the edge line on every icon; off, none on yours and Blizzard's own on theirs
     edgeColour = "game", -- its colour: the game's own line, or tinted in a bar colour
     -- Big stacks in the middle (a player's idea): buff icons show their stack
@@ -534,11 +535,14 @@ ns.COUNTDOWN_SPOT_NAMES = { TOPLEFT = "Top left", TOP = "Top", TOPRIGHT = "Top r
 -- The countdown's text: the game's own, or whole minutes then seconds (Style.lua's Timer text).
 ns.COUNTDOWN_FORMATS = { "game", "minutes" }
 ns.COUNTDOWN_FORMAT_NAMES = { game = "Game (2:52)", minutes = "Minutes, then seconds (3m, 59s)" }
+-- The countdown's outline (Style.lua's CountdownFlags).
+ns.COUNTDOWN_OUTLINES = { "thick", "thin", "none" }
+ns.COUNTDOWN_OUTLINE_NAMES = { thick = "Thick", thin = "Thin", none = "None" }
 -- Your bars' icons: square, or drawn like Blizzard's Cooldown Manager (Style.lua's Icons).
 ns.ICON_STYLE_KEYS = { "square", "blizzard" }
 ns.ICON_STYLE_NAMES = { square = "Square", blizzard = "Blizzard" }
 -- Every Icon details setting (the panel's Defaults puts them all back).
-ns.ICON_DETAILS = { "swipeColour", "swipeSeeThrough", "countdownSize", "countdownColour", "countdownSpot", "countdownFormat", "swipeEdge",
+ns.ICON_DETAILS = { "swipeColour", "swipeSeeThrough", "countdownSize", "countdownColour", "countdownSpot", "countdownFormat", "countdownOutline", "swipeEdge",
     "edgeColour", "iconStyle", "bigStacks" }
 local CHOICES = { accent = {}, barStyle = {}, barColour = {}, prdHealth = { default = true }, prdPower = { default = true },
     prdComboColour = { default = true }, castColour = { default = true }, swingColour = { default = true },
@@ -587,7 +591,8 @@ for _, key in ipairs(ns.TEXT_NUMBER_KEYS) do CHOICES.prdTextNumbers[key] = true 
 for _, key in ipairs(ns.TEXT_FONT_KEYS) do CHOICES.prdTextFont[key] = true end
 -- Icon details.
 CHOICES.swipeColour, CHOICES.countdownColour, CHOICES.countdownSpot, CHOICES.edgeColour = {}, {}, {}, {}
-CHOICES.countdownFormat, CHOICES.iconStyle = {}, {}
+CHOICES.countdownFormat, CHOICES.iconStyle, CHOICES.countdownOutline = {}, {}, {}
+for _, key in ipairs(ns.COUNTDOWN_OUTLINES) do CHOICES.countdownOutline[key] = true end
 for _, key in ipairs(ns.ICON_STYLE_KEYS) do CHOICES.iconStyle[key] = true end
 for _, key in ipairs(ns.SWIPE_COLOUR_KEYS) do CHOICES.swipeColour[key] = true end
 for _, key in ipairs(ns.COUNT_COLOUR_KEYS) do CHOICES.countdownColour[key] = true end
@@ -652,7 +657,7 @@ ns.SHARE_LOOK = { "barStyle", "barColour", "colourFade", "barTexture", "font", "
     "prdTextNumbers", "prdTextSize", "prdTextFont",
     "castColour", "castHeight", "castTextSize", "castOwnWidth", "castWidth", "castAbove", "castFree", "castNative", "castX", "castY", "castIcon", "castName", "castTime", "castTickColour", "castTickStyle", "castTickWidth", "castTimeFormat",
     "castLatencyColour", "castLatencyText", "castTickSound", "swingColour", "swingAlways",
-    "swipeColour", "swipeSeeThrough", "countdownSize", "countdownColour", "countdownSpot", "countdownFormat", "swipeEdge", "edgeColour",
+    "swipeColour", "swipeSeeThrough", "countdownSize", "countdownColour", "countdownSpot", "countdownFormat", "countdownOutline", "swipeEdge", "edgeColour",
     "iconStyle", "bigStacks", "pullColour", "pullNumbers", "warningFont", "warningOutline", "warningShadow", "warningColour", "emoteColour", "bossColour",
     "pullBarSize", "pullNumberSize", "warningSize", "emoteSize", "raidSize",
     "pulseSize", "pulseTime", "pulseSound", "pulseLongSize", "pulseLongTime", "pulseLongSound", "pulseMaster",

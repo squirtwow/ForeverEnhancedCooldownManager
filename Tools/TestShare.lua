@@ -5111,7 +5111,8 @@ do
     character = { guid = "Player-1-0001", name = "Zriel", realm = "Zephras" }
     local ns = Start({ notesSeen = "dev", helpSeen = true, useBars = true, swipeColour = "custom", swipeColourCustom = "112233",
         swipeSeeThrough = 55, countdownSize = 130, countdownColour = "gold", countdownSpot = "TOPRIGHT", countdownFormat = "minutes",
-        swipeEdge = true, edgeColour = "purple", iconStyle = "blizzard", bigStacks = true, bars = { cd = { spells = { "Moonfire" } } } })
+        countdownOutline = "thin", swipeEdge = true, edgeColour = "purple", iconStyle = "blizzard", bigStacks = true,
+        bars = { cd = { spells = { "Moonfire" } } } })
     local P = ns.ProfileShare
     local setup = H.SetupNow(ns)
     local text = P.Export()
@@ -5119,7 +5120,7 @@ do
     local look, kept = shared.setup.look, {}
     for _, key in ipairs(ns.ICON_DETAILS) do kept[#kept + 1] = tostring(look[key]) end
     Equal(H.Sane(ns, shared) .. "|" .. shared.skipped .. " | " .. table.concat(kept, " ") .. " " .. tostring(look.swipeColourCustom) .. " "
-        .. tostring(look.countdownColourCustom), "|0 | custom 55 130 gold TOPRIGHT minutes true purple blizzard true 112233 nil",
+        .. tostring(look.countdownColourCustom), "|0 | custom 55 130 gold TOPRIGHT minutes thin true purple blizzard true 112233 nil",
         "shared: every detail unlike the default, Custom with its own colour, nothing left out")
     -- Blizzard's icons go short (I = "b"), so a full profile drawn like
     -- Blizzard's still fits one Discord message (the full profile's check);
@@ -5151,7 +5152,7 @@ do
     Equal(tostring(H.SetupNow(ns2) == setup) .. " " .. tostring(ns2.ProfileShare.Export() == text) .. " | "
         .. ("%.3f,%.3f,%.3f,%g"):format(swipe[1], swipe[2], swipe[3], swipe[4]) .. " " .. tostring(Last(cooldown, "SetDrawEdge")) .. " "
         .. ("%.2f,%.2f,%.2f"):format(edge[1], edge[2], edge[3]) .. " " .. tostring(Last(cooldown, "SetCountdownFont")),
-        "true true | 0.067,0.133,0.200,0.45 true 0.60,0.43,0.91 FECMCountdown23",
+        "true true | 0.067,0.133,0.200,0.45 true 0.60,0.43,0.91 FECMCountdown23thin",
         "imported: the same look and string, and its icons in the details at once")
     Equal(ns2.Get("countdownFormat"), "minutes", "and minutes then seconds with it")
     local art = ns2.Bars:Get("cd").icons[1].texture

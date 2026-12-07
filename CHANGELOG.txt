@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.12.1
+
+### Added
+- Countdown outline: Thick, Thin or None under Look > Icon details.
+
+### Fixed
+- A talent your other spec doesn't have now leaves your bars when you swap spec.
+- No more "forbidden object" errors from the Buffs bar in battlegrounds.
+
 ## 1.12.0
 
 ### Added

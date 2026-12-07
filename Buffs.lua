@@ -190,6 +190,10 @@ end
 -- shorter side. A Buffs bar's icon (parts.buff): its count and countdown
 -- swapped with Big stacks in the middle (Style:BigStacks).
 local function Fit(parts, size, showTimer, look, high)
+    -- An icon the game has locked (in a battleground, even after a fight:
+    -- Squirt's "forbidden object" on SetCountdownFont, 7 Dec 2026) keeps what it has.
+    local cooldown = parts.cooldown
+    if cooldown.IsForbidden and cooldown:IsForbidden() then return end
     high = high or size
     if parts.shape then Style:Shape(parts.shape, size, nil, high / size) end
     local face = math.min(size, high)
