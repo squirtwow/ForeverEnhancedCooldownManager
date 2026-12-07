@@ -1419,10 +1419,12 @@ function R.Listening(event)
     return count
 end
 
--- Whether the frame hearing talent changes waits for a fight to end.
+-- Whether the frame hearing talent changes waits for a fight to end (the
+-- talent switch's: the only one hearing the list of configs too, as the
+-- bars hear the rest to read your spellbook again).
 function R.Waiting()
     for _, f in ipairs(frames) do
-        if S[f].events.TRAIT_CONFIG_UPDATED then return S[f].events.PLAYER_REGEN_ENABLED == true end
+        if S[f].events.TRAIT_CONFIG_LIST_UPDATED then return S[f].events.PLAYER_REGEN_ENABLED == true end
     end
     return false
 end
@@ -1802,10 +1804,13 @@ do
     local ns = R.Start({ useBars = true, notesSeen = "dev", helpSeen = true })
     local db = ForeverEnhancedCooldownManagerDB
     local own = "Zriel (Druid) - Zephras"
-    -- Off (the default): nothing listens, nothing is read.
+    -- Off (the default): only your bars hear a talent change (to read your
+    -- spellbook again: a talent another spec lacks leaves them); the talent
+    -- switch hears nothing, and the talents aren't read.
     local asked = R.talents.asked
-    Equal(R.Listening("TRAIT_CONFIG_UPDATED") .. " " .. R.Listening("PLAYER_TALENT_UPDATE") .. " " .. (R.talents.asked - asked),
-        "0 0 0", "off: nothing listens for talent changes, and the talents aren't read")
+    Equal(R.Listening("TRAIT_CONFIG_UPDATED") .. " " .. R.Listening("PLAYER_TALENT_UPDATE") .. " "
+        .. R.Listening("TRAIT_CONFIG_LIST_UPDATED") .. " " .. (R.talents.asked - asked),
+        "1 1 0 0", "off: only the bars hear talent changes, the talent switch doesn't, and the talents aren't read")
     ns.UseRole("healer")
     ns.UseRole("damage")
     ns.UseProfile(own)
@@ -1833,7 +1838,7 @@ do
     Equal(Trees(), "Balance 5 damage, Feral Combat 0 none, Restoration 31 healer",
         "each tree with its points and role: Balance Damage, Feral Combat None, Restoration Healer")
     Equal(R.Listening("TRAIT_CONFIG_UPDATED") .. " " .. R.Listening("PLAYER_TALENT_UPDATE") .. " " .. R.Listening("ACTIVE_TALENT_GROUP_CHANGED")
-        .. " " .. R.Listening("TRAIT_CONFIG_LIST_UPDATED"), "1 1 1 1", "ticked: listening for talent changes")
+        .. " " .. R.Listening("TRAIT_CONFIG_LIST_UPDATED"), "2 2 2 1", "ticked: the talent switch listens too, beside the bars")
     Equal(tostring(rawget(w.talentTick, "hint")), "When another talent tree takes the lead in points, switch to its role's profile,"
         .. " or the one you picked for it, after any fight.", "the tick's note, not marked experimental")
     local choice = w.treeRows[3].choice.buttons[1]

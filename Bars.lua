@@ -3995,6 +3995,8 @@ local function BagsChanged()
     end)
 end
 
+local TALENT_CHANGES = { ACTIVE_TALENT_GROUP_CHANGED = true, PLAYER_TALENT_UPDATE = true, TRAIT_CONFIG_UPDATED = true }
+local TALENT_WAIT = 1
 local function Listing(_, event)
     -- A new zone (Only in instances, buff by buff): only the Buffs bars whose
     -- buffs left out change are laid out again (B:AwayChanged), nothing else.
@@ -4014,6 +4016,15 @@ local function Listing(_, event)
     else
         ns.Spells:Stale()
         if open or B:Enabled() then RebuildSoon() end
+    end
+    -- A spec swap or a talent change (a player's: Preparation stayed on his
+    -- Utility bar in his other spec): read your spellbook again now, and once
+    -- more a moment later, in case the game fills it in after telling us.
+    if TALENT_CHANGES[event] then
+        C_Timer.After(TALENT_WAIT, function()
+            ns.Spells:Stale()
+            if (ns.window ~= nil and ns.window:IsShown()) or B:Enabled() then RebuildSoon() end
+        end)
     end
 end
 
@@ -4522,6 +4533,8 @@ function B:Start()
     watch:RegisterUnitEvent("UNIT_PET", "player")
     -- And a new zone, for buffs ticked Only in instances (B:AwayChanged).
     watch:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+    -- And a spec swap or talent change: a talent you no longer have leaves your bars.
+    for event in pairs(TALENT_CHANGES) do watch:RegisterEvent(event) end
     watch:SetScript("OnEvent", Listing)
     self.watch = watch
     -- Bars come back in full while Edit Mode is open.
