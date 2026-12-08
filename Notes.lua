@@ -10,6 +10,14 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.12.2",
+        sections = {
+            { "Added", {
+                "Ready glow can be turned off: pick Off under Look > Ready glow.",
+            } },
+        },
+    },
+    {
         version = "1.12.1",
         sections = {
             { "Added", {

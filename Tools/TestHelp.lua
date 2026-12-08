@@ -3299,8 +3299,9 @@ end)()
             ns.Set(choice[1], was)
         end
     end
-    Equal(tostring(w.keyPlace:IsVisible()) .. " " .. tostring(w.prdText:GetChecked()) .. " " .. tried, "true true 70",
-        "(keybinds' choices shown, the text ticked, and every choice tried twice: four designs, eight fonts, Colour fade off and on)")
+    Equal(tostring(w.keyPlace:IsVisible()) .. " " .. tostring(w.prdText:GetChecked()) .. " " .. tried, "true true 72",
+        "(keybinds' choices shown, the text ticked, and every choice tried twice: four designs, eight fonts, three ready glows,"
+        .. " Colour fade off and on)")
     Equal(table.concat(found, " | "), "", "in every state, each piece on the Look page inside its box (the preview, the choices,"
         .. " the Each bar box), none on another, and each row of the list inside it")
     C_Spell.GetSpellName = spellName

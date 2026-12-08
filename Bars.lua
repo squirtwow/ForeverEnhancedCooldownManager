@@ -705,6 +705,8 @@ local function SpellState(icon, hasTarget, data)
     -- Overpower in another stance (Lit in any stance, ticked): by its point.
     local lit = Overlayed(id) or (icon.reactive and Open(usable) and usable == true)
     if not lit and icon.anyStance and ns.Get("anyStance") == true then lit = DodgePoint() end
+    -- Ready glow Off (a player's ask, 8 Dec 2026): no ready glow at all.
+    if ns.Get("readyGlow") == "off" then lit = false end
     SetGlow(icon, lit or false)
     local cantCast = tint ~= TINT.ready
     local short = Open(noMana) and noMana == true

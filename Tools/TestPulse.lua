@@ -3344,14 +3344,14 @@ end)()
     local labels = {}
     for _, button in ipairs(glow.buttons) do labels[#labels + 1] = S[button.label].text end
     Equal(S[glow.label].text .. " | " .. table.concat(labels, ", ") .. " | " .. glow.selected .. " " .. tostring(S[glow].shown),
-        "Ready glow | Proc glow, Gold edge | proc true", "Ready glow: Proc glow and Gold edge, Proc glow picked")
+        "Ready glow | Proc glow, Gold edge, Off | proc true", "Ready glow: Proc glow, Gold edge and Off, Proc glow picked")
     -- At the foot, level with the accent and right of it, inside the page;
     -- its label clear of the choices and of the accent's name, each name
     -- inside its button.
     local gp, lp, pp = S[glow].points[1], S[glow.label].points[1], S[glow.part].points[1]
     local accent = S[w.swatches[#w.swatches]].points[1]
     Equal(gp[1] .. " " .. gp[2] .. " " .. gp[3] .. " | " .. lp[1] .. " " .. lp[3] .. " | " .. pp[1] .. " " .. pp[2] .. " " .. pp[3] .. " "
-        .. S[glow.part].width .. " | " .. accent[1] .. " " .. accent[3], "BOTTOMRIGHT -16 14 | BOTTOMRIGHT 18 | BOTTOMRIGHT -16 14 250 | BOTTOMLEFT 14",
+        .. S[glow.part].width .. " | " .. accent[1] .. " " .. accent[3], "BOTTOMRIGHT -16 14 | BOTTOMRIGHT 18 | BOTTOMRIGHT -16 14 290 | BOTTOMLEFT 14",
         "at the foot's right, level with the accent's swatches and label; one part round label and choices for the tour")
     local page = w.pages.look
     local l = Placed(page)
@@ -3365,7 +3365,8 @@ end)()
     local notes = {}
     for _, button in ipairs(glow.buttons) do notes[#notes + 1] = button.hint end
     Equal(table.concat(notes, " | "), "Blizzard's proc glow, as on your action bars, round a ready ability like Overpower, Riposte or Mongoose Bite"
-        .. " on your own bars. | A plain gold edge just inside the icon of a ready ability like Overpower, Riposte or Mongoose Bite on your own bars.",
+        .. " on your own bars. | A plain gold edge just inside the icon of a ready ability like Overpower, Riposte or Mongoose Bite on your own bars."
+        .. " | No ready glow on your own bars. A spell's own glows (Glow while active, Glow for more procs) still show.",
         "each choice says what it is, with no Needs testing (a look, not a gameplay feature), naming abilities as examples only")
     -- Each in two lines of the footer at most.
     local fits = true
@@ -3377,6 +3378,14 @@ end)()
     Equal(gns.Get("readyGlow") .. " " .. glow.selected .. " " .. tostring(icon.glow ~= proc and icon.glow.proc == nil) .. " "
         .. tostring(S[icon.glow].shown) .. " " .. tostring(S[proc].shown), "edge edge true true false",
         "Gold edge picked: the ready Overpower shows the edge at once, Blizzard's glow put out")
+    -- Off (a player's ask, 8 Dec 2026): the ready Overpower doesn't glow at all.
+    glow.buttons[3]:Click()
+    B:RefreshAll()
+    Equal(gns.Get("readyGlow") .. " " .. glow.selected .. " " .. tostring(S[icon.glow].shown), "off off false",
+        "Off picked: no ready glow on the ready Overpower")
+    glow.buttons[2]:Click()
+    B:RefreshAll()
+    Equal(tostring(S[icon.glow].shown), "true", "Gold edge again: lit again")
     -- Kept over a reload; anything else saved reads as Proc glow.
     local saved = ForeverEnhancedCooldownManagerDB
     Environment(true)

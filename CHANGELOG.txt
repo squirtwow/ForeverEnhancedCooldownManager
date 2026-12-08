@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.12.2
+
+### Added
+- Ready glow can be turned off: pick Off under Look > Ready glow.
+
 ## 1.12.1
 
 ### Added

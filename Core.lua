@@ -352,8 +352,9 @@ function ns.Hex(value)
 end
 ns.DECOR_KEYS = { "off", "icon", "bar" }
 ns.DECOR_NAMES = { off = "Off", icon = "Each icon", bar = "Whole bar" }
-ns.READY_GLOW_KEYS = { "proc", "edge" }
-ns.READY_GLOW_NAMES = { proc = "Proc glow", edge = "Gold edge" }
+-- (Off: no ready glow at all, a player's ask on CurseForge, 8 Dec 2026.)
+ns.READY_GLOW_KEYS = { "proc", "edge", "off" }
+ns.READY_GLOW_NAMES = { proc = "Proc glow", edge = "Gold edge", off = "Off" }
 ns.KEYBIND_POSITIONS = { "BOTTOM", "TOPLEFT", "TOP", "TOPRIGHT" }
 ns.KEYBIND_POSITION_NAMES = { BOTTOM = "Bottom", TOPLEFT = "Top left", TOP = "Top", TOPRIGHT = "Top right" }
 -- Number settings, each within its limits: min, max, default.

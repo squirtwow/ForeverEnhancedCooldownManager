@@ -86,7 +86,7 @@ local TEXTURE_USE = " on your cast bar, swing timer and combo points, and the re
 local DARK_LABEL = 66 -- room for the Darkness slider's label before its track
 -- Ready glow's choices at the foot, and room for its label before them
 -- (about seven units a letter in the game: "Ready glow" needs about 70).
-local GLOW_PILLS, GLOW_LABEL = 160, 80
+local GLOW_PILLS, GLOW_LABEL = 200, 80
 
 local function Swatch(parent, size, onClick)
     local swatch = CreateFrame("Button", nil, parent, "BackdropTemplate")
@@ -2321,6 +2321,7 @@ local function BuildLook(window, page, width)
     local GLOW_NOTES = {
         proc = "Blizzard's proc glow, as on your action bars, round a ready ability like Overpower, Riposte or Mongoose Bite on your own bars.",
         edge = "A plain gold edge just inside the icon of a ready ability like Overpower, Riposte or Mongoose Bite on your own bars.",
+        off = "No ready glow on your own bars. A spell's own glows (Glow while active, Glow for more procs) still show.",
     }
     for _, button in ipairs(readyGlow.buttons) do window:Hint(button, GLOW_NOTES[button.key]) end
     -- The label and its choices as one part, for the tour to outline.
