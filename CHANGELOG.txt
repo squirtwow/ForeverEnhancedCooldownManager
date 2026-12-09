@@ -4,7 +4,7 @@
 
 ### Added
 - Highlight power: your power bar changes colour at levels you pick, like 25, 50 and 80. Look page, Health and power text, Set up, then Levels.
-- Melee weaving (experimental): your melee swing and Auto Shot on one bar under your cast bar, with Auto Shot's wind-up in red. Cast bar page, under Swing timer.
+- Melee weaving (experimental), on the Cast bar page.
 - Hide when: No attackable target and Target out of range.
 - Countdowns can change colour as they run out, and show tenths near the end: Look page, Icon details.
 - New font: Accidental Presidency.
