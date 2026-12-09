@@ -19,9 +19,6 @@ ns.NOTES = {
                 "Countdowns can change colour as they run out, and show tenths near the end: Look page, Icon details.",
                 "New font: Accidental Presidency.",
             } },
-            { "Changed", {
-                "Shorter, clearer hover hints.",
-            } },
             { "Fixed", {
                 "No more \"forbidden object\" errors from the Buffs bar in battlegrounds (some still got through).",
                 "Pet abilities like Devour Magic can be added to bars by name.",
