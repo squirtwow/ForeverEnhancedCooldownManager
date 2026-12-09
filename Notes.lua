@@ -21,7 +21,7 @@ ns.NOTES = {
             } },
             { "Fixed", {
                 "No more \"forbidden object\" errors from the Buffs bar in battlegrounds (some still got through).",
-                "Pet abilities like Devour Magic can be added to bars by name.",
+                "Pet abilities can be added to bars by name.",
                 "Spell data updated for the latest patch, including Boot Knife's new buff.",
             } },
         },
