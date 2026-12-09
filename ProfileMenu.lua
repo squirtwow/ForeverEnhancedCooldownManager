@@ -45,7 +45,7 @@ function ns.BuildProfileMenu(window, header, anchor)
     button:SetPoint("RIGHT", anchor, "LEFT", -8, 0)
     button.label:SetWidth(264)
     button.label:SetWordWrap(false)
-    window:Hint(button, "The profile this character uses: its spell lists and Cooldown pulse ticks. Click for every profile, to switch or make one.")
+    window:Hint(button, "This character's profile: its spell lists and Cooldown pulse ticks. Click to switch or make one.")
     window.profileButton = button
 
     local panel = CreateFrame("Frame", nil, window, "BackdropTemplate")
@@ -188,8 +188,7 @@ function ns.BuildProfileMenu(window, header, anchor)
         window:Refresh()
     end)
     places:SetPoint("TOPLEFT", 10, -132)
-    window:Hint(places, "Each profile keeps its own bar spots and sizes, and the Layout page arrangement, so switching"
-        .. " profile moves your bars. Off, they're every character's.")
+    window:Hint(places, "Each profile keeps its own bar spots, sizes and layout. Off, all characters share them.")
     window.profilePlaces = places
 
     -- Bar options per profile: its own row under Positions per profile.
@@ -199,8 +198,7 @@ function ns.BuildProfileMenu(window, header, anchor)
         window:Refresh()
     end)
     options:SetPoint("TOPLEFT", 10, -154)
-    window:Hint(options, "Each profile keeps its own bar options: what each bar shows and when, dimming, countdowns, ticks"
-        .. " and colours. Off, they're every character's.")
+    window:Hint(options, "Each profile keeps its own bar options, like dimming, countdowns and colours. Off, all characters share them.")
     window.profileOptions = options
 
     -- Each button acts on the typed name. Every one of them leaves you on a
@@ -339,8 +337,7 @@ function ns.BuildProfileMenu(window, header, anchor)
         window:Refresh()
     end)
     talents:SetPoint("TOPLEFT", 10, -236)
-    window:Hint(talents, "When another talent tree takes the lead in points, switch to its role's profile, or the one you picked"
-        .. " for it, after any fight.")
+    window:Hint(talents, "Switches to the matching profile when your main talent tree changes, once out of combat.")
 
     -- A row in a tree's list: its word, filled in the accent while chosen.
     local function PickRow(parent, width, onClick)
@@ -401,7 +398,7 @@ function ns.BuildProfileMenu(window, header, anchor)
         -- Placed under the box from the start (each click places it again),
         -- so its list is never laid out under a frame with no spot.
         popup:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -4)
-        window:Hint(popup, "A role or one of your profiles for this talent tree. Escape or a click elsewhere closes this.")
+        window:Hint(popup, "A role or one of your profiles for this talent tree.")
         box.popup = popup
         local function Picked(act)
             popup:Close()

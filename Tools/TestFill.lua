@@ -2565,8 +2565,8 @@ end)()
     Equal(tostring(moon.fill.on) .. " " .. tostring(S[moon.fill.wash].shown) .. " " .. tostring(F:Running()) .. " "
         .. tostring(next(S[F.driver].events)) .. " " .. PowerReads, "false false false nil " .. reads,
         "unticked: nothing on the icon, nothing heard, nothing drawn, and your power never asked for")
-    Equal(Note(page.master):find("fills up from the bottom") ~= nil, true, "its tick says what it does on hover")
-    Equal(Note(page.bars):find("Blizzard's bars and the common bar addons") ~= nil, true,
+    Equal(Note(page.master):find("fills up as your mana, rage or energy comes back") ~= nil, true, "its tick says what it does on hover")
+    Equal(Note(page.bars):find("Blizzard's or a bar addon's") ~= nil, true,
         "and the action bars' tick says which bars it covers, naming no addon")
     Equal(#printed, 0, "no errors")
 end)()

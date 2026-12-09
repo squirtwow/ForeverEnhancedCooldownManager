@@ -1884,6 +1884,11 @@ end
 -- switches on are ns.SHARE_PARTS.)
 H.NOT_SHARED = { "prdByAmount", "prdQueued", -- (28 Nov 2026: not in strings yet; a part each, with a letter, later)
     "queuedSpell", -- (Show queued spell, 6 Dec 2026: kept out like Show queued swing cost)
+    "prdHighlight", -- (Highlight power and its three levels, 9 Dec 2026: kept out like Colour by amount)
+    "prdHigh1", "prdHigh1At", "prdHigh1Colour", "prdHigh1ColourCustom", "prdHigh1Glow",
+    "prdHigh2", "prdHigh2At", "prdHigh2Colour", "prdHigh2ColourCustom", "prdHigh2Glow",
+    "prdHigh3", "prdHigh3At", "prdHigh3Colour", "prdHigh3ColourCustom", "prdHigh3Glow", "prdHighFull",
+    "swingBoth", -- (Melee and Auto Shot together, 9 Dec 2026: kept out like the highlight)
     "skin", "prdSkin", "groupFamilies", "oocIgnoreTarget", "ammoSwap", "listItems", "listRanks", "listTicked", "accent", "windowScale", "layoutPreview",
     "growArrows", "snapGrid", "snapSize", "minimap", "minimapAngle", "minimapFree", "minimapX", "minimapY", "talentSwitch", "updateNotice", "noWhatsNew",
     "keybindsPlain", "totemTime", "anyStance" }
@@ -1945,7 +1950,7 @@ do
     Equal(table.concat(fields, ","), "size,heightPct,spacing,perRow,whenReady,onCooldown,dimUnusable,dimOpacity,outOfCombat,showMissing,"
         .. "onlyMissing,greyedNoTarget,showNames,showTimer,showAuras,showGCD,selfDebuffs,grow,wrap,point,x,y,tickAt,tickSize,tickColour,"
         .. "tickFrom,tickEdge,tickCustom,glowProcs,onlyShort,keepColour,hidePet,hideOutside,missingColour,debuffKeys,anyCaster,closeGaps,"
-        .. "hideMounted,hideTaxi,hideResting,hideForm,hideForms,hideNoTarget,hideMatch",
+        .. "hideMounted,hideTaxi,hideResting,hideForm,hideForms,hideNoTarget,hideNoEnemy,hideRange,hideMatch",
         "each bar setting shared has its own check, and only those; Swap with my form isn't one (it's the profile's)")
     -- Every bar setting a bar keeps is shared (ns.BarData), Glow for more
     -- procs too since 15 Nov 2026: none left behind.
@@ -3283,13 +3288,13 @@ do
     local shared = P.Read(text)
     local cd = shared.setup.bars.cd
     Equal(H.Sane(ns, shared) .. "|" .. shared.skipped .. " " .. table.concat({ tostring(cd.hideMounted), tostring(cd.hideTaxi),
-        tostring(cd.hideResting), tostring(cd.hideForm), tostring(cd.hideNoTarget), tostring(cd.hideForms), tostring(cd.hideMatch),
+        tostring(cd.hideResting), tostring(cd.hideForm), tostring(cd.hideNoTarget), tostring(cd.hideNoEnemy), tostring(cd.hideRange), tostring(cd.hideForms), tostring(cd.hideMatch),
         tostring(shared.setup.bars.buff.hideResting), tostring(shared.setup.bars.buff.hideMounted) }, " "),
-        "|0 true true true true true 1,5 all true nil", "out and back with the look: every tick, the forms picked and All carried, each bar its own")
+        "|0 true true true true true true true 1,5 all true nil", "out and back with the look: every tick, the forms picked and All carried, each bar its own")
     -- Imported with the look into settings all off: they come back.
     Plain()
     P.Import("Hide Back", P.Read(text), true)
-    Equal(Ticks("cd") .. " | " .. Ticks("buff"), "true true true true true [1,5] all | false false true false false [] any",
+    Equal(Ticks("cd") .. " | " .. Ticks("buff"), "true true true true true true true [1,5] all | false false true false false false false [] any",
         "imported with the look: each bar's Hide when as it was shared")
     -- Old strings: yours stay; since then, left out means off.
     local function Lists() return { cd = { "Moonfire" }, util = {}, buff = {}, debuff = {} } end
@@ -3298,8 +3303,8 @@ do
         P.Import(name, P.Read(H.String({ a = version, l = Lists(), g = { s = {}, b = {}, l = {}, k = {} } })), true)
         return Ticks("cd")
     end
-    Equal(Took("Old", "1.10.23") .. " || " .. Took("None", nil) .. " || " .. Took("New", "dev"), "true true true true true [1,5] all || "
-        .. "true true true true true [1,5] all || false false false false false [] any",
+    Equal(Took("Old", "1.10.23") .. " || " .. Took("None", nil) .. " || " .. Took("New", "dev"), "true true true true true true true [1,5] all || "
+        .. "true true true true true true true [1,5] all || false false false false false false false [] any",
         "from 1.10.23 or before (or no version) yours stay; made since and left out: off")
     -- A string with odd ones: each left out and counted, the good one kept.
     local odd = P.Read(H.String({ a = "dev", l = Lists(), g = { s = {}, b = { cd = { hideMounted = "yes", hideTaxi = true,
@@ -4939,9 +4944,9 @@ do
     Paste(text)
 
     -- Its look ticked: asked first; Cancel changes nothing.
-    Equal(S[box.look.text].text .. " | " .. tostring(rawget(box.look, "hint")), "Also use its look and layout | Its bar"
-        .. " sizes, spots, layout and look in place of yours, on every character, and anything it has switched on comes on too."
-        .. " It asks first.", "the tick says what it does, not marked experimental")
+    Equal(S[box.look.text].text .. " | " .. tostring(rawget(box.look, "hint")), "Also use its look and layout | Uses its bar"
+        .. " sizes, spots, layout and look on every character, and turns on what it uses. It asks first.",
+        "the tick says what it does, not marked experimental")
     box.look:Click()
     Equal(S[box.lookNote].text, P.LOOK_ON, "ticked, it says what changes")
     local count = #ns.ProfileNames()
@@ -5002,7 +5007,7 @@ do
         if S[FECMTour.title].text == "PROFILES" then break end
         FECMTour.next:Click()
     end
-    Equal(S[FECMTour.text].text:find("Share and Import trade profiles with other players as text.", 1, true) ~= nil, true,
+    Equal(S[FECMTour.text].text:find("Share and Import trade them as text.", 1, true) ~= nil, true,
         "the tour's Profiles step mentions them")
     ns.Tour:Stop()
 
@@ -5112,7 +5117,8 @@ do
     local ns = Start({ notesSeen = "dev", helpSeen = true, useBars = true, swipeColour = "custom", swipeColourCustom = "112233",
         swipeSeeThrough = 55, countdownSize = 130, countdownColour = "gold", countdownSpot = "TOPRIGHT", countdownFormat = "minutes",
         countdownOutline = "thin", swipeEdge = true, edgeColour = "purple", iconStyle = "blizzard", bigStacks = true,
-        bars = { cd = { spells = { "Moonfire" } } } })
+        timeAll = true, timeAllFirst = 20, timeAllSecond = 8, timeAllAbove = "green", timeAllMiddle = "#123456", timeAllLast = "purple",
+        countdownDecimals = 3, bars = { cd = { spells = { "Moonfire" } } } })
     local P = ns.ProfileShare
     local setup = H.SetupNow(ns)
     local text = P.Export()
@@ -5120,7 +5126,8 @@ do
     local look, kept = shared.setup.look, {}
     for _, key in ipairs(ns.ICON_DETAILS) do kept[#kept + 1] = tostring(look[key]) end
     Equal(H.Sane(ns, shared) .. "|" .. shared.skipped .. " | " .. table.concat(kept, " ") .. " " .. tostring(look.swipeColourCustom) .. " "
-        .. tostring(look.countdownColourCustom), "|0 | custom 55 130 gold TOPRIGHT minutes thin true purple blizzard true 112233 nil",
+        .. tostring(look.countdownColourCustom), "|0 | custom 55 130 gold TOPRIGHT minutes thin true purple blizzard true"
+        .. " true 20 8 green #123456 purple 3 112233 nil",
         "shared: every detail unlike the default, Custom with its own colour, nothing left out")
     -- Blizzard's icons go short (I = "b"), so a full profile drawn like
     -- Blizzard's still fits one Discord message (the full profile's check);

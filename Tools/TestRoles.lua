@@ -1839,8 +1839,8 @@ do
         "each tree with its points and role: Balance Damage, Feral Combat None, Restoration Healer")
     Equal(R.Listening("TRAIT_CONFIG_UPDATED") .. " " .. R.Listening("PLAYER_TALENT_UPDATE") .. " " .. R.Listening("ACTIVE_TALENT_GROUP_CHANGED")
         .. " " .. R.Listening("TRAIT_CONFIG_LIST_UPDATED"), "2 2 2 1", "ticked: the talent switch listens too, beside the bars")
-    Equal(tostring(rawget(w.talentTick, "hint")), "When another talent tree takes the lead in points, switch to its role's profile,"
-        .. " or the one you picked for it, after any fight.", "the tick's note, not marked experimental")
+    Equal(tostring(rawget(w.talentTick, "hint")), "Switches to the matching profile when your main talent tree changes, once out of"
+        .. " combat.", "the tick's note, not marked experimental")
     local choice = w.treeRows[3].choice.buttons[1]
     Equal(choice.hint(choice), "When Restoration takes the lead in points, switch to your Tank profile.", "each choice's note")
 
@@ -2588,9 +2588,9 @@ do
         if S[FECMTour.title].text == "PROFILES" then break end
         FECMTour.next:Click()
     end
-    Equal(S[FECMTour.text].text, "Each character has its own spell lists. Use one on several characters, even across classes, or on all"
-        .. " of them. Tank, Healer and Damage keep a profile for each role, and Switch with my talents can pick one for you. Share and"
-        .. " Import trade profiles with other players as text.", "the tour's Profiles step mentions the roles and the talents")
+    Equal(S[FECMTour.text].text, "Each character has its own spell lists, or several can share one profile. Tank, Healer and Damage"
+        .. " keep one per role, and Switch with my talents picks for you. Share and Import trade them as text.",
+        "the tour's Profiles step mentions the roles and the talents")
     ns.Tour:Stop()
     w:Hide()
     -- No em dashes in anything new.

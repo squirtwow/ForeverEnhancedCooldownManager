@@ -115,8 +115,7 @@ local function BuildOptions(window, page, inner)
     -- Greyed while the game can't show it (Totems.lua CanRange).
     page.range = Tick("Red when out of range", "totemRange", COLUMN, 0, function()
         if not M:CanRange() then return "Your game can't show the range warning." end
-        return "Totems that buff you, like Strength of Earth, turn red out of their range. Searing and Magma turn red once"
-            .. " you're further away than they reach."
+        return "Totems that buff you turn red when you're out of range. Searing and Magma turn red past their reach."
     end)
 
     page.sliders = {}
@@ -178,10 +177,9 @@ local function BuildOptions(window, page, inner)
     end
     page.outOfCombat = Pills("Out of combat", "totemOutOfCombat", ns.OUT_OF_COMBAT, ns.OUT_OF_COMBAT_NAMES, 156, -26, function()
         if ns.Get("oocIgnoreTarget") then
-            return "Out of combat. The bar comes back in full in combat, while this page is open, while you move it, and in Edit Mode."
+            return "Out of combat. Back in full in combat, on this page, while moving it and in Edit Mode."
         end
-        return "Out of combat. The bar comes back in full in combat, with an enemy targeted, while this page is open,"
-            .. " while you move it, and in Edit Mode."
+        return "Out of combat. Back in full in combat, with an enemy targeted, on this page, while moving it and in Edit Mode."
     end)
     page.grow = Pills("Grow", "totemGrow", ns.GROW, ns.GROW_NAMES, 156, -48,
         "Which way a row grows: from its centre, or from its right or left edge.")

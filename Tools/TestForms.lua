@@ -2084,27 +2084,27 @@ for _, case in ipairs({
         "Stealth gets its own icons on this bar, swapped as you go in and out of it.",
         "Pick Stealth to set up its icons here without using it. Normal is for the rest of the time.",
         "Not in a fight: your bars follow Stealth until it ends.",
-        step = "Ticked, Stealth gets its own icons on this bar, swapped as you go in and out of it, in a fight too."
-            .. " Editing then shows under the tick, to set them up without using Stealth." },
+        step = "Ticked, Stealth gets its own icons on this bar, swapped in combat too."
+            .. " Use Editing below to set them up without using Stealth." },
     { "WARRIOR", { { "Heroic Strike", 78, "Rank 1" }, { "Battle Stance", 2457 }, { "Defensive Stance", 71 } },
         "Swap with my stance", "Each stance gets its own icons on this bar, swapped as you change.",
         "Pick a stance to set up its icons here without changing stance. Normal is for no stance.",
         "Not in a fight: your bars follow your stance until it ends.",
-        step = "Ticked, each stance gets its own icons on this bar, swapped as you change, in a fight too."
-            .. " Editing then shows under the tick, to set up another stance's without changing stance." },
+        step = "Ticked, each stance gets its own icons on this bar, swapped in combat too."
+            .. " Use Editing below to set up another stance's without changing stance." },
     { "DRUID", DRUID, "Swap with my form", "Each form gets its own icons on this bar, swapped as you change.",
         "Pick a form to set up its icons here without changing form. Normal is for no form.",
         "Not in a fight: your bars follow your form until it ends.",
-        step = "Ticked, each form gets its own icons on this bar, swapped as you change, in a fight too."
-            .. " Editing then shows under the tick, to set up another form's without changing form." },
+        step = "Ticked, each form gets its own icons on this bar, swapped in combat too."
+            .. " Use Editing below to set up another form's without changing form." },
     { "PRIEST", { { "Mind Blast", 8092, "Rank 1" }, { "Shadowform", 15473 } }, "Swap when in Shadowform",
         "Shadowform gets its own icons on this bar, swapped as you go in and out of it.",
-        step = "Ticked, Shadowform gets its own icons on this bar, swapped as you go in and out of it, in a fight too."
-            .. " Editing then shows under the tick, to set them up without using Shadowform." },
+        step = "Ticked, Shadowform gets its own icons on this bar, swapped in combat too."
+            .. " Use Editing below to set them up without using Shadowform." },
     { "SHAMAN", { { "Lightning Bolt", 403, "Rank 1" }, { "Ghost Wolf", 2645 } }, "Swap when in Ghost Wolf",
         "Ghost Wolf gets its own icons on this bar, swapped as you go in and out of it.",
-        step = "Ticked, Ghost Wolf gets its own icons on this bar, swapped as you go in and out of it, in a fight too."
-            .. " Editing then shows under the tick, to set them up without using Ghost Wolf." },
+        step = "Ticked, Ghost Wolf gets its own icons on this bar, swapped in combat too."
+            .. " Use Editing below to set them up without using Ghost Wolf." },
 }) do
     local class, spells, label, hover, note, fight = case[1], case[2], case[3], case[4], case[5], case[6]
     local ns = Character(class, spells, Ticked(class, { "cd" }, { useBars = true, notesSeen = "dev", helpSeen = true }))
@@ -2165,7 +2165,7 @@ do
         local done = S[FECMTour.next.label].text == "Done"
         FECMTour.next:Click()
     until done or #titles > 20
-    Equal(tostring(table.concat(titles, ", "):find("SWAP YOUR ICONS", 1, true)) .. " " .. titles[#titles], "nil HIDE WHEN",
+    Equal(tostring(table.concat(titles, ", "):find("SWAP YOUR ICONS", 1, true)) .. " " .. titles[#titles], "nil MORE HIDE WHEN",
         "and the page's walkthrough leaves its step out")
     -- As 1.6.0 was released: later versions' steps weren't out yet.
     local version = ns.Version

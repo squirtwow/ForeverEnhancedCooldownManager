@@ -1932,8 +1932,7 @@ do
     Equal(ns.Get("pulseLongSize") .. " " .. ns.Get("pulseLongTime") .. " " .. ns.Get("pulseLongSound") .. " " .. sounds[#sounds] .. " | "
         .. ns.Get("pulseSize") .. " " .. ns.Get("pulseTime") .. " " .. ns.Get("pulseSound"), "448 40 bell 316493 SFX | 320 7 none",
         "Long's size, time and sound set (Bell played as picked); Quick's unchanged")
-    Equal(Note(page.sound.buttons[1]), "A sound with each Long pulse. The arrows step through them and play each one; click its name to"
-        .. " hear it again.",
+    Equal(Note(page.sound.buttons[1]), "A sound with each Long pulse. The arrows play each one, and clicking the name plays it again.",
         "the sound says which style it's for")
     -- Preview plays Long.
     heard = #sounds
@@ -3002,8 +3001,8 @@ end
     Equal(Step() .. " | " .. S[box.text].text .. " | " .. tostring(o[1][2] == tick and o[2][2] == tick) .. " " .. p[1] .. " "
         .. tostring(p[2] == tick) .. " " .. p[3] .. " " .. BoxFits(bp) .. "|" .. tostring(S[box.text].text:find("Try it", 1, true)) .. " "
         .. tostring(S[editing].shown) .. " " .. S[box.next.label].text,
-        "7 of 7 cd SWAP YOUR ICONS | Ticked, each form gets its own icons on this bar, swapped as you change, in a fight too."
-        .. " Editing then shows under the tick, to set up another form's without changing form. | true TOPLEFT true BOTTOMLEFT |nil false Done",
+        "7 of 7 cd SWAP YOUR ICONS | Ticked, each form gets its own icons on this bar, swapped in combat too."
+        .. " Use Editing below to set up another form's without changing form. | true TOPLEFT true BOTTOMLEFT |nil false Done",
         "and Swap with my form, the last: its tick outlined, the box under it, no Try it")
     -- Ticked while it shows, Editing comes under the tick: the outline takes
     -- it in, and the box moves under it, at its right end, covering neither.
@@ -3071,16 +3070,16 @@ end
     -- (The next update's steps, 3 Dec 2026: Hide when on every bar's page,
     -- My layouts, Window size, Bar options per profile, Vertical power bar.)
     local SPELL = BAR .. ", HEALTHSTONES AND POTIONS, DIM WHEN READY, DIM ON COOLDOWN, SWAP YOUR ICONS, AN ICON'S OWN SETTINGS, EXTRA BARS,"
-        .. " HIDE WHEN | 9"
+        .. " HIDE WHEN, MORE HIDE WHEN | 10"
     local expected = {
         cd = SPELL .. " | cd true",
         util = SPELL .. " | util true",
-        buff = BAR .. ", GLOW WHEN MISSING, ONLY WHEN MISSING, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MISSING ONES GREYED,"
-            .. " ONLY MISSING ONES, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 11 | buff true",
-        debuff = BAR .. ", COUNT TICKS, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MISSING ONES GREYED, JOIN TWO INTO ONE,"
-            .. " YOUR DEBUFFS ON YOU | 9 | debuff true",
+        buff = BAR .. ", GLOW WHEN MISSING, ONLY WHEN MISSING, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MORE HIDE WHEN,"
+            .. " MISSING ONES GREYED, ONLY MISSING ONES, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 12 | buff true",
+        debuff = BAR .. ", COUNT TICKS, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MORE HIDE WHEN, MISSING ONES GREYED,"
+            .. " JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 10 | debuff true",
         look = "THE LOOK, KEYBINDS ON ICONS, FONT AND BAR TEXTURE, READY GLOW, COLOUR SWATCH, ICON DETAILS, BLOCK DESIGN,"
-            .. " COLOUR FADE, VERTICAL POWER BAR | 9 | look true",
+            .. " COLOUR FADE, VERTICAL POWER BAR, HIGHLIGHT POWER, COUNTDOWN COLOURS | 11 | look true",
         layout = "LAYOUTS, LIVE PREVIEW, ALL BARS, GROW ARROWS, MY LAYOUTS | 5 | layout true",
         cast = "CAST BAR, TICK SOUND, COLOURS, HEIGHT AND PARTS | 4 | cast true",
         general = "SWITCH YOUR BARS ON, ONE ICON EACH, WINDOW SIZE, MINIMAP BUTTON, HELP | 5 | general true",
@@ -3184,8 +3183,8 @@ end)()
         Equal(S[box.title].text .. " | " .. S[box.text].text .. " | " .. tostring(o[1][2] == part and o[2][2] == part) .. " "
             .. tostring(p[2] == part) .. " " .. p[1] .. " " .. p[3] .. " " .. tostring(S[bp.options.onCooldown].shown
             and S[bp.options.dimUnusable].shown and S[bp.options.dimOpacity].shown) .. " " .. S[box.next.label].text,
-            "DIM ON COOLDOWN | Each icon can dim or hide while its spell cools down, so the ready ones stand out."
-            .. " The tick under it dims one you can't cast now, too, and Dimmed icons sets how dim."
+            "DIM ON COOLDOWN | Each icon can dim or hide while its spell cools down."
+            .. " The tick below dims spells you can't cast, and Dimmed icons sets how dim."
             .. accent .. "Try it: pick Dim.|r | true true TOPLEFT BOTTOMLEFT true Next",
             "then On cooldown: outlining it, its tick and Dimmed icons, the box under them, asking you to pick Dim")
         -- Utility's own choice: Dim already there, it says so.
@@ -3202,8 +3201,8 @@ end)()
         local tick, o, p = bp.options.swapForm, S[box.outline].points, S[box].points[1]
         Equal(S[box.title].text .. " | " .. S[box.text].text .. " | " .. tostring(o[1][2] == tick and o[2][2] == tick) .. " "
             .. tostring(p[2] == tick) .. " " .. p[1] .. " " .. p[3] .. " " .. tostring(S[tick].shown) .. " " .. S[box.next.label].text,
-            "SWAP YOUR ICONS | Ticked, each form gets its own icons on this bar, swapped as you change, in a fight too."
-            .. " Editing then shows under the tick, to set up another form's without changing form."
+            "SWAP YOUR ICONS | Ticked, each form gets its own icons on this bar, swapped in combat too."
+            .. " Use Editing below to set up another form's without changing form."
             .. " | true true TOPLEFT BOTTOMLEFT true Next",
             "then Swap with my form: outlining its tick, the box under it, before 1.10.0's two")
     end
@@ -3219,15 +3218,15 @@ end)()
     local plus = w.navPlus.buff
     -- (The next update's Hide when, at its button, after Extra bars.)
     local parts = { bp.listPanel, bp.optionsArea, bp.listPanel, bp.listPanel, bp.tray, plus:IsShown() and plus or w.nav.buff,
-        bp.hideWhen, bp.options.showMissing, bp.options.onlyMissing, bp.tray, bp.options.showSelf }
+        bp.hideWhen, bp.hideWhen, bp.options.showMissing, bp.options.onlyMissing, bp.tray, bp.options.showSelf }
     local right = 0
     for i, part in ipairs(parts) do
         local o, p = S[box.outline].points, S[box].points[1]
         if o[1][2] == part and o[2][2] == part and p[2] == part and S[part].shown then right = right + 1 end
         if i == 6 then
             Equal(S[box.title].text .. " | " .. S[box.text].text .. " | " .. p[1] .. " " .. p[3], "EXTRA BARS | Once this bar has a spell,"
-                .. " + Add a bar in the list on the left adds another bar of its kind, with its own spells, size and options and its own"
-                .. " row on the Layout page. | TOPLEFT TOPRIGHT", "1.10.0's Extra bars, in the list on the left, the box beside it")
+                .. " + Add a bar on the left adds another bar like it, with its own spells, options and Layout row."
+                .. " | TOPLEFT TOPRIGHT", "1.10.0's Extra bars, in the list on the left, the box beside it")
         elseif i == 3 then
             Equal(S[box.title].text, "GLOW WHEN MISSING", "1.8.1's Glow when missing, on the list")
         elseif i == 4 then
@@ -3237,19 +3236,21 @@ end)()
         elseif i == 7 then
             Equal(S[box.title].text, "HIDE WHEN", "the next update's Hide when, at its button")
         elseif i == 8 then
+            Equal(S[box.title].text, "MORE HIDE WHEN", "the next update's two new Hide when ticks, at the same button")
+        elseif i == 9 then
             Equal(S[box.text].text, "Ticked, each buff keeps its spot, greyed while it's missing from you. Unticked, only the ones up show, in one row.",
                 "the Buffs bar's missing ones: from you")
-        elseif i == 9 then
+        elseif i == 10 then
             Equal(S[box.title].text .. " | " .. S[box.text].text, "ONLY MISSING ONES | Ticked, a buff shows only while it's not on you,"
                 .. " so you see what to cast again. Changes in a fight show once it ends.",
                 "then Only show missing, in plain words, with its in-combat limit")
-        elseif i == 11 then
+        elseif i == 12 then
             Equal(S[box.text].text, "Shows debuffs you put on yourself, like Weakened Soul or Recently Bandaged, after your buffs."
                 .. " Not with missing buffs greyed or Only show missing.", "the Buffs bar's debuffs on you: not with either")
         end
         box.next:Click()
     end
-    Equal(right, 11, "every Buffs step outlines its own part, there to see, the box hung from it")
+    Equal(right, 12, "every Buffs step outlines its own part, there to see, the box hung from it")
     -- Look: 1.9.0's four each outline their own part (the colour's swatch,
     -- Icon details, the designs, Colour fade), the box hung from it.
     w:Select("look")
@@ -3268,8 +3269,8 @@ end)()
         "on the Look page, 1.9.0's steps each outline their own part, the box hung from it, inside the page and clear of it")
     w:Select("debuff")
     help:Click()
-    -- Past Add spells, This bar's options, 1.8.1's Count ticks, 1.10.0's two and the next update's Hide when.
-    for _ = 1, 6 do box.next:Click() end
+    -- Past Add spells, This bar's options, 1.8.1's Count ticks, 1.10.0's two, 1.11.0's Hide when and the next update's More Hide when.
+    for _ = 1, 7 do box.next:Click() end
     Equal(S[box.text].text, "Ticked, each debuff keeps its spot, greyed while it's missing from your target."
         .. " Unticked, only the ones up show, in one row.", "the Debuffs bar's: from your target")
     -- Its own Your debuffs on you, at the end of the bar.
@@ -3364,9 +3365,9 @@ end)()
         "true true true true true", "the label before the choices and clear of the accent's name, inside the part and the page; each name inside its button")
     local notes = {}
     for _, button in ipairs(glow.buttons) do notes[#notes + 1] = button.hint end
-    Equal(table.concat(notes, " | "), "Blizzard's proc glow, as on your action bars, round a ready ability like Overpower, Riposte or Mongoose Bite"
-        .. " on your own bars. | A plain gold edge just inside the icon of a ready ability like Overpower, Riposte or Mongoose Bite on your own bars."
-        .. " | No ready glow on your own bars. A spell's own glows (Glow while active, Glow for more procs) still show.",
+    Equal(table.concat(notes, " | "), "Blizzard's proc glow, as on your action bars, round a ready ability like Overpower"
+        .. " on your own bars. | A plain gold edge inside the icon of a ready ability like Overpower, on your own bars."
+        .. " | No ready glow on your own bars. Glow while active and Glow for more procs still show.",
         "each choice says what it is, with no Needs testing (a look, not a gameplay feature), naming abilities as examples only")
     -- Each in two lines of the footer at most.
     local fits = true
@@ -3544,8 +3545,7 @@ end)()
     FECMFrame.help:Click()
     local box = FECMTour
     local said = S[box.text].text
-    local step = "Cooldown pulse is on in Forever Enhanced Cooldown Pulse, so it runs there and this tick waits."
-        .. " Turn it off there to use this one."
+    local step = "Cooldown pulse is on in Forever Enhanced Cooldown Pulse. Turn it off there to use this one."
     Equal(S[box.title].text .. " | " .. tostring(said:find(step, 1, true) == 1) .. " "
         .. tostring(said:find("Nothing to do here while it runs there.", 1, true) ~= nil) .. " " .. tostring(#step <= basics) .. " "
         .. tostring(step:find("\226\128\148", 1, true)) .. " | " .. BoxFits(page), "TURN IT ON | true true true nil | ",

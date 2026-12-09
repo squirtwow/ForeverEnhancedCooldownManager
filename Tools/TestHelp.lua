@@ -1867,7 +1867,7 @@ end)()
     local box = FECMTour
     Step(w, 0)
     Equal(tostring(db.helpSeen) .. " " .. S[box.title].text .. " " .. S[box.count].text .. " | " .. Nudge(w),
-        "true THE LOOK 1 of 9 | false false", "? clicked: the Look page's walkthrough, the pulse and note gone, saved")
+        "true THE LOOK 1 of 11 | false false", "? clicked: the Look page's walkthrough, the pulse and note gone, saved")
     box.skip:Click()
     Step(w, 0)
     Equal(Nudge(w) .. " " .. tostring(w.helpNudge.driver:IsVisible()), "false false false", "gone for good after it")
@@ -2205,8 +2205,8 @@ end)()
     local families = w.groupFamilies
     local note = type(families.hint) == "function" and families.hint(families) or tostring(families.hint)
     Equal(tostring(families:IsVisible()) .. " " .. tostring(families:GetChecked()) .. " " .. S[families.text].text .. " | " .. note,
-        "true true Group one-at-a-time spells | Only one Seal, Aura or Aspect, or Curse, Bane, Sting or Judgement, can be up,"
-        .. " so side by side they're one icon on Buffs and Debuffs.", "(on the General page, ticked, with its note)")
+        "true true Group one-at-a-time spells | Side-by-side Seals, Auras, Aspects, Curses, Banes, Stings or Judgements share"
+        .. " one icon, as only one can be up.", "(on the General page, ticked, with its note)")
     w:Select("debuff")
     -- Count ticks: a ticked debuff that ticks has its own tick at its row's
     -- end on the Debuffs page (not Wrath, which doesn't tick), saying its
@@ -2243,8 +2243,8 @@ end)()
     Equal(tostring(countAt[1]) .. " " .. tostring(countAt[2]) .. " " .. tostring(countAt[3]), "TOPLEFT 0 -173",
         "(Light up for anyone's debuffs moves under the tick count's two rows)")
     opts.tickEdge:Click()
-    Equal(tostring(ns.BarData("debuff").tickEdge) .. " | " .. Note(opts.tickEdge), "true | Centres the count on the icon's edge at its"
-        .. " spot, half outside, so it covers less of the icon. Not for the centre.", "(On the edge ticks, saying what it does)")
+    Equal(tostring(ns.BarData("debuff").tickEdge) .. " | " .. Note(opts.tickEdge), "true | Puts the count half outside the icon's edge"
+        .. " so it covers less. Not for the centre spot.", "(On the edge ticks, saying what it does)")
     opts.tickEdge:Click()
     -- Glow when missing on the Debuffs page too, Count ticks just left of it.
     moonfire = RowOf("Moonfire")
@@ -2300,8 +2300,8 @@ end)()
     local op = S[thorns.only].points[1]
     Equal(table.concat({ tostring(thorns.only:IsVisible()), S[thorns.only.text].text, tostring(thorns.only:GetChecked()),
         tostring(thorns.only.usable), tostring(op[2] == thorns.glow), op[1], op[3], tostring(op[4]) }, " ") .. " | " .. Note(thorns.only),
-        "true Only when missing false true true RIGHT LEFT -14 | Shows this buff only while it's missing from you, so you see to recast it."
-        .. " The game hides your buffs from addons in a fight, so changes then show once it ends.",
+        "true Only when missing false true true RIGHT LEFT -14 | Shows this buff only while it's missing."
+        .. " Changes in combat show once the fight ends.",
         "(Only when missing beside Glow when missing, off, saying what it does)")
     local rl, _, rr = Fit.Rect(thorns)
     local nl = Fit.Rect(thorns.name)
@@ -2314,8 +2314,8 @@ end)()
     w:Refresh()
     thorns = RowOf("Thorns")
     Equal(tostring(B:OnlyWhenMissing("buff", "Thorns")) .. " " .. tostring(thorns.only:GetChecked()) .. " " .. tostring(B:HasAura("buff", "Thorns"))
-        .. " " .. tostring(thorns.glow.usable) .. " | " .. Note(thorns.glow), "true true true true | Its icon glows while it's missing,"
-        .. " so you see to recast it, like a Seal that fell off.", "(ticked: kept, Thorns stays on the bar, and its glow can go on its spot)")
+        .. " " .. tostring(thorns.glow.usable) .. " | " .. Note(thorns.glow), "true true true true | Its icon glows while the buff is missing,"
+        .. " like a Seal that fell off.", "(ticked: kept, Thorns stays on the bar, and its glow can go on its spot)")
     -- Greyed while Only show missing does it for every buff, saying so,
     -- keeping its own choice; a click does nothing then.
     B:SetOption("buff", "onlyMissing", true)
@@ -2339,7 +2339,7 @@ end)()
     B:SetOption("buff", "showMissing", true)
     w:Refresh()
     thorns = RowOf("Thorns")
-    Equal(tostring(thorns.glow.usable) .. " | " .. Note(thorns.glow), "true | Its icon glows while it's missing, so you see to recast it,"
+    Equal(tostring(thorns.glow.usable) .. " | " .. Note(thorns.glow), "true | Its icon glows while the buff is missing,"
         .. " like a Seal that fell off.", "(with Show missing buffs greyed: usable, saying what it does)")
     thorns.glow:Click()
     Equal(tostring(B:GlowsMissing("buff", "Thorns")), "true", "(ticked)")
@@ -2636,8 +2636,8 @@ end)()
     -- of both; off, saying what it does in two lines at most.
     Equal(table.concat({ S[page.procSound.text].text, tostring(page.procSound:GetChecked()), tostring(page.procSound.usable),
         tostring(Fit.Clear(page.resets, page.procSound)), tostring(Fit.Clear(page.procSound, page.volume)), tostring(Fits(Note(page.procSound))) },
-        " ") .. " | " .. Note(page.procSound), "Sound on procs false true true true true | Each ticked proc plays its style's sound as it lands,"
-        .. " in a fight too. Pick each style's sound under Edit above.", "Sound on procs: clear of Early resets too and Master volume, off,"
+        " ") .. " | " .. Note(page.procSound), "Sound on procs false true true true true | Each ticked proc plays its style's sound as it lands."
+        .. " Pick the sounds under Edit.", "Sound on procs: clear of Early resets too and Master volume, off,"
         .. " saying what it does within two lines")
     page.procSound:Click()
     Equal(tostring(ns.Get("pulseProcSound")) .. " " .. Note(first.style.buttons[2]) .. " | " .. Fit.Problems(page), "true Clearcasting pulses"
@@ -2842,7 +2842,7 @@ end)()
         .. "The font picked on the Look page, now Friz Quadrata. | Arial Narrow, plain and narrow, just for this text.",
         "the Look page's font first, then the game's own, each in its own face and saying what it is")
     Equal(S[fonts.label].text .. " " .. Last(fonts.label, "SetFontObject") .. " " .. #fonts.buttons .. " " .. S[fonts.buttons[7].label].text
-        .. " " .. Last(fonts.buttons[7].label, "SetFontObject"), "Arial Narrow FECMSamplearial 9 Barlow Semi Condensed FECMSamplebarlow",
+        .. " " .. Last(fonts.buttons[7].label, "SetFontObject"), "Arial Narrow FECMSamplearial 10 Barlow Semi Condensed FECMSamplebarlow",
         "the box shows the font picked in its face; the list has the fonts shipped with the addon too")
     fonts:Click()
     Check("size 14 in Arial Narrow")
@@ -2877,8 +2877,8 @@ end)()
     Equal(healthNote .. " | " .. Note(Row("prdPowerLeft").buttons[3]) .. " | " .. Note(Row("prdTextNumbers").buttons[2])
         .. " | " .. Note(panel.sizes.power) .. " | " .. Note(Picker().buttons[1]), "A pair at the ends of your health bar. Long text is"
         .. " cut short rather than run into the other. | What you have now and the most you can have, like 4,321 / 5,120. | Numbers"
-        .. " shortened by the game, like 4.3K or 12K. | The text's size on your power bar. It can't fit itself to the bar, so text too"
-        .. " long for it is cut short. | Which bar's text to set up. The preview shows them all.",
+        .. " shortened by the game, like 4.3K or 12K. | The text's size on your power bar. Text too long for the bar"
+        .. " is cut short. | Which bar's text to set up. The preview shows them all.",
         "each choice says what it does in the footer, clear of the panel")
     -- A druid's extra mana bar, and the energy bar once it's ticked: the
     -- same rows, off to start, and their own preview bars.
@@ -3061,8 +3061,8 @@ end)()
         tostring(S[w.lookOptions].height) }, " "), "Combo points Set up true true true -2.00 198",
         "the tick's shorter label, Set up right of it, left of the text's tick, inside the choices (1 up), which stay 198 tall")
     Equal(Note(w.combo) .. " | " .. Note(setUp), "Five segments as wide as the display, for rogues and druids in cat form. The game's own go"
-        .. " see-through while these show. Set up: their height and spot. | How tall the combo points are, and whether they go under or"
-        .. " over the display or stand in a column beside your bars.", "the tick's and Set up's hovers")
+        .. " see-through while these show. Set up: their height and spot. | Combo point height, and whether they sit under or"
+        .. " over the display or in a column beside your bars.", "the tick's and Set up's hovers")
     setUp:Click()
     local pop = w.comboSetUp
     -- While it's up the window's name stands for it (Escape closes it alone);
@@ -3102,7 +3102,7 @@ end)()
     _G.FECMFrame = escape
     Equal(Note(pop.reset) .. " | " .. Note(pop.height) .. " | " .. Note(pop.spot.buttons[1]) .. " | " .. Note(pop.spot.buttons[2]),
         "As tall as your power bar again, under the display. | How tall the combo points are. Until you move this, they're as tall as"
-        .. " your power bar. | Under the display's lowest bar, as before. | Over the display's health bar. Rows above, and your cast"
+        .. " your power bar. | Under the display's lowest bar. | Over the display's health bar. Rows above, and your cast"
         .. " bar when it's set above too, go over them.", "each part's hover")
     -- Vertical (a player's idea): off to start with, the side greyed; ticked,
     -- the slider's a width, the spot greyed and saying why, the side usable;
@@ -3118,7 +3118,7 @@ end)()
         .. " | " .. Note(pop.spot.buttons[2]) .. " | " .. Note(pop.side.buttons[1]),
         "false Vertical Side Left Right right 0.35 Tick Vertical first. | true Width 0.35 1 | left left | How wide the column is. Until you"
         .. " move this, it's as wide as your power bar is tall. | Standing in a column beside your bars: untick Vertical to put them under"
-        .. " or over the display. | Left of your bars. The vertical power bar, on the same side, stands nearer.",
+        .. " or over the display. | Left of your bars, outside the vertical power bar if it's on that side.",
         "Vertical: the side greyed until ticked; ticked, a width, the spot greyed saying why, the side picked")
     pop.reset:Click()
     Equal(tostring(ns.Get("prdComboColumn")) .. " " .. ns.Get("prdComboSide") .. " " .. S[pop.height.label].text .. " "
@@ -3248,11 +3248,10 @@ end)()
             if w.off:IsVisible() and w.turnOnManager:IsVisible() then titles[reason[1] .. " warning"] = true end
         end
     end
-    Equal(table.concat(said, " || "), "0 rows | Blizzard's Tracked Bars (buffs shown as timer bars) will be listed here to colour once you"
-        .. " set some up in Blizzard's Cooldown Settings. Not using them? Nothing to do here. | no button || 2 rows | Blizzard's Tracked"
-        .. " Bars (buffs shown as timer bars) will be listed here to colour once you set some up in Blizzard's Cooldown Settings. Not"
-        .. " using them? Nothing to do here. | no button || 3 rows | Blizzard's Tracked Bars (buffs shown as timer bars) will be listed"
-        .. " here to colour once you set some up in Blizzard's Cooldown Settings. Not using them? Nothing to do here. | no button || "
+    Equal(table.concat(said, " || "), "0 rows | Once you set up Tracked Bars in Blizzard's Cooldown Settings, they're listed here to"
+        .. " colour. | no button || 2 rows | Once you set up Tracked Bars in Blizzard's Cooldown Settings, they're listed here to"
+        .. " colour. | no button || 3 rows | Once you set up Tracked Bars in Blizzard's Cooldown Settings, they're listed here to"
+        .. " colour. | no button || "
         .. "4 rows | no note | no button || 6 rows | no note | no button || 7 rows | no note | no button || "
         .. "0 rows | Apply this look to the Cooldown Manager and reload to colour your bars one by one. | Turn on || "
         .. "2 rows | Apply this look to the Cooldown Manager and reload to colour your bars one by one. | Turn on || "
@@ -3299,8 +3298,8 @@ end)()
             ns.Set(choice[1], was)
         end
     end
-    Equal(tostring(w.keyPlace:IsVisible()) .. " " .. tostring(w.prdText:GetChecked()) .. " " .. tried, "true true 72",
-        "(keybinds' choices shown, the text ticked, and every choice tried twice: four designs, eight fonts, three ready glows,"
+    Equal(tostring(w.keyPlace:IsVisible()) .. " " .. tostring(w.prdText:GetChecked()) .. " " .. tried, "true true 74",
+        "(keybinds' choices shown, the text ticked, and every choice tried twice: four designs, nine fonts, three ready glows,"
         .. " Colour fade off and on)")
     Equal(table.concat(found, " | "), "", "in every state, each piece on the Look page inside its box (the preview, the choices,"
         .. " the Each bar box), none on another, and each row of the list inside it")
@@ -3528,8 +3527,8 @@ end)()
         return text
     end
     Equal(tostring(tick:IsVisible()) .. " " .. tostring(tick:GetChecked()) .. " " .. S[tick.text].text .. " | " .. Note(tick),
-        "true true Tell me when an update is out | A line in chat, once a session, when a newer version is out. It uses a hidden"
-        .. " chat channel, which takes one of your chat channel slots.", "the tick, on, its note naming the channel slot")
+        "true true Tell me when an update is out | A chat line once a session when a newer version is out. Uses one of your"
+        .. " chat channel slots.", "the tick, on, its note naming the channel slot")
     tick:Click()
     Equal(tostring(ns.Get("updateNotice")) .. " " .. tostring(ForeverEnhancedCooldownManagerDB.updateNotice) .. " "
         .. tostring(notices:Wanted()) .. " " .. tostring(notices:Payload("H")), "false false false nil",
@@ -3715,8 +3714,7 @@ end)()
         end
     end
     Equal(bands .. " " .. first[1] .. " " .. first[2].r .. "," .. first[2].g .. " " .. first[3].r .. "," .. first[3].g .. " | " .. Note(choice.custom),
-        "7 HORIZONTAL 1,0 1,1 | Custom: any colour you like, from the game's colour picker. It shows as you pick, and Cancel puts back"
-        .. " the one before.", "Custom drawn as a rainbow, its hover no longer marked experimental (seen working in game)")
+        "7 HORIZONTAL 1,0 1,1 | Custom: any colour from the game's colour picker. Cancel puts back the old one.", "Custom drawn as a rainbow, its hover no longer marked experimental (seen working in game)")
     -- Open, a named colour picks and closes it.
     choice:Click()
     Equal(tostring(popup:IsShown()) .. " " .. tostring(S[popup].events.GLOBAL_MOUSE_DOWN) .. " " .. tostring(rawequal(_G.FECMFrame, popup))
@@ -3976,8 +3974,8 @@ end)()
     local iconsLeft = Fit.Rect(w.sampleIcons)
     Equal(tostring(button:IsVisible()) .. " " .. S[button.label].text .. " " .. tostring(left > sampleLeft and right < iconsLeft) .. " | " .. Note(button)
         .. " | " .. tostring(Fit.Wide(Note(button), "GameFontHighlightSmall") <= 2 * S[w.note].width),
-        "true Icon details true | The swipe's colour and see-through, the countdown's size, colour and spot, and an edge line on"
-        .. " your icons and Blizzard's, plus your icons' shape and Key press glow. | true",
+        "true Icon details true | Swipe colour, countdown size, colour and spot, edge line, icon shape and Key press glow,"
+        .. " on your icons and Blizzard's. | true",
         "Icon details in the preview, between the sample bar and the sample icons, the shape and Key press glow only your icons',"
         .. " in two lines of the footer, no longer marked experimental")
     Equal(Looks(icon.cooldown), "0,0,0,0.7 false FECMFont18 CENTER CENTER 0 0", "your icons as always: a 70% black swipe, no edge line,"
@@ -4005,8 +4003,8 @@ end)()
     Equal(table.concat(marked, " | "), "", "every choice has a note, none marked experimental")
     Equal(notes[1] .. " | " .. notes[3] .. " | " .. notes[4] .. " | " .. notes[8] .. " | " .. notes[11] .. " | " .. notes[12],
         "The colour of the swipe going round each icon as it cools down. Click for the colours. | Black for the swipe over"
-        .. " each icon as it cools down. | How much of each icon shows through the swipe: 30% as it's always been, 100% no"
-        .. " swipe at all. | The countdown at the top left of each icon. It can sit over a keybind or a count in the same"
+        .. " each icon as it cools down. | How much of each icon shows through the swipe. 30% is the default, 100% is no"
+        .. " swipe. | The countdown at the top left of each icon. It can sit over a keybind or a count in the same"
         .. " spot. | Tick Edge line first. | Game's own for the edge line.",
         "what the swipe, see-through, a spot and the edge line's colour say (greyed until it's ticked)")
     Equal(S[panel.swipeColour.name].text .. " " .. S[panel.seeThrough.value].text .. " " .. S[panel.size.value].text .. " "
@@ -4035,8 +4033,8 @@ end)()
             .. " | " .. note .. " | " .. tostring(Fit.Wide(note, "GameFontHighlightSmall") <= 2 * S[w.note].width) .. " "
             .. tostring(note:find("experimental", 1, true) == nil) .. " " .. tostring(pressTop >= edgeBottom and pressBottom <= noteTop)
             .. " " .. tostring(pressLeft == select(1, Fit.Rect(panel.edge))),
-            "true false Key press glow false | A gold border on an icon on your Cooldowns and Utility bars while you hold down the key"
-            .. " that casts it, as your action bars show a held button. | true true true true",
+            "true false Key press glow false | A gold border on a Cooldowns or Utility icon while you hold its key, like a held"
+            .. " action button. | true true true true",
             "Key press glow: off, its hover two lines at most and not marked experimental, under Edge line and over the note, in line with it")
         Check(dialog, "Key press glow off")
         press:Click()
@@ -4044,8 +4042,7 @@ end)()
             "ticked: on, and still nothing for Defaults to put back")
         local kept = Note(panel.defaults)
         Equal(kept .. " | " .. tostring(Fit.Wide(kept, "GameFontHighlightSmall") <= 2 * S[w.note].width),
-            "Every detail here back as the icons always looked: square, a 70% black swipe, white numbers in the middle, no edge"
-            .. " line. A custom colour is kept; Key press glow stays. | true",
+            "Puts everything here back to the default look. Your custom colour and Key press glow stay. | true",
             "Defaults' hover says Key press glow stays as it is, in two lines of the footer")
         Check(dialog, "Key press glow ticked")
         press:Click()
@@ -4065,8 +4062,8 @@ end)()
         Equal(tostring(stacks:IsVisible()) .. " " .. tostring(stacks:GetChecked()) .. " " .. S[stacks.text].text .. " "
             .. tostring(ns.Get("bigStacks")) .. " | " .. note .. " | " .. tostring(Fit.Wide(note, "GameFontHighlightSmall") <= 2 * S[w.note].width)
             .. " " .. tostring(top == edgeTop and left > nameRight and left == select(1, Fit.Rect(panel.totem)) and left > edgeLeft),
-            "true false Big stacks in the middle false | Buff icons show their stack count big in the middle and the countdown"
-            .. " small at the bottom, or in the Spot picked. Not on Cooldowns or Utility icons. | true true",
+            "true false Big stacks in the middle false | Big stack count in the middle of buff icons, small countdown at the"
+            .. " bottom. Not on Cooldowns or Utility. | true true",
             "Big stacks in the middle: off, its hover two lines at most, on Edge line's row right of its colour, over Totem time")
         stacks:Click()
         Equal(tostring(ns.Get("bigStacks")) .. " " .. tostring(stacks:GetChecked()) .. " " .. S[panel.defaults].alpha .. " "
@@ -4092,7 +4089,7 @@ end)()
             and Fit.Wide(Note(blizzard), "GameFontHighlightSmall") <= 2 * S[w.note].width
         Equal(S[square.label].text .. "/" .. S[blizzard.label].text .. " " .. tostring(rowBottom <= swipeTop and rowTop > 0) .. " "
             .. tostring(fits) .. " | " .. Note(square) .. " | " .. Note(blizzard),
-            "Square/Blizzard true true | Square icons with no frame, as your bars have always looked. | Your bars' icons drawn like"
+            "Square/Blizzard true true | Square icons with no frame, the default. | Your bars' icons drawn like"
             .. " Blizzard's Cooldown Manager: rounded, in its frame, with its swipe and range shadow. Its own rows sit 4 closer.",
             "the first row, above the swipe: Square, then Blizzard, neither hover marked experimental, Blizzard's saying"
             .. " Blizzard's rows sit closer (Border and Shadow say they skip them), both two lines at most")
@@ -4103,8 +4100,8 @@ end)()
         end
         Equal(quiet and S[quiet].text, "the icons, swipe, countdown, edge line and key press glow",
             "the title's quiet words name the icons and key press glow (Check: still inside the panel)")
-        Equal(note and S[note].text, "On your bars, and on Blizzard's icons while Apply this look to the Cooldown Manager is on"
-            .. " (Icons and Key press glow: your bars only). Changes show at once.",
+        Equal(note and S[note].text, "On your bars, and on Blizzard's icons with Apply this look to the Cooldown Manager on."
+            .. " Icons and Key press glow affect your bars only.",
             "the panel's note: Icons and Key press glow reach only your bars (Check: it fits)")
         local art = icon.texture
         local function Drawn(texture, cooldown)
@@ -4219,7 +4216,7 @@ end)()
         end
         Equal(format.selected .. " | " .. Note(format.buttons[1]) .. " | " .. Note(format.buttons[2]) .. " | "
             .. S[format.buttons[1].label].text .. " / " .. S[format.buttons[2].label].text .. " | " .. Text(icon.cooldown) .. " " .. makes,
-            "game | The countdown as the game writes it, like 2:52, as it's always been. | Whole minutes, then seconds under a minute:"
+            "game | The countdown as the game writes it, like 2:52. The default. | Whole minutes, then seconds under a minute:"
             .. " 3m, 2m, 1m, then 59s. On your bars and Blizzard's icons. | Game (2:52) / Minutes, then seconds (3m, 59s)"
             .. " | - - 0", "Text: the game's own to start with, nothing set on any cooldown; minutes then seconds not marked experimental")
         S[format.buttons[2]].scripts.OnClick(format.buttons[2])
@@ -4272,7 +4269,7 @@ end)()
     for _, key in ipairs(ns.ICON_DETAILS) do back[#back + 1] = tostring(ns.Get(key)) end
     Equal(table.concat(back, " ") .. " " .. ns.Get("countdownColourCustom") .. " | " .. Looks(icon.cooldown) .. " | "
         .. Looks(panel.tray.icons[1].cooldown) .. " " .. S[panel.defaults].alpha .. " " .. #(S[icon.texture].masks or {}),
-        "black 30 100 white CENTER game thick false game square false 00ffff |"
+        "black 30 100 white CENTER game thick false game square false false 10 5 white yellow red 0 00ffff |"
         .. " 0,0,0,0.7 false FECMFont18 CENTER CENTER 0 0 | 0,0,0,0.7 false FECMFont20 CENTER CENTER 0 0 0.45 0",
         "Defaults: every detail back, square icons too, on your icons and the preview, the custom colour kept beside")
     -- Anything odd saved goes back to its default.
@@ -4294,7 +4291,7 @@ end)()
         old[#old + 1] = tostring(ForeverEnhancedCooldownManagerDB[key])
     end
     Equal(table.concat(back, " ") .. " " .. tostring(ForeverEnhancedCooldownManagerDB.countdownColourCustom) .. " | " .. table.concat(old, " "),
-        "black 30 100 white CENTER game thick false game square false nil | nil nil nil nil nil nil nil",
+        "black 30 100 white CENTER game thick false game square false false 10 5 white yellow red 0 nil | nil nil nil nil nil nil nil",
         "odd values saved: each back to its default, a Custom with no colour too; the old Colour by time left settings let go quietly")
     _G.ColorPickerFrame = nil
     Equal(table.concat(found, " | "), "", "in every state: every piece inside the panel and none on another, under the title bar, clear of the footer")
@@ -4390,8 +4387,8 @@ end)()
     Equal(table.concat(notes, " | "), "This spell's countdown font: the Look page's, or one of its own. Click for the fonts. | The"
         .. " Look page's font, now Friz Quadrata. | Barlow Semi Condensed, narrow like road signs, just for this spell's countdown. | Gives"
         .. " this spell's countdown a size of its own, in place of Icon details' Size on the Look page. | Tick Its own first:"
-        .. " until then it's Icon details' Size. | This spell's countdown back in the Look page's font and size, and its icon at the"
-        .. " bar's size. Its ticks stay as they are. | Close this panel. Every choice is kept as you make it.",
+        .. " until then it's Icon details' Size. | Resets this spell's countdown font and size and its icon size. Its ticks stay."
+        .. " | Close this panel.",
         "each says what it does; the font and size not marked experimental")
     -- Its icon's own size, in the row under (an icon's own size: a player's
     -- idea): off at first, saying what it does, not marked experimental.
@@ -4400,7 +4397,7 @@ end)()
         .. " icon a size of its own on Cooldowns, in place of the bar's Icon size. | Tick Its own first: until then"
         .. " it's the bar's Icon size.", "Icon size: off at first, the bar's size, saying what it does")
     Equal(table.concat(rows, ", "), "Look page, Friz Quadrata, Arial Narrow, Morpheus, Skurri, Game font, Barlow Semi Condensed,"
-        .. " Saira Semi Condensed, Fira Sans Condensed", "the Look page's font first, then every font")
+        .. " Saira Semi Condensed, Fira Sans Condensed, Accidental Presidency", "the Look page's font first, then every font")
 
     -- A font of its own: Moonfire's icon and the preview at once, Wrath's as it was.
     panel.font.buttons[7]:Click()
@@ -4414,8 +4411,7 @@ end)()
     panel.size:Choose(150)
     Equal(ticked .. " | " .. ns.Style:LookKey(ns.SpellLook("Moonfire")) .. " " .. Font(cd.icons[1].cooldown) .. " " .. Font(preview.cooldown)
         .. " " .. S[panel.size.value].text .. " | " .. Note(panel.size), "barlow/100 true FECMFontbarlow18 | barlow/150 FECMFontbarlow27"
-        .. " FECMFontbarlow27 150% | How big this spell's countdown is: 100% is about half the icon. In the middle it still moves clear of a"
-        .. " keybind.", "its own size: the Look page's to start, then 150% on its icon and the preview")
+        .. " FECMFontbarlow27 150% | How big this spell's countdown is. 100% is about half the icon.", "its own size: the Look page's to start, then 150% on its icon and the preview")
     Check(panel, "Cooldowns, Barlow at 150%")
     Equal(ns.DebugReport():match("Own countdowns: [^\n]*"), "Own countdowns: Moonfire (barlow, 150%)", "/ccm debug lists it")
     -- Unticked: the Look page's size again, its font kept.
@@ -4473,7 +4469,7 @@ end)()
     Equal(tostring(panel.pet:IsVisible()) .. " " .. tostring(panel.inside:IsVisible()), "false false",
         "no Hide with my pet or Only in instances on the Debuffs page: they're a Buffs bar's")
     Equal(tostring(panel.active:IsVisible()) .. " " .. tostring(panel.glowSize:IsVisible()) .. " | " .. Note(panel.active), "true true"
-        .. " | Its icon glows while the debuff is on your target, like a proc, so you can't miss it.",
+        .. " | Its icon glows while the debuff is on your target, like a proc.",
         "Glow while active on the Debuffs page too (a player's idea), with its Glow size")
     -- Play a sound (a player's idea) under Glow size, unticked; on the Debuffs
     -- page its hover says another player's same debuff plays it too. With
@@ -4481,8 +4477,8 @@ end)()
     -- ends showing too: eleven rows (the note's), and the panel still fits.
     local noteRow = ("%.2f"):format((-S[panel.note].points[1][3] - (42 + 64 + 14) - 4) / 26)
     Equal(table.concat({ tostring(panel.sound:IsVisible()), tostring(panel.sound:GetChecked()), tostring(panel.soundPick:IsVisible()),
-        noteRow }, " ") .. " | " .. Note(panel.sound), "true false true 11.00 | Plays a sound the moment this debuff lands on your"
-        .. " target, in a fight too. Another player's same debuff plays it too: the game can't tell whose it is.",
+        noteRow }, " ") .. " | " .. Note(panel.sound), "true false true 11.00 | Plays a sound when this debuff lands on your"
+        .. " target, in combat too. Another player's copy also sets it off.",
         "Play a sound on the Debuffs page too, saying any player's same debuff plays it; eleven rows")
     Check(panel, "Debuffs, Play a sound")
     -- Sound when the debuff ends (a player's idea, 6 Dec 2026) in its own
@@ -4496,8 +4492,8 @@ end)()
             tostring(endPick.usable), S[endPick.name].text, S[ends].points[1][2] .. "," .. S[ends].points[1][3],
             S[endPick].points[1][2] .. "," .. S[endPick].points[1][3], tostring(Fit.Clear(ends, endPick)) }, " ") .. " | " .. Note(ends)
             .. " | " .. Note(endPick.next), "true Sound when the debuff ends false true false Chime 16," .. (soundY - 26) .. " 236,"
-            .. (soundY - 24) .. " true | Plays a sound the moment this debuff ends on your target, in a fight too. Another player's same"
-            .. " debuff ending plays it too: the game can't tell whose it is. | Tick Sound when the debuff ends first, then pick its sound"
+            .. (soundY - 24) .. " true | Plays a sound when this debuff ends on your target, in combat too. Another player's copy"
+            .. " also sets it off. | Tick Sound when the debuff ends first, then pick its sound"
             .. " here.", "Sound when the debuff ends in the row under Play a sound, off, its sound greyed beside it saying so")
         Check(panel, "Debuffs, Sound when the debuff ends")
     end
@@ -4542,8 +4538,8 @@ end)()
     local warnY, dimY = S[panel.warn].points[1][3], S[panel.dim].points[1][3]
     Equal(table.concat({ tostring(panel.dim:IsVisible()), S[panel.dim.text].text, tostring(panel.dim:GetChecked()), tostring(panel.dim.usable),
         tostring(warnY - dimY), S[panel.dim].points[1][2], tostring(Fits(Note(panel.dim))) }, " ") .. " | " .. Note(panel.dim),
-        "true Dim until Warn at false true 28 16 true | While it's up, its icon stays dark until Warn at's time is left, then lights up"
-        .. " with its countdown. Missing, it shows greyed as before.",
+        "true Dim until Warn at false true 28 16 true | Its icon stays dark while the buff is up, then lights up with its countdown"
+        .. " at the Warn at time.",
         "Dim until Warn at in the row under Warn at, usable, saying what it does in two lines")
     panel.dim:Click()
     Equal(tostring(B:DimsUntilWarn("debuff", "Moonfire")) .. " " .. tostring(panel.dim:GetChecked()) .. " " .. tostring(S[panel].shown) .. " "
@@ -4622,8 +4618,8 @@ end)()
         for _, part in ipairs(parts) do if part:IsVisible() then shownParts = shownParts + 1 end end
         Equal(table.concat({ tostring(tick:IsVisible()), S[tick.text].text, tostring(tick:GetChecked()), tostring(tick.usable), At(tick),
             tostring(shownParts), NoteRow(), tostring(B:TimeColours("debuff", "Moonfire")), Rules(preview.cooldown) }, " ") .. " | " .. Said(tick),
-            "true Colour by time left false true 168," .. glowY .. " 0 11.00 nil - | Its countdown changes colour as it runs out, at the two"
-            .. " times you pick under this. With a Warn at time, Warn at's red wins.",
+            "true Colour by time left false true 168," .. glowY .. " 0 11.00 nil - | Its countdown changes colour at the two"
+            .. " times you pick below. Warn at's red takes over if set.",
             "the tick on Glow when missing's row, right of it, off: nothing under it and the box no taller (the note's still on row eleven)")
         Check(panel, "Debuffs, Colour by time left off")
 
@@ -4849,11 +4845,11 @@ end)()
     unticked = unticked .. " | " .. ns.GlowActiveSize() .. " " .. S[panel.glowSize.value].text
     panel.active:Click()
     Equal(usable .. " | " .. tostring(B:GlowsActive("buff", "Thorns")) .. " " .. tostring(panel.active:GetChecked()), "true Its icon glows"
-        .. " while the buff is on you, like a proc, so you can't miss it. Best for short procs. | true true",
+        .. " while the buff is on you, like a proc. Best for short procs. | true true",
         "Only when missing unticked: usable, saying what it does; ticked, kept for Thorns")
     Equal(unticked .. " | " .. tostring(panel.glowSize.usable) .. " | " .. Note(panel.glowSize), "false | Tick Glow while active first:"
-        .. " this sizes its glow. | 100 100% | true | How big the glow is round every buff or debuff that glows while it's up, not just this one:"
-        .. " 100% is its usual size.", "Glow size: greyed until the tick is ticked (nothing kept meanwhile), then usable,"
+        .. " this sizes its glow. | 100 100% | true | How big Glow while active's glow is, on every buff and debuff, not only this one."
+        .. " 100% is normal.", "Glow size: greyed until the tick is ticked (nothing kept meanwhile), then usable,"
         .. " saying it's every glowing buff's (seen in game, no experimental)")
     Check(panel, "Buffs, three ticks")
     -- Picked: kept in the profile for every glowing buff, shown at once; the
@@ -4877,8 +4873,8 @@ end)()
     Equal(table.concat({ tostring(panel.sound:IsVisible()), S[panel.sound.text].text, tostring(panel.sound:GetChecked()), tostring(pick:IsVisible()),
         S[pick.name].text, tostring(S[pick].alpha), Row(panel.sound), Row(pick), tostring(Fit.Clear(panel.sound, pick)), #heard,
         tostring(B:AuraSound("buff", "Thorns")) }, " ") .. " | " .. Note(panel.sound) .. " | " .. Note(pick.next),
-        "true Play a sound false true Chime 0.45 16," .. (glowY - 28) .. " 150," .. (glowY - 26) .. " true 0 nil | Plays a sound the moment"
-        .. " this buff lands on you, in a fight too. Another player's same buff plays it too: the game can't tell whose it is."
+        "true Play a sound false true Chime 0.45 16," .. (glowY - 28) .. " 150," .. (glowY - 26) .. " true 0 nil | Plays a sound when"
+        .. " this buff lands on you, in combat too. Another player's copy also sets it off."
         .. " | Tick Play a sound first, then pick its sound here.",
         "Play a sound under Glow size, unticked, saying any player's same buff plays it; its sound greyed beside it saying so; the arrows do nothing yet")
     Check(panel, "Buffs, Play a sound")
@@ -4894,8 +4890,7 @@ end)()
     local wrapped = tostring(B:AuraSound("buff", "Thorns")) .. " " .. S[pick.name].text
     pick.play:Click()
     Equal(soundTicked .. " | " .. stepped .. " | " .. wrapped .. " | " .. table.concat(heard, ","), "chime true Chime 1 316447 SFX | The sound"
-        .. " it plays. The arrows step through them and play each one; click its name to hear it again. Play at Master volume on the"
-        .. " Cooldown pulse page counts here too. | bell Bell | anvil Anvil | 316447 SFX,316493 SFX,316447 SFX,316528 SFX,316528 SFX",
+        .. " it plays. The arrows play each one, and clicking the name plays it again. | bell Bell | anvil Anvil | 316447 SFX,316493 SFX,316447 SFX,316528 SFX,316528 SFX",
         "ticked: Chime kept and played once; > Bell, played; < twice, Chime then round to Anvil (never None); its name plays it again")
     Check(panel, "Buffs, Play a sound ticked")
     -- Mine only (Oleg's ask, Squirt's yes, 27 Nov 2026) beside the sound in
@@ -4913,8 +4908,8 @@ end)()
     Equal(mineGreyed .. " | " .. mineShown .. " | " .. mineTicked .. " | " .. tostring(B:MineOnly("buff", "Thorns")),
         "true false | Tick Play a sound or Sound when the buff ends first." .. WHY .. " | true Mine only false true 324," .. (glowY - 28)
         .. " true | Plays the sound"
-        .. " only when the buff is yours, never for another player's same buff." .. WHY .. " | true true | Plays a sound the moment you"
-        .. " put this buff on yourself, never for another player's. With Mine only ticked it only works out of combat. | false",
+        .. " only when the buff is yours, never for another player's same buff." .. WHY .. " | true true | Plays a sound when you"
+        .. " put this buff on yourself. With Mine only ticked, out of combat only. | false",
         "Mine only beside the sound: greyed until Play a sound is ticked, then off and usable, saying it only works out of combat;"
         .. " ticked, kept, and Play a sound's hover says so; unticked again")
     -- Each of its hovers says what it does, within two lines of the footer, no dashes.
@@ -4974,10 +4969,9 @@ end)()
         panel.mine:Click()
         Equal(table.concat({ shown, idle, ticked, stepped, table.concat(played, ","), mineNote, tostring(plainNotes) }, " || "),
             "true Sound when the buff ends false true false Chime 16," .. (soundY - 26) .. " 236," .. (soundY - 24) .. " true nil | Plays a"
-            .. " sound the moment this buff ends on you, in a fight too. Another player's same buff ending plays it too: the game can't tell"
-            .. " whose it is. | Tick Sound when the buff ends first, then pick its sound here. || 0 nil || chime chime nil false true 1 true "
-            .. ns.Pulse.SOUNDS.chime .. " || bell Bell || " .. ns.Pulse.SOUNDS.bell .. "," .. ns.Pulse.SOUNDS.bell .. " || Plays a sound the"
-            .. " moment your own buff ends, never for another player's. With Mine only ticked it only works out of combat. || 5",
+            .. " sound when this buff ends on you, in combat too. Another player's copy also sets it off. | Tick Sound when the buff ends first, then pick its sound here. || 0 nil || chime chime nil false true 1 true "
+            .. ns.Pulse.SOUNDS.chime .. " || bell Bell || " .. ns.Pulse.SOUNDS.bell .. "," .. ns.Pulse.SOUNDS.bell .. " || Plays a sound when"
+            .. " your own buff ends. With Mine only ticked, out of combat only. || 5",
             "Sound when the buff ends: its own row under Play a sound, off, its sound greyed saying so, arrows idle; ticked alone: Chime"
             .. " kept and played, Play a sound still off, Mine only usable; > Bell, played, its name again; Mine only in its hover;"
             .. " every hover plain")
@@ -5024,8 +5018,8 @@ end)()
         "Main hand enchant: the countdown and the glow, no edge")
     Equal(tostring(panel.active.usable) .. " | " .. Note(panel.active), "false | Not for a weapon enchant: only a buff's icon can glow"
         .. " while it's up.", "Main hand enchant: Glow while active greyed, saying why")
-    Equal(tostring(panel.dim.usable) .. " | " .. Note(panel.dim), "false | Not for a weapon enchant: its spot is the addon's own, not the"
-        .. " game's.", "Main hand enchant: Dim until Warn at greyed, saying why")
+    Equal(tostring(panel.dim.usable) .. " | " .. Note(panel.dim), "false | Not for weapon enchants.",
+        "Main hand enchant: Dim until Warn at greyed, saying why")
     Equal(tostring(panel.sound:IsVisible()) .. " " .. tostring(panel.soundPick:IsVisible()), "false false",
         "Main hand enchant: no Play a sound (a weapon enchant has no aura for the game to hear)")
     Check(panel, "Buffs, Main hand enchant")
@@ -5195,8 +5189,8 @@ end)()
     Check(panel, "Cooldowns, Count ticks greyed")
     B:SetOption("cd", "showAuras", true)
     panel:Refresh()
-    Equal(Shown(panel) .. " | " .. Note(panel.ticks), "MOONFIRE true false true | While this icon shows its debuff's time on your"
-        .. " target, counts its ticks there, every 3 seconds for Moonfire, starting again when you reapply it.",
+    Equal(Shown(panel) .. " | " .. Note(panel.ticks), "MOONFIRE true false true | Counts its ticks, every 3 seconds for Moonfire,"
+        .. " while this icon shows the debuff's time. Resets when you reapply it.",
         "with buff and debuff times shown: usable, saying what it does and its pace")
     -- Ticked: kept for Cooldowns' Moonfire. Its bar's tick count in the
     -- panel: Start at 1 and On the edge beside the tick, the seven spots
@@ -5224,9 +5218,9 @@ end)()
     for _, text in ipairs(notes) do fits = fits and Fits(text) end
     Equal(table.concat(notes, " | ") .. " | " .. tostring(fits), "Where the tick count sits on each icon counting ticks on Cooldowns. |"
         .. " Where the tick count sits on each icon counting ticks on Cooldowns. The centre is the countdown's: untick Show countdown numbers"
-        .. " to keep it clear. | How big the tick count is on each icon counting ticks on Cooldowns: 100% follows the icon's size. | 1 as the"
-        .. " debuff lands, 2 after its first tick, like stacks. Unticked, it counts the ticks so far, from 0. | Centres the count on the icon's"
-        .. " edge at its spot, half outside, so it covers less of the icon. Not for the centre. | true",
+        .. " to keep it clear. | How big the tick count is on each icon counting ticks on Cooldowns: 100% follows the icon's size. | Starts"
+        .. " at 1 as the debuff lands, like stacks. Unticked, it starts at 0. | Puts the count half outside the icon's edge so it covers less."
+        .. " Not for the centre spot. | true",
         "each says what it does, the spots and size for every icon counting on its bar, each within two lines of the footer")
     Check(panel, "Cooldowns, Count ticks ticked")
     -- Its choices set the Cooldowns bar's own tick count, shown at once,
@@ -5295,10 +5289,9 @@ end)()
     panel.trap:Click()
     panel.ticks:Click()
     Equal(own .. " | " .. tostring(B:ShowsLastTrap("cd", "Immolation Trap")) .. " " .. tostring(B:CountsTicks("cd", "Immolation Trap")) .. " | "
-        .. Note(panel.ticks) .. " | " .. tostring(Fits(Note(panel.ticks))), "IMMOLATION TRAP true true | While this icon shows its debuff's time"
-        .. " on your target, counts its ticks there, every 3 seconds for Immolation Trap, starting again when you reapply it. | true true |"
-        .. " Counts Immolation Trap's ticks alone, every 3 seconds, while its debuff's time shows on this icon: not another trap's, though the"
-        .. " icon shows the one you laid last. | true", "a trap showing the last one laid: Count ticks says it counts its own trap alone")
+        .. Note(panel.ticks) .. " | " .. tostring(Fits(Note(panel.ticks))), "IMMOLATION TRAP true true | Counts its ticks, every 3 seconds"
+        .. " for Immolation Trap, while this icon shows the debuff's time. Resets when you reapply it. | true true |"
+        .. " Counts only Immolation Trap's ticks, every 3 seconds, even when the icon shows another trap. | true", "a trap showing the last one laid: Count ticks says it counts its own trap alone")
     Check(panel, "Cooldowns, a trap counting its ticks")
     Equal(table.concat(found, " | "), "", "every piece inside its panel or page and none on another, under the title bar, clear of the footer")
     Equal(#printed, 0, "no errors")
@@ -5354,10 +5347,9 @@ end)()
     local function Shown(panel)
         return S[panel.title].text .. " " .. tostring(panel.coolOnly:IsVisible()) .. " " .. tostring(panel.coolOnly:GetChecked())
     end
-    local COOL = "Shows this spell's cooldown, not its buff or debuff time, so a longer debuff can't cover it. The rest of the bar"
-        .. " shows theirs. A change in a fight shows once it ends."
+    local COOL = "Shows this spell's cooldown, not its buff or debuff time. A change in combat shows once the fight ends."
     local NONE = "This bar shows no buff or debuff time, so this icon shows its cooldown already."
-    local CLASH = "Not with Cooldown only: the count shows while this icon shows its debuff's time, and Cooldown only leaves that out."
+    local CLASH = "Not with Cooldown only: the count needs the debuff's time, which Cooldown only leaves out."
 
     -- The bar not showing buff and debuff times: nothing to leave out, so no
     -- tick in Moonfire's panel.
@@ -5458,8 +5450,8 @@ end)()
     -- Cooldown only unticked: Count ticks counts again, its hover its own.
     panel.coolOnly:Click()
     Equal(tostring(B:CountsTicks("cd", "Moonfire")) .. " " .. tostring(panel.ticks.usable) .. " | " .. Note(panel.ticks),
-        "true true | While this icon shows its debuff's time on your target, counts its ticks there, every 3 seconds for Moonfire,"
-        .. " starting again when you reapply it.",
+        "true true | Counts its ticks, every 3 seconds for Moonfire, while this icon shows the debuff's time."
+        .. " Resets when you reapply it.",
         "unticked: Count ticks counts again, saying what it does")
     Check(panel, "Cooldowns, counting again")
     Equal(table.concat(found, " | "), "", "every piece inside its panel and none on another, under the title bar, clear of the footer")
@@ -5649,8 +5641,8 @@ end)()
         .. " | " .. Fit.Problems(page), "true false true Cooldowns true | ",
         "unlocked: the numbers in the drag hint's place, for Cooldowns, where it is in its layout; every piece clear")
     Equal(Note(move.which) .. " | " .. Note(move.x) .. " | " .. Note(move.arrows[1]), "The bar the numbers and arrows move: the one you"
-        .. " last dragged. Click for the next. | How far the bar is right of the middle of your screen, in pixels (left of"
-        .. " it is minus). Type a number, then Enter. | Moves the bar 1 pixel left, or 10 with Shift held. Out of combat only.",
+        .. " last dragged. Click for the next. | Pixels right of the screen's middle, minus for left."
+        .. " Type a number, then Enter. | Moves the bar 1 pixel left, or 10 with Shift held. Out of combat only.",
         "each says what it does, not marked experimental")
     -- A pixel right: out of its layout, as a drag would.
     move.arrows[2]:Click()
@@ -5746,8 +5738,8 @@ end)()
     Equal(table.concat({ tostring(tick:IsVisible()), S[tick.text].text, tostring(tick:GetChecked()), p[1], p[2], p[3],
         tostring(ns.BarData("cd").glowProcs), Fit.Problems(bp) }, " "), "true Glow for more procs false TOPLEFT 320 -173 false ",
         "on the Cooldowns page beside Show the global cooldown, off by default, clear of everything else")
-    Equal(note .. " " .. tostring(Fit.Wide(note, S[w.note].template) <= 2 * S[w.note].width), "Lights a spell while a proc that empowers"
-        .. " it is on you, where the game lights nothing: Shadow Bolt with Nightfall's Shadow Trance. true",
+    Equal(note .. " " .. tostring(Fit.Wide(note, S[w.note].template) <= 2 * S[w.note].width), "Lights a spell while a proc for it"
+        .. " is up, even where the game doesn't, like Shadow Bolt with Shadow Trance. true",
         "its note says what it does in two lines of the footer at most")
     tick:Click()
     local cd = tostring(ns.BarData("cd").glowProcs) .. " " .. tostring(tick:GetChecked())
@@ -6203,8 +6195,8 @@ end)()
     Equal(Fits(), " | inside", "still clear with everything picked")
     local notes = { Note(popup.ticks.hideMounted), Note(popup.ticks.hideForm), Note(bear), Note(popup.match.buttons[2]) }
     Equal(table.concat(notes, " | "), "Hides this bar while you're on a mount. | Hides this bar while you're in a form. Tick the ones below"
-        .. " to pick which. | Hides this bar in Dire Bear Form. | The bar hides only while"
-        .. " every one you ticked is so, like mounted with no target.", "each part says what it does, in plain words")
+        .. " to pick which. | Hides this bar in Dire Bear Form. | Hides the bar only when"
+        .. " all ticked ones apply, like mounted with no target.", "each part says what it does, in plain words")
     local plain = true
     for _, note in ipairs(notes) do plain = plain and not note:find("\226\128\148", 1, true) and not note:find("xperimental", 1, true) end
     Equal(plain, true, "no em dash, no experimental label")
@@ -6223,7 +6215,7 @@ end)()
         copied[#copied + 1] = key .. " " .. tostring(d.hideForm) .. " " .. d.hideForms .. " " .. d.hideMatch .. " " .. tostring(d.hideMounted)
     end
     Equal(table.concat(copied, " | ") .. " || " .. Note(popup.everyBar), "util true 1,5 all false | buff true 1,5 all false | debuff true"
-        .. " 1,5 all false || Copy these Hide when choices to every other bar you have. Each can still be changed on its own after.",
+        .. " 1,5 all false || Copy these Hide when choices to every other bar.",
         "Apply to all bars: every other bar takes these choices")
     Equal(Fits(), " | inside", "the pop-up still clear with its button")
     Equal(#printed, 0, "no errors")
@@ -6451,6 +6443,218 @@ end)()
     Equal(table.concat({ barOff, barOn, unticked, Heard("CURRENT_SPELL_CAST_CHANGED") }, " | "), "none | " .. heroic .. " "
         .. (1000 + heroic) .. " LEFT true RIGHT 4 | none | none", "the cast bar off: no icon; back on: there again; unticked: gone,"
         .. " and nothing heard")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- Highlight power (a player's idea, 9 Dec 2026) -----------------------------------------------------
+-- Off by default: the power bar as it was. Ticked, level 1 (60% yellow) on:
+-- the game's colour curve runs the bar's own colour to just under the level
+-- and the level's from it (60% of 100 rage: 59 its own, 60 highlighted),
+-- darkening under it with Colour by amount; the main power bar only. More
+-- levels (30 orange, 80 green): each its colour from its level up, in any
+-- order they're set; Custom's colour too. Glow: per glowing level, four
+-- status bars round the bar holding one under its level to the level,
+-- handed your power as it is (never read), full at the level and empty
+-- under, in its colour, the higher levels' over the lower ones', all
+-- pulsing together; gone unticked. Its row in the display's text panel: the
+-- tick, Levels (greyed until ticked) and the levels on in short; the box
+-- with a row per level, each greyed until on.
+;(function()
+    Environment()
+    BlizzardFrames()
+    _G.FECMFrame, _G.FECMTour, _G.FECMNotes = nil, nil, nil
+    local ns = {}
+    _G.ForeverEnhancedCooldownManagerDB = { useBars = true, notesSeen = "dev", helpSeen = true }
+    for _, file in ipairs(FILES) do
+        assert(loadfile(file))("ForeverEnhancedCooldownManager", ns)
+        if file == "Resource.lua" then assert(loadfile("ResourceExtras.lua"))("ForeverEnhancedCooldownManager", ns) end
+    end
+    ns.FILL_PAGE_READY, ns.DOTS_PAGE_READY = true, true
+    Fire("ADDON_LOADED", "ForeverEnhancedCooldownManager")
+    Fire("PLAYER_LOGIN")
+    Fire("PLAYER_ENTERING_WORLD")
+    local X = ns.ResourceExtras
+    -- The game's colour curve as the addon uses it, and its colour for your
+    -- power's share now (share: the game's own number, never the addon's).
+    local share = 0
+    _G.C_CurveUtil = { CreateColorCurve = function()
+        local curve = { points = {} }
+        function curve.SetType() end
+        function curve:AddPoint(x, c) self.points[#self.points + 1] = { x = x, c = c } end
+        return curve
+    end }
+    _G.UnitPowerPercent = function(unit, _, _, curve)
+        assert(unit == "player")
+        local p = curve.points
+        local c = p[#p].c
+        for i = 2, #p do
+            if share <= p[i].x then
+                local a, b = p[i - 1], p[i]
+                local t = b.x > a.x and math.max(0, (share - a.x) / (b.x - a.x)) or 1
+                c = { r = a.c.r + (b.c.r - a.c.r) * t, g = a.c.g + (b.c.g - a.c.g) * t, b = a.c.b + (b.c.b - a.c.b) * t }
+                break
+            end
+        end
+        return { GetRGB = function() return c.r, c.g, c.b end }
+    end
+    local bar = CreateFrame("StatusBar", nil, UIParent)
+    bar:SetStatusBarTexture("bar")
+    X.main = bar
+    local state = { setting = "prdPower", colourNow = { 1, 0, 0 } }
+    local function Painted(at, on, s)
+        share = at
+        S[(on or bar):GetStatusBarTexture()].tint = nil
+        X:Paint(on or bar, s or state)
+        local tint = S[(on or bar):GetStatusBarTexture()].tint
+        return tint and ("%.2f,%.2f,%.2f"):format(tint[1], tint[2], tint[3]) or "unpainted"
+    end
+    local defaults = {}
+    for i = 1, 3 do
+        defaults[i] = tostring(ns.Get("prdHigh" .. i)) .. " " .. ns.Get("prdHigh" .. i .. "At") .. " " .. ns.Get("prdHigh" .. i .. "Colour")
+            .. " " .. tostring(ns.Get("prdHigh" .. i .. "Glow"))
+    end
+    local off = tostring(ns.Get("prdHighlight")) .. " " .. table.concat(defaults, ", ") .. " " .. tostring(ns.Get("prdHighFull"))
+        .. " " .. Painted(.6)
+    -- Own colour at full, on by default: the top level's colour to just under
+    -- full, the bar's own at full.
+    ns.Set("prdHighlight", true)
+    local full = Painted(.99) .. " " .. Painted(1)
+    ns.Set("prdHighFull", false)
+    local notFull = Painted(1)
+    ns.Set("prdHighlight", false)
+    -- The rest from one level: 60 yellow on, 80 green and 30 orange off.
+    for i, set in ipairs({ { true, 60, "yellow" }, { false, 80, "green" }, { false, 30, "orange" } }) do
+        ns.Set("prdHigh" .. i, set[1])
+        ns.Set("prdHigh" .. i .. "At", set[2])
+        ns.Set("prdHigh" .. i .. "Colour", set[3])
+    end
+    ns.Set("prdHighlight", true)
+    local flat = table.concat({ Painted(0), Painted(.59), Painted(.6), Painted(1) }, " ")
+    ns.Set("prdByAmount", true)
+    local dim = table.concat({ Painted(0), Painted(.59), Painted(.6) }, " ")
+    ns.Set("prdByAmount", false)
+    local other = CreateFrame("StatusBar", nil, UIParent)
+    other:SetStatusBarTexture("bar")
+    local extra = Painted(.6, other, { setting = "prdPower", colourNow = { 0, 0, 1 }, powerType = 0 })
+    -- Three levels: 30 orange (level 3), 60 yellow, 80 green (level 2).
+    ns.Set("prdHigh2", true)
+    ns.Set("prdHigh3", true)
+    local three = table.concat({ Painted(.29), Painted(.3), Painted(.59), Painted(.6), Painted(.79), Painted(.8), Painted(1) }, " ")
+    ns.Set("prdHigh1", false)
+    local skipped = Painted(.6) .. " " .. Painted(.8)
+    ns.Set("prdHigh1", true)
+    ns.Set("prdHigh3Colour", ns.CUSTOM)
+    ns.Set("prdHigh3ColourCustom", "0000ff")
+    local custom = Painted(.3)
+    ns.Set("prdHigh3Colour", "orange")
+    ns.Set("prdHigh2", false)
+    ns.Set("prdHigh3", false)
+    Equal(table.concat({ off, full, notFull, flat, dim, extra, three, skipped, custom }, " | "), "false true 80 green false, true 50"
+        .. " orange false, true 25 red false true unpainted | 0.35,0.90,0.35 1.00,0.00,0.00 | 0.35,0.90,0.35 | 1.00,0.00,0.00 1.00,0.00,0.00 1.00,0.92,0.25 1.00,0.92,0.25 | 0.30,0.00,0.00"
+        .. " 0.71,0.00,0.00 1.00,0.92,0.25 | unpainted | 1.00,0.00,0.00 1.00,0.58,0.15 1.00,0.58,0.15 1.00,0.92,0.25 1.00,0.92,0.25"
+        .. " 0.35,0.90,0.35 0.35,0.90,0.35 | 1.00,0.58,0.15 0.35,0.90,0.35 | 0.00,0.00,1.00", "off: unpainted; Own colour at full on by"
+        .. " default: green just under full, its own red at full, green at full once unticked; level 1 on: its own"
+        .. " colour to 59 rage, yellow from 60; darkening under it with Colour by amount; not the extra mana bar; three levels, each"
+        .. " its colour from its level; level 1 off: orange runs to green; Custom's colour")
+
+    -- Glow: your power handed on as it is.
+    local power = SecretNumber(59)
+    _G.UnitPowerType = function() return 1, "RAGE" end
+    _G.UnitPowerMax = function() return 100 end
+    _G.UnitPower = function(unit) assert(unit == "player"); return power end
+    X:Refresh()
+    local before = tostring(X.glow)
+    ns.Set("prdHigh1Glow", true)
+    X:Refresh()
+    local glow = X.glow
+    local function Sides(ring)
+        local out = {}
+        for _, side in ipairs(ring.sides) do
+            local s = S[side]
+            local filled = (Behind(s.barValue) - s.barMin) / (s.barMax - s.barMin)
+            out[#out + 1] = s.barMin .. "-" .. s.barMax .. " " .. tostring(rawequal(s.barValue, power)) .. " "
+                .. math.max(0, math.min(1, filled))
+        end
+        return table.concat(out, ", ")
+    end
+    local function Shown()
+        local out = {}
+        for _, ring in ipairs(glow.rings) do out[#out + 1] = tostring(ring.frame:IsShown()) end
+        return table.concat(out, " ")
+    end
+    local one = Shown()
+    local under = Sides(glow.rings[1])
+    power = SecretNumber(60)
+    Fire("UNIT_POWER_FREQUENT", "player")
+    local at = Sides(glow.rings[1])
+    local look = tostring(glow.frame:IsShown()) .. " " .. tostring(glow.pulse:IsPlaying()) .. " " .. tostring(S[glow.frame].parent == bar)
+        .. " " .. ("%.2f,%.2f"):format(Last(glow.rings[1].sides[1], "SetStatusBarColor", 2), Last(glow.rings[1].sides[1], "SetStatusBarColor", 3))
+    -- Level 2 (80 green) glowing too: its edge over level 1's.
+    ns.Set("prdHigh2", true)
+    ns.Set("prdHigh2Glow", true)
+    X:Refresh()
+    local two = Shown() .. " " .. S[glow.rings[2].sides[1]].barMin .. "-" .. S[glow.rings[2].sides[1]].barMax .. " "
+        .. ("%.2f"):format(Last(glow.rings[2].sides[1], "SetStatusBarColor", 1)) .. " "
+        .. tostring(Last(glow.rings[2].frame, "SetFrameLevel", 1) > Last(glow.rings[1].frame, "SetFrameLevel", 1))
+    ns.Set("prdHigh2", false)
+    _G.UnitPowerMax = function() return 4321 end
+    Fire("UNIT_MAXPOWER", "player")
+    local mana = Shown() .. " " .. S[glow.rings[1].sides[1]].barMin .. "-" .. S[glow.rings[1].sides[1]].barMax
+    ns.Set("prdHigh1Glow", false)
+    X:Refresh()
+    local unglowed = tostring(glow.frame:IsShown()) .. " " .. tostring(glow.pulse:IsPlaying())
+    ns.Set("prdHigh1Glow", true)
+    ns.Set("prdHighlight", false)
+    X:Refresh()
+    local unticked = tostring(glow.frame:IsShown())
+    Equal(table.concat({ before, one, under, at, look, two, mana, unglowed, unticked }, " | "), "nil | true false false | 59-60 true 0,"
+        .. " 59-60 true 0, 59-60 true 0, 59-60 true 0 | 59-60 true 1, 59-60 true 1, 59-60 true 1, 59-60 true 1 | true true true"
+        .. " 0.92,0.25 | true true false 79-80 0.35 true | true false false 2592-2593 | false false | false", "glow: nothing made"
+        .. " until ticked; one edge for one glowing level, four sides from 59 to 60 rage handed your power as it is, empty at 59,"
+        .. " full at 60; shown on the bar, pulsing, yellow; a second glowing level's edge from 80, green, over the first; 60% of"
+        .. " 4321 mana from 2593; gone unticked, and with Highlight power unticked")
+
+    -- Its row in the display's text panel.
+    SlashCmdList.FECM("")
+    local w = FECMFrame
+    w:Select("look")
+    w.prdTextSetUp:Click()
+    local panel = w.textPanel
+    local function Hint(control)
+        S[control].scripts.OnEnter(control)
+        local text = S[w.note].text
+        S[control].scripts.OnLeave(control)
+        return text
+    end
+    local levels = panel.levelsButton
+    local greyed = Hint(levels) .. " " .. tostring(levels.usable) .. " " .. S[panel.levelsSummary].text
+    panel.highlight:Click()
+    local _, top, _, bottom = Fit.Rect(panel.dialog)
+    local row = table.concat({ S[panel.highlight.text].text, tostring(ns.Get("prdHighlight")), S[levels.label].text,
+        tostring(levels.usable), Hint(levels), S[panel.levelsSummary].text, Fit.Problems(panel.dialog),
+        tostring(top >= 42 and bottom <= 532) }, " | ")
+    -- The box: a row per level, the ones off greyed.
+    levels:Click()
+    local box = panel.levels
+    local rows = box.rows
+    rows[3].on:Click()
+    local boxProblems = Fit.Problems(box)
+    local boxLeft, boxTop, boxRight, boxBottom = Fit.Rect(box)
+    local parts = {}
+    for i, r in ipairs(rows) do
+        parts[i] = S[r.on.text].text .. " " .. tostring(r.on:GetChecked()) .. " " .. S[r.at.value].text .. " " .. S[r.glow.text].text
+    end
+    local offHint = Hint(rows[2].at)
+    rows[2].at:Choose(85)
+    local summary = S[panel.levelsSummary].text
+    box.done:Click()
+    Equal(row .. " || " .. greyed .. " || " .. tostring(box:IsShown()) .. " " .. table.concat(parts, ", ") .. " | " .. offHint .. " | "
+        .. tostring(ns.Get("prdHigh3")) .. " " .. ns.Get("prdHigh2At") .. " | " .. summary .. " | " .. boxProblems .. " | "
+        .. tostring(boxTop >= 42 and boxBottom <= 532 and boxLeft >= 0 and boxRight <= 760), "Highlight power | true | Levels | true | Set"
+        .. " up to three levels, each with its own colour. | 60% Yellow |  | true || Tick Highlight power first. false 60% Yellow"
+        .. " || false Level 1 true 60% Glow, Level 2 false 80% Glow, Level 3 true 30% Glow | Tick Level 2 first. | true 85 | 30% Orange,"
+        .. " 60% Yellow |  | true", "its row: the tick, Levels (greyed until ticked, saying why) and the levels on in short; the panel"
+        .. " fits; Done closes the box: a row per level, each greyed until on, saying so; ticked on, in the short list, lowest first")
     Equal(#printed, 0, "no errors")
 end)()
 

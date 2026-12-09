@@ -1898,8 +1898,8 @@ end)()
     w:Refresh()
     Equal(table.concat({ tostring(plus:IsShown()), S[plus.label].text, H.Note(plus), tostring(S[plus].alpha), Under(w.nav.debuff),
         tostring(another:IsShown()) }, " | "),
-        "true | + Add a bar | Adds Debuffs 2: a second Debuffs bar with its own spells, size, options and Layout row, say to keep"
-        .. " one spell apart from the rest. | 1 | true | false",
+        "true | + Add a bar | Adds Debuffs 2: a second Debuffs bar with its own spells, size, options and Layout row."
+        .. " | 1 | true | false",
         "with spells: + Add a bar under Debuffs in the list, set in, saying what it does; no button on the page")
     -- In a fight: greyed, saying why; a click says so too, and adds nothing.
     lockdown = true
@@ -1914,7 +1914,7 @@ end)()
     Equal(table.concat({ w.selected, S[w.note].text, S[page.count].text, tostring(w.nav.debuff2 and w.nav.debuff2.fill:IsShown()),
         tostring(w.nav.debuff.fill:IsShown()), Under(w.nav.debuff2), tostring(another:IsShown()), S[another.label].text, H.Note(another) },
         " | "), "debuff2 | Debuffs 2 added. Tick spells for it in the list below. | Empty | true | false | true | true | Remove bar | Remove"
-        .. " Debuffs 2 from this profile, with its spells. It asks first. The < before the title goes back to Debuffs.",
+        .. " Debuffs 2 and its spells from this profile. It asks first.",
         "clicked: Debuffs 2's page, empty, its own row in the list lit, the + under it now, and Remove bar on its page")
     -- A "<" before the title goes back to Debuffs: shown only on a second
     -- bar's page, with the title after it there.
@@ -1944,7 +1944,7 @@ end)()
     plus:Click()
     Equal(table.concat({ before, w.selected, S[w.note].text, tostring(w.nav.debuff3 and w.nav.debuff3.fill:IsShown()),
         tostring(w.nav.debuff2.fill:IsShown()), Under(w.nav.debuff3), tostring(back:IsShown()), H.Note(back) }, " | "),
-        "Adds Debuffs 3: a third Debuffs bar with its own spells, size, options and Layout row, say to keep one spell apart from the rest."
+        "Adds Debuffs 3: a third Debuffs bar with its own spells, size, options and Layout row."
         .. " | 1 | debuff3 | Debuffs 3 added. Tick spells for it in the list below. | true | false | true | true"
         .. " | Back to Debuffs.", "from the Look page: + Add a bar adds Debuffs 3 and opens its page, its own row lit, the + under it")
     -- Both there: still there, greyed, saying why; a click says so too.
@@ -2112,8 +2112,7 @@ end)()
     w:Select("debuff")
     bp.icons[1]:Click()
     Equal(tostring(panel.ownIcon.usable) .. " " .. tostring(panel.iconSize.usable) .. " | " .. H.Note(panel.ownIcon),
-        "false false | This bar is packed: the game lays its icons out at one size. Tick Show missing debuffs greyed to give each its"
-        .. " own spot, then its own size.", "packed: greyed, saying why")
+        "false false | Icons on this bar share one size. Tick Show missing debuffs greyed to size each one.", "packed: greyed, saying why")
     B:SetOption("debuff", "showMissing", true)
     w:Refresh()
     Equal(tostring(panel.ownIcon.usable) .. " | " .. H.Note(panel.ownIcon), "true | Gives this icon a size of its own on Debuffs, in"
@@ -2211,8 +2210,8 @@ end)()
     local packed = box.key .. " " .. box.name .. " " .. tostring(box.size.usable) .. " | " .. H.Note(box.size)
     B:SetOption("debuff", "showMissing", true)
     w:Refresh()
-    Equal(packed .. " | " .. tostring(box.size.usable), "debuff Moonfire false | This bar is packed: the game lays its icons out at one"
-        .. " size. Tick Show missing debuffs greyed to give each its own spot, then its own size. | true",
+    Equal(packed .. " | " .. tostring(box.size.usable), "debuff Moonfire false | Icons on this bar share one size. Tick Show missing"
+        .. " debuffs greyed to size each one. | true",
         "packed: Size greyed, saying why; with fixed spots it's usable")
     B:SetOption("debuff", "showMissing", false)
     -- A found debuff waiting for its spot: the box goes, and a click on an

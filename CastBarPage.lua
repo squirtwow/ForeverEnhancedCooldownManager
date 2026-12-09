@@ -158,7 +158,7 @@ function ns.BuildCastBarPage(window, page, width)
         Changed()
     end)
     free:SetPoint("TOPLEFT", 300, -82)
-    window:Hint(free, "Your cast bar and swing timer leave the resource display. Drag the blue box while this page is open or your bars are unlocked.")
+    window:Hint(free, "Lets you place your cast bar and swing timer anywhere. Drag the blue box to move them.")
     page.free = free
 
     -- Or just where Blizzard's own cast bar is, beside it: one or the other.
@@ -310,7 +310,7 @@ function ns.BuildCastBarPage(window, page, width)
     end)
     tickStyle:SetPoint("TOPLEFT", RIGHT + 52, -194)
     for _, button in ipairs(tickStyle.buttons) do
-        window:Hint(button, "Notches: short marks at the bar's top and bottom edges. Lines: right across the bar.")
+        window:Hint(button, "Notches are short marks on the bar's edges. Lines go right across it.")
     end
     tickParts[#tickParts + 1] = tickStyle
     local tickWidth = T:Slider(options, "Width", ns.CAST_TICK_WIDTH, 1, inner - RIGHT - 184, function(value)
@@ -389,12 +389,18 @@ function ns.BuildCastBarPage(window, page, width)
     parts:SetSize(280, 190 + 20 - 114)
     page.parts = parts
 
+    -- Melee and Auto Shot together (a player's idea, 9 Dec 2026: melee
+    -- weaving), under Time left, only while the swing timer's on.
+    local together = Tick("Melee weaving", "swingBoth", -222,
+        "Its own bar under the cast bar: Auto Shot on top with its last half second in red, melee below. For melee weaving.")
+    page.together = together
+
     -- Under the left-hand column, clear of the right's.
     local about = T:Text(options, "GameFontHighlightSmall", T.MUTED)
-    about:SetPoint("TOPLEFT", 0, -222)
+    about:SetPoint("TOPLEFT", 0, -248)
     about:SetWidth(280)
-    local KEEPS_ROOM = "It keeps its room between casts, since the Buffs and Debuffs bars can't move in a fight."
-    about:SetText("It sits right under your resource display, and in a layout the rows go under it. " .. KEEPS_ROOM)
+    -- (Shorter, 10 Dec 2026, so Melee and Auto Shot together fits above it.)
+    about:SetText("It sits under your resource display and keeps its room between casts.")
     page.about = about
     -- While the cast bar and the swing timer are both off: "The cast bar is
     -- off." and Tick it, which ticks the cast bar's tick; the rest dimmed,
@@ -433,13 +439,14 @@ function ns.BuildCastBarPage(window, page, width)
         else
             status:SetText("Off. Your rows close up, and other cast bar addons work as before.")
         end
-        about:SetText(dragged and "It stays where you drag it, and your rows close up as if it weren't there."
-            or (over and "It sits right above your resource display, and in a layout the rows above go over it. "
-            or "It sits right under your resource display, and in a layout the rows go under it. ") .. KEEPS_ROOM)
+        about:SetText(dragged and "It stays where you drag it, and your rows close up."
+            or ("It sits " .. (over and "above" or "under") .. " your resource display and keeps its room between casts."))
         shown:SetChecked(casts)
         swings:SetChecked(swinging)
         always:SetChecked(ns.Get("swingAlways"))
         always:SetShown(swinging and true or false)
+        together:SetChecked(ns.Get("swingBoth"))
+        together:SetShown(swinging and true or false)
         above:SetChecked(over)
         free:SetChecked(dragged)
         atNative:SetChecked(atSpot)

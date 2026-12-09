@@ -12,7 +12,7 @@
 // one learns as a spell, which no one sees on a cooldown bar.
 // And the buff each consumable puts on you, by name, so an elixir, a flask or
 // a world buff scroll can be added by name as a spell can.
-// Reads Blizzard's own game tables for build 1.60.1.71309 (wago.tools db2
+// Reads Blizzard's own game tables for build 1.60.1.71346 (wago.tools db2
 // exports of SpellName, Spell, SpellEffect, SpellMisc, SpellDuration,
 // SpellCategories, SkillLineAbility, ChrRaces, SpellAuraRestrictions,
 // SpellPower, SpellCooldowns, TraitDefinition, Item, ItemSparse, ItemEffect
@@ -25,7 +25,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
-const BUILD = '1.60.1.71309';
+const BUILD = '1.60.1.71346';
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const cache = process.argv[2];
 assert(cache, 'Pass a cache directory');
@@ -582,12 +582,8 @@ for (const row of await table('SpellCooldowns')) {
 // Build 70790's data carries Blizzard's 3 Nov cooldowns itself (Slam 15 sec,
 // Stormstrike 6, Riptide 12, Totemic Call 30), so the stopgap list that set
 // them by hand for 70753 is gone.
-// Blizzard's 4 Dec 2026 class tuning (live 4 and 7 Dec, server side, not yet
-// in build 71309's data): Volley gets a 30 sec cooldown (it had none) and
-// Lightning Mastery's drops from 3 min to 2. Set by hand until the game's
-// data carries them; drop a line once SpellCooldowns has the same value.
-const HOTFIX_COOLDOWNS = [[1510, 30000], [14294, 30000], [14295, 30000], [16166, 120000]];
-for (const [id, ms] of HOTFIX_COOLDOWNS) cooldowns.set(id, ms);
+// Blizzard's 4 Dec 2026 class tuning (Volley 30 sec, Lightning Mastery 2 min)
+// was set here by hand until build 71346's data carried it.
 const timed = new Set();
 for (const id of learnable) {
     if ((passive(id) || ownResurrection(id)) && (cooldowns.get(id) || 0) > 0) timed.add(names.get(id));

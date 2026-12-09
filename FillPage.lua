@@ -105,8 +105,7 @@ local function BuildOptions(window, page, inner)
         Changed()
     end)
     master:SetPoint("TOPLEFT", 0, 0)
-    window:Hint(master, "A spell you can't pay for goes dark and fills up from the bottom with the mana, rage or energy it"
-        .. " needs, as that power comes back. It flashes once when you can pay for it. Your own bars' icons, in a fight too.")
+    window:Hint(master, "A spell you can't pay for goes dark and fills up as your mana, rage or energy comes back, then flashes once.")
     page.master = master
     -- The same fill on your action bars, in its own tick beside it.
     local bars = T:Check(options, "Fill my action bars too", function(self)
@@ -114,8 +113,7 @@ local function BuildOptions(window, page, inner)
         Changed()
     end)
     bars:SetPoint("TOPLEFT", COLUMN, 0)
-    window:Hint(bars, "The same fill on your action bars' buttons, so a spell you can't pay for there goes dark and fills up"
-        .. " too. Blizzard's bars and the common bar addons. The keybind, the count and the cooldown stay on top of it.")
+    window:Hint(bars, "The same fill on your action bar buttons, Blizzard's or a bar addon's.")
     page.bars = bars
 
     -- A label, then its buttons LABEL along.
@@ -165,7 +163,7 @@ local function BuildOptions(window, page, inner)
     page.strength = Slider("Strength", "fillStrength", ns.FILL_STRENGTH, 5, 0, -78,
         "How strong the fill's colour is over the spell's own picture. The picture shows through it at any setting.")
     page.darkness = Slider("Darkness", "fillDarkness", ns.FILL_DARKNESS, 5, 0, -104, function()
-        if ns.Get("fillDim") ~= true then return "Tick Darken the spell first, then how dark it goes is set here." end
+        if ns.Get("fillDim") ~= true then return "Tick Darken the spell first." end
         return "How dark the part you can't pay for yet goes, above the fill. 0 leaves the picture as it is."
     end)
 

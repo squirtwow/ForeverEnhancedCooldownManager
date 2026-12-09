@@ -1040,7 +1040,24 @@ local function AuraDetails(bar)
         return
     end
     bar.pendingDetails = nil
-    if bar.kind == "aura" then ns.BuffBar:Details(bar) else ns.IconAuras:Details(bar) end
+    if bar.kind == "aura" then
+        if not B.AuraCall("Details", bar) then bar.pendingDetails = true end
+    else
+        ns.IconAuras:Details(bar)
+    end
+end
+
+-- A Buffs or Debuffs bar's work on the game's aura boxes (Buffs.lua): in a
+-- battleground the game turns our code away from their icons, "forbidden
+-- object", out of a fight too and whatever IsForbidden says (Squirt, 8 Dec
+-- 2026: one error after another, each a different call). Turned away, that
+-- pass is dropped and false is said, so the caller tries again later; any
+-- other error is raised as before, so a real bug still shows.
+function B.AuraCall(method, bar, ...)
+    local ok, err = pcall(ns.BuffBar[method], ns.BuffBar, bar, ...)
+    if ok then return true end
+    if tostring(err):find("forbidden", 1, true) then return false end
+    error(err, 0)
 end
 
 -- Grow arrows -----------------------------------------------------------------------
@@ -1219,7 +1236,10 @@ local function LayoutAuras(bar, data)
         bar.created = true
         ns.BuffBar:Create(bar)
     end
-    ns.BuffBar:Layout(bar, data)
+    if not B.AuraCall("Layout", bar, data) then
+        bar.pendingLayout = true
+        return
+    end
     if ns.BuffBar:HasEnchants(bar) then B:EnchantClock() end
     if ns.BuffBar:Watches(bar.key, data) or bar.lowUnread then Again(bar) end
     -- Fixed spots go in rows like icons; packed buffs are laid out by the
@@ -1562,7 +1582,10 @@ local function Missing(bar, all)
     Again(bar)
     if not changed and not all then return end
     local spots = ns.BuffBar:Spots(bar)
-    ns.BuffBar:Apply(bar)
+    if not B.AuraCall("Apply", bar) then
+        bar.pendingLayout = true
+        return
+    end
     if not ns.BuffBar:Packed(bar.data) then B:Arrange(bar, spots, #spots, bar.data, bar.count) end
 end
 
@@ -1944,6 +1967,28 @@ end
 -- hidden with an enemy targeted is ticked), unlocked and in Edit Mode. All
 -- of it is read plainly out of a fight; an answer the game keeps secret
 -- counts as not so, so the bar stays.
+-- Target out of range (a player's idea, CurseForge 100094357): whether your
+-- target is out of reach of every spell on a cooldown bar that has a range.
+-- One spell in range, no target, no spell with a range, or an answer the
+-- game keeps secret: not out of range, so the bar stays.
+local function OutOfReach(bar)
+    if not (bar and bar.kind == "cooldown" and C_Spell.IsSpellInRange) then return false end
+    local there = UnitExists("target")
+    if not (Open(there) and there) then return false end
+    local far = false
+    for i = 1, bar.count or 0 do
+        local icon = bar.icons[i]
+        local id = icon and not ITEM_KINDS[icon.kind] and icon.kind ~= "ammo" and icon.kind ~= "shards" and icon.spellID
+        if id then
+            local ok, near = pcall(C_Spell.IsSpellInRange, id, "target")
+            if ok and Open(near) then
+                if near == true then return false end
+                if near == false then far = true end
+            end
+        end
+    end
+    return far
+end
 do
     local function Is(value)
         return Open(value) and value and true or false
@@ -1967,13 +2012,26 @@ do
             local there = UnitExists("target")
             return Open(there) and not there
         end,
+        -- Nothing you can attack targeted (a player's idea): no target, a
+        -- friendly one or a dead one. A secret answer: the bar stays.
+        hideNoEnemy = function()
+            local there = UnitExists("target")
+            if not Open(there) then return false end
+            if not there then return true end
+            local foe = UnitCanAttack("player", "target")
+            local dead = UnitIsDeadOrGhost ~= nil and UnitIsDeadOrGhost("target")
+            if not (Open(foe) and Open(dead)) then return false end
+            return not foe or dead == true
+        end,
+        hideRange = function(_, bar) return OutOfReach(bar) end,
     }
-    function B:HideWhen(data)
+    -- (bar: the bar itself, for Target out of range.)
+    function B:HideWhen(data, bar)
         if inCombat or unlocked or editMode or type(data) ~= "table" then return false end
         local ticked, any, all = false, false, true
         for _, field in ipairs(ns.HIDE_WHEN) do
             if data[field] == true then
-                local so = READS[field](data) == true
+                local so = READS[field](data, bar) == true
                 ticked, any, all = true, any or so, all and so
             end
         end
@@ -2002,7 +2060,15 @@ function B:UpdateShown()
         if bar then
             local mode = awake and "show" or bar.data.outOfCombat
             -- Hide when: out of combat, as Hide makes it (B:HideWhen).
-            if not awake and self:HideWhen(bar.data) then mode = "hide" end
+            if not awake and self:HideWhen(bar.data, bar) then mode = "hide" end
+            -- Target out of range: an enemy targeted brings the bars back,
+            -- but not one ticked to hide while it's out of reach of all its
+            -- spells (out of a fight; with All of these, only while the
+            -- other ticks are so too).
+            if awake and not (inCombat or unlocked or editMode) and bar.data.hideRange == true
+                and OutOfReach(bar) and self:HideWhen(bar.data, bar) then
+                mode = "hide"
+            end
             if bar.kind == "aura" and self:Away(bar.data, key) then mode = "hide" end
             -- A bar taken out of your layout doesn't show at all.
             local out = ns.Layout ~= nil and ns.Layout:IsHidden(key) or not ns.HasBar(key)
@@ -4052,6 +4118,9 @@ local tries, waiting = 0, false
 -- next frame, however many came at once.
 local FORM_EVENTS = { UPDATE_SHAPESHIFT_FORM = true, UPDATE_SHAPESHIFT_FORMS = true, UPDATE_STEALTH = true }
 local shifting = false
+-- Target out of range (Hide when): a spell going in or out of range, a new
+-- target or spells usable or not, read on the next frame out of a fight.
+local reaching = false
 -- Hide when (B:HideWhen): what each tick follows, heard only while your bars
 -- are on and a bar you have is ticked for it (each event the game lacks is
 -- left out; your form is heard with the form events above, and your target
@@ -4173,7 +4242,7 @@ local function OnEvent(_, event, arg, ...)
                 if not ns.HasBar(key) then bar.retired = not bar.pendingLayout or nil end
             elseif bar then
                 Missing(bar)
-                if bar.pending then ns.BuffBar:Apply(bar) end
+                if bar.pending and not B.AuraCall("Apply", bar) then bar.pendingLayout = true end
             end
             if bar and bar.pendingDecor then GroupDecor(bar) end
             if bar then bar.pendingShown = nil end
@@ -4263,6 +4332,7 @@ local function OnEvent(_, event, arg, ...)
         -- Usable, in or out of range, lit or put out by the game, or a new
         -- target to be in range of: colours and glows.
         tinting = true
+        if not inCombat then reaching = true end
     end
 end
 
@@ -4295,6 +4365,20 @@ local function Tick()
         if ns.FollowForm() and B:FormChanged() and ns.window and ns.window:IsShown() then ns.window:Refresh() end
         -- And a bar ticked to hide in a stance or form (Hide when) follows.
         if B:HidesWhen("hideForm") then B:UpdateShown() end
+    end
+    -- A bar ticked to hide with its target out of range: shown or hidden
+    -- again only when that changed for one.
+    if reaching then
+        reaching = false
+        local moved = false
+        for _, key in ipairs(ns.BAR_KEYS) do
+            local bar = bars[key]
+            if bar and bar.data and bar.data.hideRange == true and not inCombat then
+                local far = OutOfReach(bar)
+                if far ~= bar.farAway then bar.farAway, moved = far, true end
+            end
+        end
+        if moved then B:UpdateShown() end
     end
     if dirty or cooling or tinting then
         local part

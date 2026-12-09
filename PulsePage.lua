@@ -131,8 +131,7 @@ local function BuildTray(window, page, inner)
             window:Refresh()
         end
     end)
-    window:Hint(move, "Shows a box as big as the style picked under Edit. Drag it where you want the pulse, then click Done."
-        .. " Both styles show there.")
+    window:Hint(move, "Shows a box the size of your pulse. Drag it where you want it, then click Done.")
     local reset = T:Button(tray, "Reset", 80, 22)
     reset:SetPoint("TOPLEFT", 388, -26)
     reset:SetScript("OnClick", function()
@@ -258,8 +257,7 @@ local function BuildOptions(window, page, inner)
         return picker
     end
     page.sound = SoundPicker(0, -92, function()
-        return "A sound with each " .. Editing() .. " pulse. The arrows step through them and play each one; click its name to"
-            .. " hear it again."
+        return "A sound with each " .. Editing() .. " pulse. The arrows play each one, and clicking the name plays it again."
     end)
     -- Edit and the size, time and sound it picks for, as one part for the
     -- tour to outline: the box can sit over the right-hand column beside it.
@@ -301,7 +299,7 @@ local function BuildOptions(window, page, inner)
     page.procSound = Tick("Sound on procs", "pulseProcSound", 0, -138, function()
         if not P:CanProcs() then return "Your game can't show proc pulses." end
         if not P:CanSound() then return "Your game can't play proc sounds." end
-        return "Each ticked proc plays its style's sound as it lands, in a fight too. Pick each style's sound under Edit above."
+        return "Each ticked proc plays its style's sound as it lands. Pick the sounds under Edit."
     end)
     page.volume = Tick("Play at Master volume", "pulseMaster", COLUMN, -138,
         "Plays the sound at your Master volume, so you hear it with Sound Effects down or off. Your sound settings don't change.")
@@ -475,7 +473,7 @@ function ns.BuildPulsePage(window, page, width)
     preview:SetPoint("TOPRIGHT", -16, -12)
     preview:SetScript("OnClick", function() P:Preview() end)
     window:Hint(preview, function()
-        return "Shows a " .. Editing() .. " pulse now with your choices, over this window, on or off. Edit picks the style."
+        return "Plays a " .. Editing() .. " pulse now, even while the pulse is off. Edit picks the style."
     end)
     page.previewButton = preview
     BuildTray(window, page, inner)

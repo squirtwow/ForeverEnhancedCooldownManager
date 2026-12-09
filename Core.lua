@@ -79,6 +79,15 @@ ns.DEFAULTS = {
     prdByAmount = false, -- health red when low to green when full, power darker as it empties (ResourceExtras.lua)
     prdQueued = false, -- a next-swing spell's cost as a dark band on its power bar until it goes off (ResourceExtras.lua)
     queuedSpell = false, -- the spell going off next as an icon beside your own cast bar (a player's idea; ResourceExtras.lua)
+    prdHighlight = false, -- the power bar in colours of its own from levels up (a player's idea; ResourceExtras.lua)
+    -- Its three levels (ns.HIGHLIGHT_LEVELS): each on or off, its level as a
+    -- share of your most (60 rage of 100), its colour (one of Colour by time
+    -- left's, or Custom) and a pulsing edge round the bar from it.
+    -- (Squirt's defaults, 10 Dec 2026: 80 green, 50 orange, 25 red, all on, no glow.)
+    prdHigh1 = true, prdHigh1At = 80, prdHigh1Colour = "green", prdHigh1ColourCustom = "", prdHigh1Glow = false,
+    prdHigh2 = true, prdHigh2At = 50, prdHigh2Colour = "orange", prdHigh2ColourCustom = "", prdHigh2Glow = false,
+    prdHigh3 = true, prdHigh3At = 25, prdHigh3Colour = "red", prdHigh3ColourCustom = "", prdHigh3Glow = false,
+    prdHighFull = true, -- at full the bar shows its own colour again (Squirt, 10 Dec 2026: a full rogue stays yellow)
     prdHealth = "default", -- its bars' colours: Blizzard's, or a bar colour
     prdPower = "default",
     prdMatch = true, -- while a layout holds your bars, the display is as wide as your widest row
@@ -152,6 +161,7 @@ ns.DEFAULTS = {
     swingTimer = false, -- a swing timer in the cast bar's spot: Auto Shot for hunters, the main hand for everyone
     swingColour = "default", -- its colour: silver, or a bar colour
     swingAlways = false, -- the swing timer stays up between swings, empty, in and out of combat
+    swingBoth = false, -- melee and Auto Shot at once, the bar split in two, for melee weaving (a player's idea; CastBar.lua)
     -- Raid Timers: Blizzard's own raid and dungeon timers restyled, each part on its own.
     pullTimer = false, -- the pull and start countdown in your bar design
     pullColour = "default", -- its bar: Blizzard's red, or a bar colour
@@ -265,6 +275,17 @@ ns.DEFAULTS = {
     countdownSpot = "CENTER", -- where on the icon (ns.COUNTDOWN_SPOTS)
     countdownFormat = "game", -- its text: the game's own (2:52), or "minutes" (3m, 2m, 1m, then 59s; a player's idea)
     countdownOutline = "thick", -- its outline (a player's idea): thick from 16 up as always, thin, or none with a soft shadow
+    -- Colour by time left on every countdown (Zalik's ask, 8 Dec 2026): off,
+    -- or above the first time, down to the second, then to the end, each a
+    -- Colour by time left colour (ns.TIME_COLOUR_KEYS or Custom's "#rrggbb").
+    -- A spell's own colours and Warn at win (Style.lua S:TimerText).
+    timeAll = false,
+    timeAllFirst = 10,
+    timeAllSecond = 5,
+    timeAllAbove = "white",
+    timeAllMiddle = "yellow",
+    timeAllLast = "red",
+    countdownDecimals = 0, -- tenths of a second under this many seconds left (2.3); 0 is off
     swipeEdge = false, -- the edge line on every icon; off, none on yours and Blizzard's own on theirs
     edgeColour = "game", -- its colour: the game's own line, or tinted in a bar colour
     -- Big stacks in the middle (a player's idea): buff icons show their stack
@@ -386,6 +407,7 @@ ns.TEXT_BAR_SIZE = { 0, ns.TEXT_SIZE[2], 0 } -- a bar's own size for it; 0 goes 
 ns.SWIPE_SEE_THROUGH = { 0, 100, 30 }
 ns.COUNTDOWN_SIZE = { 50, 150, 100 }
 ns.TIME_STEP = { 1, 60 } -- Colour by time left's two times (a spell's own, below), in seconds left (min, max)
+ns.COUNTDOWN_DECIMALS = { 0, 10 } -- Icon details' Decimals: tenths under this many seconds (0: off)
 -- Cooldown pulse.
 ns.PULSE_SIZE = { 64, 512, 272 }
 ns.PULSE_TIME = { 3, 20, 10 } -- tenths of a second: 0.3 to 2 seconds
@@ -421,7 +443,11 @@ local NUMBERS = { castHeight = ns.CAST_HEIGHT, castTextSize = ns.CAST_TEXT_SIZE,
     pulseX = ns.PULSE_PLACE, pulseY = ns.PULSE_PLACE, minimapX = ns.MINIMAP_PLACE, minimapY = ns.MINIMAP_PLACE,
     prdTextSize = ns.TEXT_SIZE, prdHealthSize = ns.TEXT_BAR_SIZE, prdPowerSize = ns.TEXT_BAR_SIZE,
     prdExtraSize = ns.TEXT_BAR_SIZE, prdEnergySize = ns.TEXT_BAR_SIZE,
-    swipeSeeThrough = ns.SWIPE_SEE_THROUGH, countdownSize = ns.COUNTDOWN_SIZE }
+    swipeSeeThrough = ns.SWIPE_SEE_THROUGH, countdownSize = ns.COUNTDOWN_SIZE,
+    timeAllFirst = ns.TIME_STEP, timeAllSecond = ns.TIME_STEP, countdownDecimals = ns.COUNTDOWN_DECIMALS }
+-- Colour by time left on every countdown: its three colours, each one of
+-- Colour by time left's own or Custom's "#rrggbb" (ns.TimeColourKey).
+ns.TIME_ALL_COLOURS = { timeAllAbove = true, timeAllMiddle = true, timeAllLast = true }
 -- Choices a text setting may hold.
 ns.ACCENT_KEYS = { "orange", "blue", "teal", "purple", "green" }
 ns.BAR_STYLE_KEYS = { "glass", "split", "outline", "block" }
@@ -445,10 +471,14 @@ ns.TIME_FORMAT_KEYS = { "left", "total" }
 -- road-sign numbers), each under its own licence beside it (OFL 1.1). They
 -- write Latin letters (Fira Sans Condensed Cyrillic too), so Game font
 -- stays the default where the game is in Chinese, Korean or Russian.
-ns.FONT_KEYS = { "friz", "arial", "morpheus", "skurri", "game", "barlow", "saira", "fira" }
+-- Accidental Presidency (Tepid Monkey Fonts, 2000; Zalik's ask on Discord,
+-- 8 Dec 2026): free for any use and to pass on for free with its ReadMe.txt
+-- unchanged beside it (Media\Fonts\AccidentalPresidency), Latin letters only.
+ns.FONT_KEYS = { "friz", "arial", "morpheus", "skurri", "game", "barlow", "saira", "fira", "accidental" }
 ns.FONT_NAMES = { friz = "Friz Quadrata", arial = "Arial Narrow", morpheus = "Morpheus", skurri = "Skurri", game = "Game font",
-    barlow = "Barlow Semi Condensed", saira = "Saira Semi Condensed", fira = "Fira Sans Condensed" }
-ns.SHIPPED_FONTS = { barlow = true, saira = true, fira = true }
+    barlow = "Barlow Semi Condensed", saira = "Saira Semi Condensed", fira = "Fira Sans Condensed",
+    accidental = "Accidental Presidency" }
+ns.SHIPPED_FONTS = { barlow = true, saira = true, fira = true, accidental = true }
 ns.BAR_TEXTURE_KEYS = { "flat", "classic", "raid", "skills" }
 ns.BAR_TEXTURE_NAMES = { flat = "Flat", classic = "Classic", raid = "Raid", skills = "Skills" }
 -- Raid Timers: the countdown's big numbers, the raid warnings' outline and their
@@ -544,7 +574,8 @@ ns.ICON_STYLE_KEYS = { "square", "blizzard" }
 ns.ICON_STYLE_NAMES = { square = "Square", blizzard = "Blizzard" }
 -- Every Icon details setting (the panel's Defaults puts them all back).
 ns.ICON_DETAILS = { "swipeColour", "swipeSeeThrough", "countdownSize", "countdownColour", "countdownSpot", "countdownFormat", "countdownOutline", "swipeEdge",
-    "edgeColour", "iconStyle", "bigStacks" }
+    "edgeColour", "iconStyle", "bigStacks", "timeAll", "timeAllFirst", "timeAllSecond", "timeAllAbove", "timeAllMiddle", "timeAllLast",
+    "countdownDecimals" }
 local CHOICES = { accent = {}, barStyle = {}, barColour = {}, prdHealth = { default = true }, prdPower = { default = true },
     prdComboColour = { default = true }, castColour = { default = true }, swingColour = { default = true },
     iconBorder = { off = true, icon = true, bar = true }, iconShadow = { off = true, icon = true, bar = true },
@@ -635,6 +666,7 @@ function ns.Valid(key, value)
     if type(default) == "boolean" then return type(value) == "boolean" end
     if CHOICES[key] then return CHOICES[key][value] == true end
     if CUSTOM_KEPT[key] then return value == "" or ns.Hex(value) == value end
+    if ns.TIME_ALL_COLOURS[key] then return ns.TimeColourKey(value) == true end
     local limits = NUMBERS[key]
     if limits then return type(value) == "number" and value >= limits[1] and value <= limits[2] end
     return type(value) == type(default)
@@ -659,6 +691,7 @@ ns.SHARE_LOOK = { "barStyle", "barColour", "colourFade", "barTexture", "font", "
     "castColour", "castHeight", "castTextSize", "castOwnWidth", "castWidth", "castAbove", "castFree", "castNative", "castX", "castY", "castIcon", "castName", "castTime", "castTickColour", "castTickStyle", "castTickWidth", "castTimeFormat",
     "castLatencyColour", "castLatencyText", "castTickSound", "swingColour", "swingAlways",
     "swipeColour", "swipeSeeThrough", "countdownSize", "countdownColour", "countdownSpot", "countdownFormat", "countdownOutline", "swipeEdge", "edgeColour",
+    "timeAll", "timeAllFirst", "timeAllSecond", "timeAllAbove", "timeAllMiddle", "timeAllLast", "countdownDecimals",
     "iconStyle", "bigStacks", "pullColour", "pullNumbers", "warningFont", "warningOutline", "warningShadow", "warningColour", "emoteColour", "bossColour",
     "pullBarSize", "pullNumberSize", "warningSize", "emoteSize", "raidSize",
     "pulseSize", "pulseTime", "pulseSound", "pulseLongSize", "pulseLongTime", "pulseLongSound", "pulseMaster",
@@ -811,7 +844,7 @@ ns.SHARE_BAR_FIELDS = { "size", "heightPct", "spacing", "perRow", "whenReady", "
     "showMissing", "onlyMissing", "greyedNoTarget", "showNames", "showTimer", "showAuras", "showGCD", "selfDebuffs", "grow", "wrap", "point",
     "x", "y", "tickAt", "tickSize", "tickColour", "tickFrom", "tickEdge", "tickCustom", "glowProcs", "onlyShort",
     "keepColour", "hidePet", "hideOutside", "missingColour", "debuffKeys", "anyCaster", "closeGaps",
-    "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideForms", "hideNoTarget", "hideMatch" }
+    "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideForms", "hideNoTarget", "hideNoEnemy", "hideRange", "hideMatch" }
 -- Out of combat a bar shows, fades or hides; it comes back in full in combat,
 -- with an enemy targeted, while unlocked, or in Edit Mode.
 ns.OUT_OF_COMBAT = { "show", "fade", "hide" }
@@ -819,9 +852,10 @@ ns.OUT_OF_COMBAT = { "show", "fade", "hide" }
 -- mounted, on a flight path, resting, in a stance or form (those picked:
 -- hideForms, their lists' numbers as text, "1,5"; with only one form to be
 -- in, the tick alone) or have no
--- target, whichever are ticked: when any of them is so, or only when all
+-- target (or nothing you can attack targeted, or a target out of range of
+-- every spell on the bar), whichever are ticked: when any of them is so, or only when all
 -- are (hideMatch). Each bar its own, all off unless ticked (Bars.lua B:HideWhen).
-ns.HIDE_WHEN = { "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideNoTarget" }
+ns.HIDE_WHEN = { "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideNoTarget", "hideNoEnemy", "hideRange" }
 ns.HIDE_MATCH = { "any", "all" }
 ns.HIDE_MATCH_NAMES = { any = "Any of these", all = "All of these" }
 ns.OUT_OF_COMBAT_NAMES = { show = "Show", fade = "Fade", hide = "Hide" }
@@ -832,6 +866,19 @@ NUMBERS.prdWidth, NUMBERS.prdComboHeight = ns.PRD_WIDTH, ns.COMBO_HEIGHT
 CHOICES.prdComboAt = { below = true, above = true }
 -- The vertical power bar and combo points (a player's idea).
 NUMBERS.prdVertWidth, NUMBERS.prdVertHeight = ns.VERT_WIDTH, ns.VERT_HEIGHT
+-- The power bar's highlight (a player's idea, 9 Dec 2026; ResourceExtras.lua):
+-- three levels, each its settings' keys; a level in percent, and a colour
+-- with Custom kept beside it.
+ns.HIGHLIGHT_AT = { 1, 100, 60 }
+ns.HIGHLIGHT_LEVELS = {}
+for i = 1, 3 do
+    local level = "prdHigh" .. i
+    ns.HIGHLIGHT_LEVELS[i] = { on = level, at = level .. "At", colour = level .. "Colour", glow = level .. "Glow" }
+    NUMBERS[level .. "At"] = ns.HIGHLIGHT_AT
+    CHOICES[level .. "Colour"] = { [ns.CUSTOM] = true }
+    for _, key in ipairs(ns.TIME_COLOUR_KEYS) do CHOICES[level .. "Colour"][key] = true end
+    CUSTOM_KEPT[level .. "ColourCustom"] = true
+end
 CHOICES.prdVertSide, CHOICES.prdComboSide = { left = true, right = true }, { left = true, right = true }
 NUMBERS.totemSize, NUMBERS.totemHeight, NUMBERS.totemSpacing = ns.BAR_LIMITS.size, ns.BAR_LIMITS.heightPct, ns.BAR_LIMITS.spacing
 NUMBERS.totemPerRow, NUMBERS.totemX, NUMBERS.totemY = ns.TOTEM_PER_ROW, ns.TOTEM_PLACE, ns.TOTEM_PLACE

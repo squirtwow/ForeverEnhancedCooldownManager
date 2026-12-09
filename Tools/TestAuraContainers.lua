@@ -2048,9 +2048,9 @@ do
     w:Select("buff")
     Equal(S[tick.text].text, "Show your debuffs on you", "back on Buffs: its own words")
     w:Select("debuff")
-    Equal(buffNote, "Debuffs you put on yourself, like Weakened Soul from your shield or Recently Bandaged, after your buffs."
+    Equal(buffNote, "Debuffs you put on yourself, like Weakened Soul, after your buffs."
         .. " Not with missing buffs greyed or Only show missing.", "the Buffs one's note: not with either")
-    Equal(Note(), "Debuffs you put on yourself, like Weakened Soul from your shield or Recently Bandaged, at the end of this bar."
+    Equal(Note(), "Debuffs you put on yourself, like Weakened Soul, at the end of this bar."
         .. " Not with missing debuffs greyed.", "the Debuffs one's: where they go")
     Equal(tostring(tick:GetChecked()), "false", "unticked at first")
     tick:Click()
@@ -2954,15 +2954,16 @@ end)()
     -- Build 70790: talents only a class's tree holds (no SkillLineAbility row)
     -- are read from the tree, so their procs can be found for the Buffs and
     -- Debuffs bars, each for its own class. One with nothing of its own (Boot
-    -- Knife) is a passive with no aura. Reckless Swings (a row with no class)
+    -- Knife) was a passive with no aura; since build 71346 it leads to its
+    -- new buff, 1329285. Reckless Swings (a row with no class)
     -- is the warrior's, with its 15 sec.
     Equal(Joined(data.PASSIVES["Missile Barrage"]) .. " " .. Joined(data.PASSIVE_BUFFS[400588]) .. " " .. tostring(data.SPELL_CLASSES["Missile Barrage"])
         .. " | " .. Joined(data.PASSIVE_BUFFS[408498]) .. " " .. tostring(data.SPELL_CLASSES["Maelstrom Weapon"])
         .. " | " .. Joined(data.PASSIVE_DEBUFFS[1293695]) .. " " .. tostring(data.SPELL_CLASSES["Demonic Brand"])
-        .. " | " .. Joined(data.PASSIVES["Boot Knife"]) .. " " .. tostring(data.PASSIVE_BUFFS[1329286]) .. " " .. tostring(data.SPELL_CLASSES["Boot Knife"])
+        .. " | " .. Joined(data.PASSIVES["Boot Knife"]) .. " " .. Joined(data.PASSIVE_BUFFS[1329286]) .. " " .. tostring(data.SPELL_CLASSES["Boot Knife"])
         .. " | " .. Joined(data.RANKS["Reckless Swings"]) .. " " .. tostring(data.COOLDOWNS[1329555]) .. " " .. tostring(data.SPELL_CLASSES["Reckless Swings"])
         .. " " .. tostring(data.PASSIVES["Reckless Swings"]),
-        "400588 400589,1326083 MAGE | 408505 SHAMAN | 1293696 WARLOCK | 1329286 nil ROGUE | 1329555 15 WARRIOR nil",
+        "400588 400589,1326083 MAGE | 408505 SHAMAN | 1293696 WARLOCK | 1329286 1329285 ROGUE | 1329555 15 WARRIOR nil",
         "build 70790's tree-only talents and Reckless Swings")
     -- Unsealed Wrath's stacks (a player's report, 21 Nov 2026): the talent's
     -- Echo of each Seal, which the game's scripts give, light its icon.
@@ -3330,6 +3331,28 @@ end)()
         "true Added Consume Shadows to Utility. |  | Consume Shadows", "added again by name on Utility, still hidden: it moves there")
     Start(db, true, "WARLOCK", { [17767] = true })
     Equal(table.concat((B:Mine("util")), ","), "Consume Shadows", "the voidwalker out: it shows")
+    -- The felhunter's Devour Magic, which no class list names: the game finds
+    -- no spell by a name only your pet knows, so the page didn't offer it and
+    -- adding it by name failed (a CurseForge comment, 8 Dec 2026). Offered and
+    -- added by name now, going by the rank the felhunter knows, shown only
+    -- while it's out. Not offered to another class.
+    Start(nil, true, "WARLOCK", { [19244] = true, [19505] = true })
+    w:Select("cd")
+    Search("devour")
+    Equal(Rows("devour magic") .. " | " .. Said("cd", "Devour Magic") .. " | " .. table.concat((B:Mine("cd")), ",")
+        .. " " .. tostring(ns.Spells:Find("Devour Magic").spellID),
+        "Devour Magic offered | true Added Devour Magic to Cooldowns. | Devour Magic 19505",
+        "a warlock, his felhunter out: Devour Magic offered, added by name, shown by the rank it knows")
+    Start(db, true, "WARLOCK", { [3110] = true })
+    Equal(table.concat((B:Mine("cd")), ","), "", "the imp out: Devour Magic hidden, kept")
+    Start(db, true, "WARLOCK", { [19736] = true })
+    Equal(table.concat((B:Mine("cd")), ",") .. " " .. tostring(ns.Spells:Find("Devour Magic").spellID), "Devour Magic 19736",
+        "a felhunter with rank 4: shown by that rank")
+    Start(nil, true, "MAGE")
+    w:Select("cd")
+    Search("devour")
+    Equal(Rows("devour magic"), "NO MATCHES", "a mage isn't offered it")
+    Equal(#printed, 0, "no errors")
     Start(nil, true, "WARRIOR")
     w:Select("cd")
     Search("12975")
@@ -7849,6 +7872,58 @@ end
     Equal(tostring(ns.ProfileLists().petBars) .. " " .. tostring(ns.PetBar("buff2")) .. " " .. tostring((B:SetPetBar("buff", true))),
         "nil false false", "removed: forgotten; the Buffs bar itself can't watch your pet")
     _G.UnitExists = exists
+end)()
+
+-- Icon details' Colours by time left and Decimals (Zalik's ask, 8 Dec 2026):
+-- every countdown in the three colours through the game's number rules, a
+-- spell's own colours winning; tenths under the seconds picked; both off:
+-- the formatter cleared.
+;(function()
+    local util, enum, read = _G.C_StringUtil, _G.Enum.NumericRuleFormatRounding, Proto.GetCountdownAbbrevThreshold
+    Fresh()
+    _G.C_StringUtil = { CreateNumericRuleFormatter = function()
+        return { rules = {}, AddBreakpoint = function(self, rule) table.insert(self.rules, rule) end }
+    end }
+    _G.Enum.NumericRuleFormatRounding = { Up = 1, Down = 2 }
+    function Proto:GetCountdownAbbrevThreshold() return 90 end
+    local ns = Load({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local B = ns.Bars
+    B:SetAura("debuff", "Moonfire", true)
+    B:Changed()
+    local cooldown = B:Get("debuff").holders[1].slot.cooldown
+    local function Rules()
+        local call = S[cooldown].last.SetCountdownFormatter
+        if not call then return "none" end
+        if call[1] == nil then return "cleared" end
+        local out = {}
+        for _, rule in ipairs(call[1].rules) do out[#out + 1] = rule.threshold .. "=" .. rule.format end
+        return table.concat(out, " ")
+    end
+    Equal(Rules(), "none", "off by default: nothing set")
+    ns.Set("timeAll", true)
+    ns.Style:ApplyDetails()
+    Equal(Rules(), "0=|cffff4033%d|r 5=|cffffeb40%d|r 10=|cffffffff%d|r 60=|cffffffff%d:%02d|r 90=|cffffffff%dm|r"
+        .. " 3600=|cffffffff%dh|r", "ticked: red under 5 s, yellow under 10, white above")
+    ns.Set("countdownDecimals", 3)
+    ns.Style:ApplyDetails()
+    Equal(Rules():match("^[^ ]+ [^ ]+"), "0=|cffff4033%.1f|r 3=|cffff4033%d|r", "Decimals 3: tenths under 3 s, in the red")
+    B:SetTimeColours("debuff", "Moonfire", { 20, 8, "green", "orange", "purple" })
+    Equal(Rules():match("^[^ ]+ [^ ]+ [^ ]+"), "0=|cffb885ff%.1f|r 3=|cffb885ff%d|r 8=|cffff9426%d|r",
+        "a spell's own colours win, with the tenths")
+    B:SetTimeColours("debuff", "Moonfire", nil)
+    ns.Set("timeAll", false)
+    ns.Style:ApplyDetails()
+    Equal(Rules(), "0=%.1f 3=%d 60=%d:%02d 90=%dm 3600=%dh", "Decimals alone: plain numbers with tenths")
+    ns.Set("countdownDecimals", 0)
+    ns.Style:ApplyDetails()
+    Equal(Rules(), "cleared", "both off: the formatter cleared, the game's own numbers again")
+    -- Times the wrong way round (a hand-edited save): no colours, no error.
+    ns.Set("timeAll", true)
+    ns.Set("timeAllSecond", 30)
+    ns.Style:ApplyDetails()
+    Equal(Rules(), "cleared", "second time over the first: left plain")
+    _G.C_StringUtil, _G.Enum.NumericRuleFormatRounding, Proto.GetCountdownAbbrevThreshold = util, enum, read
+    Equal(#printed, 0, "no errors")
 end)()
 
 Equal(SecretMisuse[1], nil, "no secret misused anywhere")

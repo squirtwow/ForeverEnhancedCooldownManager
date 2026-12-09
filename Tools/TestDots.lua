@@ -3325,7 +3325,7 @@ end)()
     Equal(tostring(B:Parts()) .. " " .. tostring(B:Found()) .. " " .. tostring(B.state.errors.host), "nil false no target frame",
         "no target frame at all: nothing is built and it says why")
     Equal(S[page.status].text,
-        "On, but your target frame could not be found, so the band has nothing to sit on. The list still works.",
+        "On, but your target frame wasn't found, so the band can't show. The list still works.",
         "the page says it in plain words, so a band that never shows does not read as a bug")
     Equal(Clock(D), "Corruption 12.0/12", "and the list itself runs as it always does")
     local said = {}

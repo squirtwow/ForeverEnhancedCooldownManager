@@ -213,6 +213,9 @@ Add(ALL, "Mounted", "mount mounted riding horse @hide", { panel = "hide" })
 Add(ALL, "On a flight path", "flight path taxi flying gryphon wyvern @hide", { panel = "hide" })
 Add(ALL, "Resting", "rest resting inn city town @hide", { panel = "hide" })
 Add(ALL, "No target", "no target targetless nothing targeted @hide", { panel = "hide" })
+Add(ALL, "No attackable target", "no attackable target enemy hostile friendly dead corpse @hide", { panel = "hide" })
+Add(ALL, "Target out of range", "target out of range reach distance far close yards @hide",
+    { panel = "hide", only = "Only on bars with spells: not Buffs or Debuffs." })
 Add(ALL, "In a form", "form forms stance stances stealth shapeshift bear cat travel ghost wolf @hide",
     { panel = "hide", label = "In a form", only = "Only for classes with forms or stances." })
 Add(ALL, "Hide when any or all", "any all of these match @hide", { panel = "hide", label = "Hide when", nth = 2 })
@@ -256,6 +259,9 @@ Add("look", "Countdown colour", "@timer @colour", { panel = "icon", label = "Col
 Add("look", "Countdown spot", "@timer @spot", { panel = "icon", label = "Spot" })
 Add("look", "Countdown text", "@timer format minutes seconds mm ss", { panel = "icon", label = "Text" })
 Add("look", "Countdown outline", "@timer outline shadow border thick thin bold heavy stroke", { panel = "icon", label = "Outline" })
+Add("look", "Colour by time left on every icon", "@timer @colour red yellow green running out ends ending time left",
+    { panel = "icon", label = "Colours" })
+Add("look", "Countdown decimals", "@timer decimals tenths seconds 2.3 point milliseconds precise exact", { panel = "icon", label = "Decimals" })
 Add("look", "Edge line", "edge line border swipe bright", { panel = "icon" })
 Add("look", "Big stacks in the middle", "stacks stack charges count counts big middle centre center", { panel = "icon" })
 Add("look", "Key press glow", "@keybind press pressed keypress click clicked @glow", { panel = "icon" })
@@ -273,6 +279,12 @@ Add("look", "Text font", "@font @resource", { panel = "text", label = "Font" })
 Add("look", "Colour by amount", "@colour health power text red green low", { panel = "text" })
 Add("look", "Show queued swing cost", "queue queued swing heroic strike maul cleave raptor rage cost next", { panel = "text" })
 Add("look", "Show queued spell", "queue queued next cast spell icon", { panel = "text" })
+Add("look", "Highlight power", "@colour highlight power rage energy mana level threshold 60 stand out", { panel = "text" })
+Add("look", "Highlight power levels", "highlight power rage energy mana level levels threshold percent 30 60 80 colours",
+    { panel = "text", label = "At", covers = { "Level 1", "Level 2", "Level 3", "Own colour at full" },
+        only = "Tick Highlight power first, then click Levels beside it." })
+Add("look", "Highlight power glow", "highlight power rage glow pulse edge stand out", { panel = "text", label = "Glow",
+    only = "Tick Highlight power first, then click Levels beside it." })
 Add("look", "Vertical power bar", "vertical power bar standing upright column side", { panel = "text" })
 Add("look", "Vertical power bar side", "vertical side left right", { panel = "text", label = "Side" })
 Add("look", "Vertical power bar width", "vertical width wide thin @size", { panel = "text", label = "Width" })
@@ -317,6 +329,8 @@ Add("layout", "One bar's icon size", "bar icons @size preview click", { panel = 
 Add("cast", "Show my cast bar under the resource display", "cast bar castbar casting show on off")
 Add("cast", "Swing timer in this spot", "swing swings timer melee auto attack auto shot ranged weapon")
 Add("cast", "Always show", "swing always show empty between", { needs = "Swing timer in this spot" })
+Add("cast", "Melee weaving","melee auto shot autoshot weave weaving raptor strike hunter swing both split",
+    { needs = "Swing timer in this spot" })
 Add("cast", "Own width", "width wide own @size")
 Add("cast", "Cast bar width", "width wide @size", { target = "pages.cast.barWidth", needs = "Own width" })
 Add("cast", "Above the resource display", "above over top @resource @spot")

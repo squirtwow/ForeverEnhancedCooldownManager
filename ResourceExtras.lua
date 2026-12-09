@@ -34,12 +34,27 @@ local LOW, MID, HEALTHY = { 1, .12, .12 }, { 1, .82, .1 }, { .15, .85, .2 }
 local EMPTY = .3
 local curves = {}
 
+-- The highlight's steps (a player's idea, 9 Dec 2026: rage in colours of its
+-- own at levels picked, like 30, 60 and 80): the colour below a level runs
+-- to just under it, then the level's from just under it. Both points sit
+-- within a fifty-thousandth of the level, closer than one point of power on
+-- any bar, so the colour turns at the same amount as the glow (Rings, below).
+local STEP_BEFORE, STEP_AT = .00002, .00001
+
 -- One curve per colour and kind, made once. Health: red, yellow at half,
--- then green. Power: its colour darkened at empty, then in full.
-local function Curve(colour, dim)
+-- then green. Power, mode "dim": its colour darkened at empty, then in full;
+-- "flat": its colour all the way. levels: the highlight's, lowest first
+-- (Highlight), each its colour from its share of the bar up; under the
+-- lowest the bar's own colour as its mode runs.
+local function Curve(colour, mode, levels)
     local r, g, b = Number(colour[1]), Number(colour[2]), Number(colour[3])
     if not (r and g and b) then return nil end
-    local key = string.format("%s %.3f %.3f %.3f", dim and "dim" or "health", r, g, b)
+    local key = string.format("%s %.3f %.3f %.3f", mode, r, g, b)
+    for _, level in ipairs(levels or {}) do
+        local c = level.colour
+        key = key .. string.format(" %.3f %.3f %.3f %.4f", c[1], c[2], c[3], level.at)
+    end
+    if levels and levels.full then key = key .. " full" end
     if curves[key] ~= nil then return curves[key] or nil end
     local make = C_CurveUtil and C_CurveUtil.CreateColorCurve
     local ok, curve = pcall(make)
@@ -48,15 +63,65 @@ local function Curve(colour, dim)
         return nil
     end
     if Enum and Enum.LuaCurveType then pcall(curve.SetType, curve, Enum.LuaCurveType.Linear) end
-    if dim then
-        curve:AddPoint(0, CreateColor(r * EMPTY, g * EMPTY, b * EMPTY))
-    else
+    -- The bar's own colour at a share of it, as this mode runs.
+    local function At(share)
+        if mode ~= "dim" then return CreateColor(r, g, b) end
+        local k = EMPTY + (1 - EMPTY) * share
+        return CreateColor(r * k, g * k, b * k)
+    end
+    if mode == "health" then
         curve:AddPoint(0, CreateColor(LOW[1], LOW[2], LOW[3]))
         curve:AddPoint(.5, CreateColor(MID[1], MID[2], MID[3]))
+        curve:AddPoint(1, CreateColor(r, g, b))
+    elseif levels and #levels > 0 then
+        -- The colour in use under each level: the bar's own (as its mode
+        -- runs) under the first, then each level's own.
+        local below = At
+        curve:AddPoint(0, At(0))
+        for _, level in ipairs(levels) do
+            local before = level.at - STEP_BEFORE
+            if before > 0 then curve:AddPoint(before, below(before)) end
+            local c = level.colour
+            curve:AddPoint(level.at - STEP_AT, CreateColor(c[1], c[2], c[3]))
+            below = function() return CreateColor(c[1], c[2], c[3]) end
+        end
+        -- Own colour at full: the top level's colour to just under full, the
+        -- bar's own at full (a level at 100% itself keeps full).
+        if levels.full and levels[#levels].at < 1 then
+            curve:AddPoint(1 - STEP_AT, below(1 - STEP_AT))
+            curve:AddPoint(1, At(1))
+        else
+            curve:AddPoint(1, below(1))
+        end
+    else
+        curve:AddPoint(0, At(0))
+        curve:AddPoint(1, At(1))
     end
-    curve:AddPoint(1, CreateColor(r, g, b))
     curves[key] = curve
     return curve
+end
+
+-- The highlight's levels in use while ticked, lowest first: each its share
+-- (0.6 for 60%), colour and glow, and .full for Own colour at full. Two at
+-- the same level: the later one's. Nil with none on.
+local function Highlight()
+    if ns.Get("prdHighlight") ~= true then return nil end
+    local list, at = {}, {}
+    for _, keys in ipairs(ns.HIGHLIGHT_LEVELS) do
+        local share = Number(ns.Get(keys.at))
+        if ns.Get(keys.on) == true and share then
+            share = share / 100
+            local level = { at = share, colour = ns.TimeColour(ns.ColourKey(keys.colour)), glow = ns.Get(keys.glow) == true }
+            if at[share] then list[at[share]] = level else
+                list[#list + 1] = level
+                at[share] = #list
+            end
+        end
+    end
+    if #list == 0 then return nil end
+    table.sort(list, function(a, b) return a.at < b.at end)
+    list.full = ns.Get("prdHighFull") == true
+    return list
 end
 
 -- The colour the game hands back goes onto the fill as it is: never opened.
@@ -64,11 +129,22 @@ local function Lay(texture, result)
     texture:SetVertexColor(result:GetRGB())
 end
 
--- One restyled bar (Resource.lua's Look calls this after colouring it).
+-- One restyled bar (Resource.lua's Look calls this after colouring it). The
+-- highlight goes on the display's main power bar only (X.main): the extra
+-- mana bar beside rage or energy keeps its own.
 function X:Paint(bar, state)
-    if not (bar and state and ns.Get("prdByAmount")) then return end
+    if not (bar and state) then return end
     local health = state.setting == "prdHealth"
-    local curve = Curve(health and HEALTHY or state.colourNow or HEALTHY, not health)
+    local byAmount = ns.Get("prdByAmount") == true
+    local levels
+    if not health and bar == X.main then levels = Highlight() end
+    if not (byAmount or levels) then return end
+    local curve
+    if health then
+        curve = Curve(HEALTHY, "health")
+    else
+        curve = Curve(state.colourNow or HEALTHY, byAmount and "dim" or "flat", levels)
+    end
     if not curve then return end
     local ok, result
     if health then
@@ -212,6 +288,102 @@ local function ShowCost()
 end
 
 ---------------------------------------------------------------------------
+-- Highlight's glow (a player's idea, 9 Dec 2026)
+---------------------------------------------------------------------------
+-- A level's Glow: a pulsing edge in its colour round the main power bar
+-- while your power is at that level or over it. Your power is never read:
+-- each side of an edge is a status bar that holds from one under the level
+-- to the level itself, handed your power as it is, so the game fills it all
+-- at the level and over and leaves it empty under (power comes in whole
+-- points). One edge per glowing level, all in the same spot just outside
+-- the bar's own 1px edge, the higher levels' over the lower ones', so the
+-- highest one reached shows. They pulse together, as one frame.
+local RING_SIZE, RING_GAP = 2, 1
+local glow -- { owner, frame, pulse, rings }
+
+local function Edge(frame, level)
+    local ring = CreateFrame("Frame", nil, frame)
+    ring:SetAllPoints(frame)
+    ring:SetFrameLevel(frame:GetFrameLevel() + level)
+    local sides = {}
+    local function Side(a, b, wide)
+        local side = CreateFrame("StatusBar", nil, ring)
+        side:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        side:SetPoint(a)
+        side:SetPoint(b)
+        if wide then side:SetHeight(RING_SIZE) else side:SetWidth(RING_SIZE) end
+        side:SetMinMaxValues(0, 1)
+        side:SetValue(0)
+        sides[#sides + 1] = side
+    end
+    Side("TOPLEFT", "TOPRIGHT", true)
+    Side("BOTTOMLEFT", "BOTTOMRIGHT", true)
+    Side("TOPLEFT", "BOTTOMLEFT", false)
+    Side("TOPRIGHT", "BOTTOMRIGHT", false)
+    ring:Hide()
+    return { frame = ring, sides = sides }
+end
+
+local function Glow(bar)
+    if glow and glow.owner == bar then return glow end
+    if glow then glow.frame:Hide() end
+    local out = RING_SIZE + RING_GAP
+    local frame = CreateFrame("Frame", nil, bar)
+    frame:SetPoint("TOPLEFT", -out, out)
+    frame:SetPoint("BOTTOMRIGHT", out, -out)
+    frame:SetFrameLevel(bar:GetFrameLevel() + 4)
+    local rings = {}
+    for i = 1, #ns.HIGHLIGHT_LEVELS do rings[i] = Edge(frame, i) end
+    -- The pulse: from full to faint and back, all the time it's up.
+    local pulse = frame:CreateAnimationGroup()
+    pulse:SetLooping("BOUNCE")
+    local fade = pulse:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(.25)
+    fade:SetDuration(.5)
+    frame:Hide()
+    glow = { owner = bar, frame = frame, pulse = pulse, rings = rings }
+    X.glow = glow -- (for the tests)
+    return glow
+end
+
+local function HideRing()
+    if glow then
+        glow.frame:Hide()
+        glow.pulse:Stop()
+    end
+end
+
+local function ShowRing()
+    local bar = X.main
+    local glowing = {}
+    for _, level in ipairs(Highlight() or {}) do
+        if level.glow then glowing[#glowing + 1] = level end
+    end
+    if not (bar and #glowing > 0) then return HideRing() end
+    local kind = Number(UnitPowerType("player"))
+    local most = kind and Number(UnitPowerMax("player", kind))
+    if not most or most <= 0 then return HideRing() end
+    local g = Glow(bar)
+    local now = UnitPower("player", kind)
+    for i, ring in ipairs(g.rings) do
+        local level = glowing[i]
+        ring.frame:SetShown(level ~= nil)
+        if level then
+            local need = math.max(1, math.ceil(level.at * most - .0001))
+            local colour = level.colour
+            for _, side in ipairs(ring.sides) do
+                side:SetStatusBarColor(colour[1], colour[2], colour[3], 1)
+                side:SetMinMaxValues(need - 1, need)
+                side:SetValue(now)
+            end
+        end
+    end
+    g.frame:Show()
+    if not g.pulse:IsPlaying() then g.pulse:Play() end
+end
+
+---------------------------------------------------------------------------
 -- Queued spell (terninn's ask, Squirt's yes, 6 Dec 2026)
 ---------------------------------------------------------------------------
 -- Off unless ticked (Show queued spell, beside Show queued swing cost): the
@@ -348,7 +520,11 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     if not ok then Hide() end
 end)
 driver:SetScript("OnEvent", function(_, _, unit)
-    if unit == nil or (Open(unit) and unit == "player") then PaintAll() end
+    if unit == nil or (Open(unit) and unit == "player") then
+        PaintAll()
+        local ok = pcall(ShowRing)
+        if not ok then HideRing() end
+    end
 end)
 for _, event in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
     "PLAYER_ENTERING_WORLD" }) do
@@ -369,5 +545,7 @@ function X:Refresh()
     if ns.Resource and ns.Resource.Apply then pcall(ns.Resource.Apply, ns.Resource) end
     PaintAll()
     if not ns.Get("prdQueued") then Hide() end
+    local ok = pcall(ShowRing)
+    if not ok then HideRing() end
     self:Queue()
 end

@@ -127,9 +127,8 @@ local function MoveStrip(window, box)
             self:ClearFocus()
             window:Refresh()
         end)
-        window:Hint(input, axis == "x" and "How far the bar is right of the middle of your screen, in pixels (left of it is minus)."
-            .. " Type a number, then Enter." or "How far the bar is above the middle of your screen, in pixels (below it is minus)."
-            .. " Type a number, then Enter.")
+        window:Hint(input, axis == "x" and "Pixels right of the screen's middle, minus for left. Type a number, then Enter."
+            or "Pixels above the screen's middle, minus for below. Type a number, then Enter.")
         inputs[axis] = input
         x = x + 64
     end
@@ -243,7 +242,7 @@ local function SizeBox(window)
         B:SetOwnSize(box.key, box.name, nil)
         size:Set(base)
     end)
-    window:Hint(box, "This icon's own size. Escape or a click elsewhere closes this.")
+    window:Hint(box, "This icon's own size.")
     window:Hint(size, function()
         if box.key and not B:OwnSizeUsable(box.key) then return ns.PackedSizeNote(box.key) end
         return "How big this icon is: 100% is the bar's Icon size. The rest of the bar makes room for it."
@@ -358,7 +357,7 @@ local function SavedBox(window, Done)
     end
     save:SetScript("OnClick", Save)
     name:SetScript("OnEnterPressed", Save)
-    window:Hint(box, "Your own layouts. The x, Escape or a click elsewhere closes this.")
+    window:Hint(box, "Your own layouts.")
     window:Hint(name, "A name for your rows as they are now. Then Enter, or Save.")
     window:Hint(save, "Save your rows as they are now under that name. Every character can use it.")
     box.title, box.none, box.name, box.save, box.rows, box.close = title, none, name, save, rows, close
@@ -415,7 +414,7 @@ function ns.BuildLayoutPage(window, page, width, height)
     local undo = T:Button(page, "Undo", 70, 20)
     undo:SetPoint("RIGHT", reset, "LEFT", -6, 0)
     undo:SetScript("OnClick", function() Done(L:Undo()) end)
-    window:Hint(undo, "Put back what the last layout you picked, or Reset, changed.")
+    window:Hint(undo, "Undo the last layout you picked, or Reset.")
     page.status, page.turnOn, page.toggle, page.reset, page.undo = status, turnOn, toggle, reset, undo
 
     -- The presets, each drawn in miniature.
@@ -1052,8 +1051,7 @@ function ns.BuildLayoutPage(window, page, width, height)
         end)
         window:Hint(row, function()
             if placing then return PlaceNote(key, nil, true) end
-            return "Your Totems bar. The arrows move its row; its size and icons across are on the Totems page,"
-                .. " where it can come out of your layout."
+            return "Your Totems bar. The arrows move its row. Its other options are on the Totems page."
         end)
         totemRow, page.totemRow = row, row
         return row
@@ -1081,7 +1079,7 @@ function ns.BuildLayoutPage(window, page, width, height)
         selected = self.key
         window:Refresh()
     end)
-    window:Hint(display, "Your Personal Resource Display. The arrows move it up or down the stack; move it on screen in Edit Mode.")
+    window:Hint(display, "Your Personal Resource Display. The arrows move it up or down the stack. Move it on screen in Edit Mode.")
     -- Its arrows 8 to its right, the strip under them reaching back to it.
     local Button = Buttons(display, 40, 8)
     display.buttons:SetPoint("LEFT", display, "RIGHT", 0, 0)
@@ -1457,8 +1455,8 @@ function ns.BuildLayoutPage(window, page, width, height)
     local function ShownNote()
         local _, class = UnitClass("player")
         local combo = ns.Get("prdCombo") and (class == "ROGUE" or class == "DRUID")
-        return "Blizzard's display, as in Options > Combat. Off, your rows close up where it was."
-            .. (combo and " Your combo points stay in its spot." or "")
+        return "Blizzard's display, as in Options > Combat. Off, your rows close up"
+            .. (combo and " and combo points stay put" or "") .. "."
     end
     local shown = Tick("Show the Personal Resource Display", 36,
         ShownNote, function(self)
@@ -1490,7 +1488,7 @@ function ns.BuildLayoutPage(window, page, width, height)
         window:Refresh()
     end)
     live:SetPoint("BOTTOMLEFT", 12, 10)
-    window:Hint(live, "Draws your icons with the border, shadow and keybinds from the Look page, as on your bars. Off, just the icons.")
+    window:Hint(live, "Shows icons with the Look page's border, shadow and keybinds, as on your bars.")
     page.live = live
     -- Rows and icons touch unless you give them room.
     local function Spacing(label, limits, y, note, set)
@@ -1515,8 +1513,7 @@ function ns.BuildLayoutPage(window, page, width, height)
         window:Refresh()
     end, ALL_BARS_ROOM)
     allBars:SetPoint("BOTTOMRIGHT", -16, 56)
-    window:Hint(allBars, "Sizes all your bars together, keeping each one's size next to the others. 100 is each bar's own Icon size,"
-        .. " which still fine-tunes it. Icons never go under 20.")
+    window:Hint(allBars, "Sizes all your bars together, in proportion. 100 is each bar's own Icon size. Icons never go under 20.")
     page.allBars = allBars
     -- Arrows on your bars for the way each grows, while you arrange them:
     -- level with All bars, on its left.
@@ -1580,7 +1577,7 @@ function ns.BuildLayoutPage(window, page, width, height)
         if L:MatchWidth() then
             return "Match the resource display to my rows sets the width while your bars are stacked. Untick it to use yours."
         end
-        return "How wide the display's bars are, in the same units as your icons: 6 icons of 40 is 240. Mouse wheel: one at a time."
+        return "How wide the display's bars are, in icon units: 6 icons of 40 is 240."
     end)
 
     local function Refresh()

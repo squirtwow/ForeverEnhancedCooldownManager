@@ -173,8 +173,8 @@ local STEPS = {
             if not ns.CooldownManagerOn() then
                 -- Your bars coming on turn it off (ns.SetBars): nothing's wrong.
                 if ns.Bars:Enabled() then
-                    return "Your bars have taken over from Blizzard's Cooldown Manager, so it's off."
-                        .. " Your bars still use the design, colour, border and shadow picked here. Turn on brings it back if you want both."
+                    return "Your bars replaced Blizzard's Cooldown Manager, so it's off, but they still use the look picked here."
+                        .. " Turn on brings it back."
                 end
                 return "Blizzard's Cooldown Manager is off, and its new look needs it. Turn on switches it on."
             end
@@ -186,8 +186,8 @@ local STEPS = {
                 return "Tick Apply this look to the Cooldown Manager, then reload, for its new look." .. PICK
             end
             if not ns.Get("skin") then
-                return "Blizzard's Cooldown Manager goes back to its own look when you reload, as Apply this look is unticked."
-                    .. " Your own bars still use the design, colour, border and shadow picked here."
+                return "Apply this look is unticked, so Blizzard's Cooldown Manager gets its own look back after a reload."
+                    .. " Your bars keep this look."
             end
             return "Blizzard's Cooldown Manager already has the new look." .. PICK
         end,
@@ -215,9 +215,9 @@ local STEPS = {
         title = "Profiles",
         text = function()
             -- Share and Import: a new file, so only after a full restart.
-            return "Each character has its own spell lists. Use one on several characters, even across classes, or on all of them."
-                .. " Tank, Healer and Damage keep a profile for each role, and Switch with my talents can pick one for you."
-                .. (ns.ProfileShare and " Share and Import trade profiles with other players as text." or "")
+            return "Each character has its own spell lists, or several can share one profile."
+                .. " Tank, Healer and Damage keep one per role, and Switch with my talents picks for you."
+                .. (ns.ProfileShare and " Share and Import trade them as text." or "")
         end,
         -- Once the menu is open the box moves beside it, so it never covers it.
         target = function(w) return ProfilesOpen(w) and w.profilePanel or w.profileButton end,
@@ -396,8 +396,7 @@ local NEWS = {
         text = function()
             local elsewhere = PulseElsewhere()
             if elsewhere then
-                return "Cooldown pulse is on in " .. elsewhere .. ", so it runs there and this tick waits."
-                    .. " Turn it off there to use this one."
+                return "Cooldown pulse is on in " .. elsewhere .. ". Turn it off there to use this one."
             end
             return "Cooldown pulse, under More: a big icon in the middle of your screen the moment a cooldown is ready,"
                 .. " in a fight too. Off until you tick it."
@@ -473,8 +472,8 @@ local NEWS = {
         version = "1.6.0",
         page = "cd",
         title = "Dim on cooldown",
-        text = "Each icon can dim or hide while its spell cools down, so the ready ones stand out."
-            .. " The tick under it dims one you can't cast now, too, and Dimmed icons sets how dim.",
+        text = "Each icon can dim or hide while its spell cools down."
+            .. " The tick below dims spells you can't cast, and Dimmed icons sets how dim.",
         -- No watch: the step stays so the bar can be seen dimming.
         try = "Try it: pick Dim.",
         -- The bar showing: Cooldowns, or Utility from its own page.
@@ -497,12 +496,11 @@ local NEWS = {
         text = function()
             local words = ns.SwapWords()
             if words.one then
-                return "Ticked, " .. words.one .. " gets its own icons on this bar, swapped as you go in and out of it,"
-                    .. " in a fight too. Editing then shows under the tick, to set them up without using " .. words.one .. "."
+                return "Ticked, " .. words.one .. " gets its own icons on this bar, swapped in combat too."
+                    .. " Use Editing below to set them up without using " .. words.one .. "."
             end
-            return "Ticked, each " .. words.what .. " gets its own icons on this bar, swapped as you change, in a fight too."
-                .. " Editing then shows under the tick, to set up another " .. words.what .. "'s without changing "
-                .. words.what .. "."
+            return "Ticked, each " .. words.what .. " gets its own icons on this bar, swapped in combat too."
+                .. " Use Editing below to set up another " .. words.what .. "'s without changing " .. words.what .. "."
         end,
         -- No Try it: it changes your icons, so it's for those who want it.
         -- The tick, and Editing under it once ticked; the box under them, at
@@ -515,8 +513,8 @@ local NEWS = {
         version = "1.8.1",
         page = "general",
         title = "One icon each",
-        text = "Only one Seal, Aura, Aspect, Curse, Bane, Sting or Judgement can be up, so side by side they share one icon."
-            .. " Right-click one in a bar's tray to pick which shows greyed while none is up.",
+        text = "Seals, Auras, Aspects, Curses, Stings and the like share one icon, since only one is up."
+            .. " Right-click one in the tray to pick which shows greyed.",
         -- No Try it: it's on already.
         target = function(w) return w.groupFamilies end,
         side = "below",
@@ -537,8 +535,8 @@ local NEWS = {
         page = "debuff",
         bars = { debuff = true },
         title = "Count ticks",
-        text = "Tick Count ticks beside a debuff that ticks and its icon counts the ticks like stacks, from 1, like Bane of Agony."
-            .. " Then pick where the count sits, its size and colour above the list.",
+        text = "Tick Count ticks beside a debuff like Bane of Agony and its icon counts its ticks like stacks."
+            .. " Set the count's spot, size and colour above the list.",
         target = function(w) return w.pages.bar.listPanel end,
         side = "above",
     },
@@ -621,8 +619,7 @@ local NEWS = {
         page = "cast",
         when = function() return ns.BuildCastBarPage ~= nil end,
         title = "Tick sound",
-        text = "Pick a Sound and it plays on each tick of a channelled spell, like Drain Life or Mind Flay, with or without"
-            .. " this cast bar. The arrows play each one as you step through.",
+        text = "Pick a Sound to hear each tick of a channelled spell like Drain Life, with or without this cast bar.",
         -- The picker under the tick marks' tick; the box under it at its
         -- right end, inside the page.
         target = function(w) return w.pages.cast.tickSound end,
@@ -645,8 +642,8 @@ local NEWS = {
         -- On the first bars' pages: an extra bar's page has Remove bar instead.
         when = function() return ns.EXTRAS_OF[ShownBar()] ~= nil end,
         title = "Extra bars",
-        text = "Once this bar has a spell, + Add a bar in the list on the left adds another bar of its kind, with its own"
-            .. " spells, size and options and its own row on the Layout page.",
+        text = "Once this bar has a spell, + Add a bar on the left adds another bar like it, with its own spells, options"
+            .. " and Layout row.",
         -- The list's + Add a bar line under this kind's bars (Window.lua), or
         -- this bar's own row there while the line waits for a spell; the box
         -- beside it.
@@ -683,8 +680,8 @@ local NEWS = {
         version = "1.11.0",
         page = "cd",
         title = "Hide when",
-        text = "Out of combat this bar can also hide while you're mounted, flying, resting, in a stance or form, or have no"
-            .. " target. Apply to all bars copies your choices to every bar.",
+        text = "Out of combat this bar can hide while you're mounted, flying, resting, in a form, or have no target."
+            .. " Apply to all bars copies it to every bar.",
         target = function(w) return w.pages.bar.hideWhen end,
         side = "below",
         align = "end",
@@ -702,8 +699,8 @@ local NEWS = {
         version = "1.11.0",
         page = "look",
         title = "Vertical power bar",
-        text = "Set up here has Vertical power bar: your power standing beside your bars, with its side, width and height,"
-            .. " and Hide the flat bar. Combo points' Set up can stand them upright too.",
+        text = "Set up here has Vertical power bar, a power bar beside your bars, and Hide the flat bar."
+            .. " Combo points' Set up can stand them upright too.",
         target = function(w) return w.prdTextSetUp end,
         side = "above",
         align = "end",
@@ -727,6 +724,44 @@ local NEWS = {
         text = "Your damage over time spells with their seconds and the damage still to come, and a band on your target's"
             .. " health bar showing how much of it they'll take.",
         target = function(w) return w.pages.dots.master end,
+        side = "below",
+    },
+    -- 1.13.0's (Squirt's go, 10 Dec 2026).
+    {
+        version = "1.13.0",
+        page = "look",
+        title = "Highlight power",
+        text = "Set up here has Highlight power: your power bar changes colour at levels you pick, like 25, 50 and 80."
+            .. " Levels sets each one.",
+        target = function(w) return w.prdTextSetUp end,
+        side = "above",
+        align = "end",
+    },
+    {
+        version = "1.13.0",
+        page = "look",
+        title = "Countdown colours",
+        text = "Icon details has Colours, so countdowns change colour as they run out, and Decimals for tenths near the end.",
+        target = function(w) return w.iconDetails end,
+        side = "below",
+        align = "end",
+    },
+    {
+        version = "1.13.0",
+        page = "cd",
+        title = "More Hide when",
+        text = "Hide when can now hide a bar with no enemy targeted, or while your target is out of range of every spell on it.",
+        target = function(w) return w.pages.bar.hideWhen end,
+        side = "below",
+        align = "end",
+    },
+    {
+        version = "1.13.0",
+        page = "cast",
+        when = function() return ns.BuildCastBarPage ~= nil and ns.CastBar ~= nil and ns.CastBar:Hunter() end,
+        title = "Melee weaving",
+        text = "With the swing timer on, tick Melee weaving for a bar with your melee swing and Auto Shot at once.",
+        target = function(w) return w.pages.cast.swing end,
         side = "below",
     },
 }
@@ -786,8 +821,8 @@ local HELP = {
         page = "cast",
         when = function() return ns.BuildCastBarPage ~= nil end,
         title = "Colours",
-        text = "A colour for your cast bar and one for your swing timer: click a swatch for its colours, or Custom for any."
-            .. " The chosen one clicked again is Blizzard's gold, or silver.",
+        text = "Pick a colour for your cast bar and swing timer, or Custom for any."
+            .. " Click the picked swatch again for Blizzard's gold or silver.",
         -- Below: to the right, the box would cover the chosen colour's name.
         target = function(w) return w.pages.cast.colours end,
         side = "below",

@@ -229,6 +229,26 @@ local function Text(value)
     return type(value) == "string" and Open(value) and value ~= "" and value or nil
 end
 
+-- Your class's pets' abilities with a cooldown (ns.PET_PULSE, from the game
+-- data), by name, or none while the game won't say your class.
+local function MyPets()
+    local pets = ns.PET_PULSE
+    local _, class = UnitClass("player")
+    if not (pets and Open(class) and type(class) == "string") then return {} end
+    return pets[class] or {}
+end
+
+-- The pet's own spell IDs of your class's pet ability that no class list
+-- names (a felhunter's Devour Magic, an imp's Phase Shift, a voidwalker's
+-- Suffering), or nil. The game finds no spell by a name only your pet
+-- knows, so the add box couldn't find Devour Magic by name (a CurseForge
+-- comment, 8 Dec 2026): it's offered, added and judged by these IDs. A name
+-- the class lists hold (Spell Lock, a hunter's pet's Bite) goes as before.
+local function PetOnly(name)
+    if type(name) ~= "string" or (ns.RANKS and ns.RANKS[name]) then return nil end
+    return MyPets()[name]
+end
+
 -- A hunter's traps: every rank of each shares one cooldown with the others,
 -- so a trap's icon can show whichever you laid last (Show the trap I last
 -- laid, Bars.lua).
@@ -355,6 +375,8 @@ local function BuffIDs(name, known)
         Add(named[name])
         if now then Add(named[now]) end
         Add(EXTRA_IDS[name])
+        -- A pet's ability no class list names: every rank of the pet's own.
+        Add(PetOnly(name))
     end
     for _, id in ipairs(known or {}) do
         Add(ns.PASSIVE_BUFFS and ns.PASSIVE_BUFFS[id])
@@ -1051,6 +1073,10 @@ end
 local function Tracked(name, added)
     local id = added[#added]
     local ranks = ns.RANKS and ns.RANKS[name]
+    -- A pet's ability no class list names (Devour Magic): the rank your pet
+    -- knows, when that isn't the one added.
+    local own = not ranks and PetOnly(name)
+    if own and Knows({ id }) ~= true then return HighestKnown(own) or id end
     if not ranks or Knows({ id }) == true then return id end
     local pet = PetSpells(name)
     local known = HighestKnown(pet or ranks)
@@ -1685,6 +1711,10 @@ function S:Suggest(text, limit, bar)
     end
     for _, entry in ipairs(list) do Consider(entry.name, entry.icon, entry.spellID, true) end
     for name, ids in pairs(ns.RANKS or {}) do Consider(name, nil, ids[#ids], false, IconID(ids)) end
+    -- Your pets' abilities no class list names (a felhunter's Devour Magic).
+    for name, ids in pairs(MyPets()) do
+        if PetOnly(name) then Consider(name, nil, ids[#ids], false) end
+    end
     -- The scrolls' imbues (Imbue Flame), for the Buffs bar (B:WouldShow).
     for name, id in pairs(ns.IMBUE_SPELLS or {}) do Consider(name, nil, id, false) end
     -- Food buffs no one learns (Well Fed), for the Buffs bar too.
@@ -1771,6 +1801,11 @@ function S:Resolve(text, bar)
             end
             return name, { best }
         end
+    end
+    -- Your pet's ability no class list names (Devour Magic): the game won't
+    -- find it by name. By the rank your pet knows, else its highest.
+    for name, ids in pairs(MyPets()) do
+        if name:lower() == lower and PetOnly(name) then return name, { HighestKnown(ids) or Highest(ids) } end
     end
     -- An imbue a scroll puts on (Imbue Flame): a spell the game won't find by
     -- a name you don't know (Buffs.lua).

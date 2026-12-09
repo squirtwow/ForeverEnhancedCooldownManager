@@ -126,7 +126,7 @@ local function SpellsPanel(window)
     local done = T:Button(dialog, "Done", 90, 22)
     done:SetPoint("BOTTOMRIGHT", -16, 14)
     done:SetScript("OnClick", function() shade:Hide() end)
-    window:Hint(done, "Close this panel. Every tick is kept as you make it.")
+    window:Hint(done, "Close this panel.")
     local all = T:Button(dialog, "All of them", 110, 22)
     all:SetPoint("RIGHT", done, "LEFT", -6, 0)
     all:SetScript("OnClick", function()
@@ -350,8 +350,7 @@ local function BuildColours(window, page, inner)
         { setting = "dotBandColour", name = "Band", keys = ns.DOT_BAND_COLOUR_KEYS,
             -- It is the list's colour as well: each row's own bar is drawn in
             -- it too (Dots.lua Draw), so the hover says both.
-            about = "The colour of the band on your target's health bar, and of each row's own bar in the list."
-                .. " Click for the colours.",
+            about = "The colour of the band on your target's health bar and the list's bars. Click for the colours.",
             default = "Spell's school" },
         { setting = "dotLineColour", name = "Line", keys = ns.TICK_COLOUR_KEYS,
             about = "The colour of the line at the band's left edge. Click for the colours.",
@@ -498,7 +497,7 @@ function ns.BuildDotsPage(window, page, width)
             -- nothing to sit on. Said plainly, since the rest still works and
             -- a quiet nothing would read as a bug (/ccm debug says why). Not
             -- said while it is only waiting for a fight to end.
-            said = "On, but your target frame could not be found, so the band has nothing to sit on. The list still works."
+            said = "On, but your target frame wasn't found, so the band can't show. The list still works."
         elseif on then
             local running, damage = D:Running()
             local spells = running == 1 and "spell" or "spells"

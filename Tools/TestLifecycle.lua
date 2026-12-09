@@ -1721,8 +1721,8 @@ do
     w:Select("layout")
     local lp = w.pages.layout
     Equal(tostring(listed[1]) .. " | " .. S[lp.status].text .. " | " .. lp.shown.hint(lp.shown), "Combo points | "
-        .. "Your rows close up round your combo points. | Blizzard's display, as in Options > Combat. Off, your rows close up where"
-        .. " it was. Your combo points stay in its spot.", "the window: Combo points to colour, and the Layout page says they stay up")
+        .. "Your rows close up round your combo points. | Blizzard's display, as in Options > Combat. Off, your rows close up and"
+        .. " combo points stay put.", "the window: Combo points to colour, and the Layout page says they stay up")
     w:Hide()
     -- Switched on: Blizzard loads the display, and the row goes onto it.
     prdOn = true
@@ -1973,8 +1973,8 @@ do
     end
 
     -- Off unless ticked, on every bar, and nothing heard for it.
-    Equal(Ticks("cd") .. " | " .. Ticks("buff") .. " | " .. Heard() .. " | " .. Seen(), "false false false false false [] any | "
-        .. "false false false false false [] any | nil nil nil nil nil | true true", "all off by default, nothing heard, the bars shown")
+    Equal(Ticks("cd") .. " | " .. Ticks("buff") .. " | " .. Heard() .. " | " .. Seen(), "false false false false false false false [] any | "
+        .. "false false false false false false false [] any | nil nil nil nil nil | true true", "all off by default, nothing heard, the bars shown")
     mounted, resting, flying = true, true, true
     B:UpdateShown()
     Equal(Seen(), "true true", "unticked, mounted, resting and flying change nothing")
@@ -2097,6 +2097,54 @@ do
     Fire("PLAYER_REGEN_ENABLED")
     mounted, target, hostile = false, false, true
 
+    -- No attackable target (a player's idea, CurseForge 100094357): no
+    -- target or a friendly one hides it; an enemy shows it.
+    B:SetOption("cd", "hideMounted", false)
+    B:SetOption("cd", "hideNoTarget", false)
+    B:SetOption("cd", "hideMatch", "any")
+    B:SetOption("cd", "hideNoEnemy", true)
+    local function Foe(hasTarget, isHostile)
+        mounted, target, hostile = false, hasTarget, isHostile
+        Fire("PLAYER_TARGET_CHANGED")
+        return tostring(InSight(cd))
+    end
+    Equal(table.concat({ Foe(false, false), Foe(true, false), Foe(true, true) }, " "), "false false true",
+        "No attackable target: no target hides it, a friendly target hides it, an enemy shows it")
+    B:SetOption("cd", "hideNoEnemy", false)
+
+    -- Target out of range (the same player's second idea): an enemy targeted
+    -- out of reach of every spell on the bar keeps it hidden; in reach, no
+    -- target or a secret answer shows it; in a fight it always shows.
+    B:SetOption("cd", "hideRange", true)
+    local function Reach(hasTarget, inReach)
+        mounted, target, hostile = false, hasTarget, true
+        range[8924] = inReach
+        Fire("PLAYER_TARGET_CHANGED")
+        return tostring(InSight(cd))
+    end
+    Equal(table.concat({ Reach(true, false), Reach(true, true), Reach(false, nil), Reach(true, nil) }, " "), "false true true true",
+        "Target out of range: out of reach hides it, in reach shows it, no target or no answer shows it")
+    Equal(tostring(InSight(util)), "true", "a bar not ticked shows with the enemy targeted")
+    range[8924] = false
+    Fire("PLAYER_TARGET_CHANGED")
+    range[8924] = true
+    Fire("SPELL_RANGE_CHECK_UPDATE", 8924, true, true)
+    S[driver].scripts.OnUpdate(driver, 0)
+    Equal(tostring(InSight(cd)), "true", "walking into range shows it on the next frame")
+    range[8924] = false
+    Fire("SPELL_RANGE_CHECK_UPDATE", 8924, false, true)
+    S[driver].scripts.OnUpdate(driver, 0)
+    local walkedOut = tostring(InSight(cd))
+    Fire("PLAYER_REGEN_DISABLED")
+    Equal(walkedOut .. " " .. tostring(InSight(cd)), "false true", "walking out of range hides it again; in a fight it comes back")
+    Fire("PLAYER_REGEN_ENABLED")
+    range[8924] = nil
+    B:SetOption("cd", "hideRange", false)
+    B:SetOption("cd", "hideMounted", true)
+    B:SetOption("cd", "hideNoTarget", true)
+    B:SetOption("cd", "hideMatch", "all")
+    mounted, target, hostile = false, false, true
+
     -- Each profile its own with Bar options per profile ticked: the ticks go with the rest.
     ns.SetBarOptionsPerProfile(true)
     local own = ns.ProfileName()
@@ -2106,7 +2154,7 @@ do
     ns.UseProfile(own)
     local mine = Ticks("cd")
     ns.UseProfile("Hide Copy")
-    Equal(mine .. " | " .. Ticks("cd"), "true false false false true [] all | true false true false true [5] all",
+    Equal(mine .. " | " .. Ticks("cd"), "true false false false true false false [] all | true false true false true false false [5] all",
         "Bar options per profile: each profile keeps its own Hide when")
     ns.UseProfile(own)
     ns.SetBarOptionsPerProfile(false)

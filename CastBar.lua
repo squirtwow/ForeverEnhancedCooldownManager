@@ -587,6 +587,146 @@ local function PlaceMarks()
     C:Marks(row.bar, at)
 end
 
+-- Melee and Auto Shot together (a player's idea, 9 Dec 2026: melee weaving,
+-- a Raptor Strike fitted in between Auto Shots). Off unless ticked under
+-- Swing timer. A bar split in two, as tall and wide as the cast bar: Auto
+-- Shot on the top half, its last half second (the shot's
+-- wind-up, when you must stand still) in red at its end, and melee on the
+-- bottom half, each filling to its own next swing from the game's
+-- PLAYER_SWING. One that runs out is held full a moment, then empties.
+-- It's a bar of its own in place of the swing timer (Squirt, 10 Dec 2026),
+-- so a cast never covers it: right under the cast bar (over it while the
+-- cast bar goes above the display), the rows making room, or in the cast
+-- bar's own spot while that's off. It moves with the cast bar.
+local WINDUP = .5 -- seconds: Auto Shot's wind-up at the end of each shot
+local both = {} -- the latest of each: both.ranged, both.melee = { total, finish }
+local lastShot -- the last Auto Shot's length, for the red zone between shots
+local weave -- its own bar, made with the cast bar
+local weaveWas = false -- whether it was on at the last Apply
+local pair -- the two halves on it, made the first time
+
+local function Both()
+    return ns.Get("swingTimer") == true and ns.Get("swingBoth") == true
+end
+
+local function Pair()
+    if pair then return pair end
+    pair = CreateFrame("Frame", nil, weave.bar)
+    pair:SetAllPoints(weave.bar)
+    pair:SetFrameLevel(weave.bar:GetFrameLevel() + 2)
+    pair.track = pair:CreateTexture(nil, "BACKGROUND")
+    pair.track:SetAllPoints()
+    local function Half(top)
+        local half = CreateFrame("StatusBar", nil, pair)
+        if top then
+            half:SetPoint("TOPLEFT")
+            half:SetPoint("BOTTOMRIGHT", pair, "RIGHT", 0, .5)
+        else
+            half:SetPoint("TOPLEFT", pair, "LEFT", 0, -.5)
+            half:SetPoint("BOTTOMRIGHT")
+        end
+        half:SetMinMaxValues(0, 1)
+        half:SetValue(0)
+        return half
+    end
+    pair.ranged, pair.melee = Half(true), Half(false)
+    -- A black line between them.
+    pair.split = pair:CreateTexture(nil, "OVERLAY")
+    pair.split:SetPoint("LEFT")
+    pair.split:SetPoint("RIGHT")
+    pair.split:SetHeight(1)
+    pair.split:SetColorTexture(0, 0, 0, 1)
+    -- The wind-up, at the right end of the Auto Shot half.
+    pair.windup = pair.ranged:CreateTexture(nil, "OVERLAY")
+    pair.windup:SetPoint("TOPRIGHT")
+    pair.windup:SetPoint("BOTTOMRIGHT")
+    pair:Hide()
+    C.pair = pair -- (for the tests)
+    return pair
+end
+
+-- Both halves in the bar's texture: Auto Shot in the swing timer's colour,
+-- melee paler, the wind-up red.
+local function PaintPair()
+    local p = Pair()
+    local texture = Style:BarTexture()
+    if p.texture ~= texture then
+        p.texture = texture
+        p.ranged:SetStatusBarTexture(texture)
+        p.melee:SetStatusBarTexture(texture)
+    end
+    p.track:SetColorTexture(Style:TrackColour())
+    local c = C:SwingColour()
+    p.ranged:SetStatusBarColor(c[1], c[2], c[3], 1)
+    p.melee:SetStatusBarColor(c[1] + (1 - c[1]) * PALER, c[2] + (1 - c[2]) * PALER, c[3] + (1 - c[3]) * PALER, 1)
+    p.windup:SetColorTexture(RED[1], RED[2], RED[3], .85)
+end
+
+-- One half: filling to its next swing, held full a moment once run out,
+-- empty with none. True while it still has something to show.
+local function Fill(half, kind, now)
+    local s = both[kind]
+    if s and now - s.finish >= HOLD then
+        both[kind], s = nil, nil
+    end
+    if not s then
+        half:SetMinMaxValues(0, 1)
+        half:SetValue(0)
+        return false
+    end
+    half:SetMinMaxValues(0, s.total)
+    half:SetValue(math.min(s.total, s.total - (s.finish - now)))
+    return true
+end
+
+-- Its look: the swing timer's, the bow's icon, no name or time.
+local function DressWeave()
+    C:SwingLook(weave)
+    PaintPair()
+    weave.icon:SetTexture(C:WeaponIcon(true))
+    weave.bar.name:SetText("")
+    weave.bar.time:SetText("")
+end
+
+local function TickBoth()
+    -- Off: nothing made, nothing ticking.
+    if not Both() then
+        if pair then pair:Hide() end
+        weave.drawn = nil
+        weave:SetAlpha(0)
+        weave:SetScript("OnUpdate", nil)
+        return
+    end
+    local now = GetTime()
+    local p = Pair()
+    if not weave.drawn then
+        weave.drawn = true
+        DressWeave()
+    end
+    local shooting = Fill(p.ranged, "ranged", now)
+    local swinging = Fill(p.melee, "melee", now)
+    if not (Both() and (shooting or swinging or Always())) then
+        p:Hide()
+        weave.drawn = nil
+        weave:SetAlpha(0)
+        weave:SetScript("OnUpdate", nil)
+        return
+    end
+    local width, length = p:GetWidth(), both.ranged and both.ranged.total or lastShot
+    p.windup:SetShown(length ~= nil and type(width) == "number" and width > 0)
+    if p.windup:IsShown() then p.windup:SetWidth(math.max(1, math.min(1, WINDUP / length) * width)) end
+    p:Show()
+    weave:SetAlpha(1)
+    -- Shown always with nothing swinging: nothing ticks while it waits.
+    if not (shooting or swinging) then weave:SetScript("OnUpdate", nil) end
+end
+
+local function WakeWeave()
+    if not weave then return end
+    weave:SetScript("OnUpdate", TickBoth)
+    TickBoth()
+end
+
 local function Tick()
     local now = GetTime()
     if cast then
@@ -607,6 +747,13 @@ local function Tick()
         end
         fading = nil
         Handover(now)
+    end
+    -- Together: swings are the weaving bar's, so this one holds casts only.
+    if Both() then
+        swing, swingEnd, drawn = nil, nil, nil
+        row:SetAlpha(0)
+        row:SetScript("OnUpdate", nil)
+        return
     end
     if swing then
         if drawn ~= "swing" then DrawSwing() end
@@ -655,6 +802,8 @@ end
 
 local function DropSwing()
     swing, swingEnd = nil, nil
+    both.ranged, both.melee = nil, nil
+    WakeWeave()
     if drawn == "swing" or drawn == "idle" then
         drawn = nil
         Wake()
@@ -663,6 +812,7 @@ end
 
 -- Whatever's on the bar now, restyled after a choice changes.
 local function Restyle()
+    if weave and weave.drawn then DressWeave() end
     if drawn == "swing" or drawn == "idle" then
         C:SwingLook(row)
     else
@@ -809,8 +959,16 @@ function C:Swing(duration, kind)
     if not (row and ns.Get("swingTimer")) then return end
     if not (Open(duration) and Open(kind)) then return end
     if (kind ~= 0 and kind ~= 2) or type(duration) ~= "number" or not (duration > 0 and duration < LONGEST) then return end
+    -- Each kind kept too, for Melee and Auto Shot together.
+    both[kind == 2 and "ranged" or "melee"] = { total = duration, finish = GetTime() + duration }
+    if kind == 2 then lastShot = duration end
     swing, swingEnd = { ranged = kind == 2, total = duration, finish = GetTime() + duration }, nil
     lastRanged = kind == 2
+    -- Together: the weaving bar's, never this one's.
+    if Both() then
+        swing = nil
+        return WakeWeave()
+    end
     -- A cast keeps the spot until it's gone.
     if not (cast or fading) then DrawSwing() end
     Wake()
@@ -820,6 +978,11 @@ end
 -- changed target): that swing isn't coming, so the bar stops where it is and
 -- fades instead of filling on. The other kind of swing carries on.
 function C:SwingStopped(ranged)
+    -- Together: that half empties now; the other carries on.
+    if row and both[ranged and "ranged" or "melee"] then
+        both[ranged and "ranged" or "melee"] = nil
+        if weave and weave.drawn then WakeWeave() end
+    end
     if not (row and swing) or swing.ranged ~= ranged then return end
     swing = nil
     if drawn == "swing" then
@@ -909,8 +1072,27 @@ end
 -- timer is on. None once it's been set free to drag anywhere.
 function C:Room()
     if ns.Get("castFree") or ns.Get("castNative") then return nil end
+    -- The weaving bar under the cast bar: room for both.
+    if ns.Get("castBar") and Both() then return 2 * ns.Get("castHeight") + PAD end
     if ns.Get("castBar") or ns.Get("swingTimer") then return ns.Get("castHeight") end
     return nil
+end
+
+-- The weaving bar against the cast bar: in its spot while the cast bar is
+-- off, else just under it (just over it while it goes above the display),
+-- as wide. Anchored to it, so it moves as the cast bar does, dragged too.
+local function PlaceWeave()
+    if not weave then return end
+    weave:ClearAllPoints()
+    if not ns.Get("castBar") then
+        weave:SetAllPoints(row)
+    elseif ns.Get("castAbove") and not (ns.Get("castFree") or ns.Get("castNative")) then
+        weave:SetPoint("BOTTOMLEFT", row, "TOPLEFT", 0, PAD)
+        weave:SetPoint("BOTTOMRIGHT", row, "TOPRIGHT", 0, PAD)
+    else
+        weave:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, -PAD)
+        weave:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, -PAD)
+    end
 end
 
 -- How much further up the rows above the display start: the bar's room while
@@ -981,6 +1163,7 @@ function C:Under(display)
         end
         row:SetWidth(width >= 40 and width or ALONE.width)
     end
+    PlaceWeave()
     if above or free or native then return bottom end
     return bottom - pad - height
 end
@@ -1096,6 +1279,18 @@ function C:Apply()
         drawn = nil
         Wake()
     end
+    -- Melee and Auto Shot together: the weaving bar up or gone, and swings
+    -- off this bar or back on it.
+    local together = Both()
+    weave:SetShown(together)
+    if together ~= weaveWas then
+        weaveWas = together
+        if not (cast or fading) then
+            drawn = nil
+            Wake()
+        end
+        WakeWeave()
+    end
     Restyle()
     if ns.Layout then ns.Layout:Stack() else self:Place() end
     -- A channel's marks, and the latency zone, as just chosen.
@@ -1111,6 +1306,9 @@ function C:Start()
     self.started = true
     row = self:Make(UIParent)
     row:SetAlpha(0)
+    weave = self:Make(UIParent)
+    weave:SetAlpha(0)
+    self.weave = weave -- (for the tests)
     -- A channel's tick marks and the latency zone move with the bar's width
     -- (a layout, the display's size).
     row.bar:SetScript("OnSizeChanged", function()

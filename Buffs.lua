@@ -192,13 +192,16 @@ end
 local function Fit(parts, size, showTimer, look, high)
     -- An icon the game has locked (in a battleground, even after a fight:
     -- Squirt's "forbidden object" on SetCountdownFont, 7 Dec 2026) keeps what it has.
+    -- IsForbidden can say no while the game still turns our code away (seen in
+    -- a battleground, 8 Dec 2026), so the first call is asked under pcall:
+    -- turned away, the icon is left as it is.
     local cooldown = parts.cooldown
     if cooldown.IsForbidden and cooldown:IsForbidden() then return end
     high = high or size
-    if parts.shape then Style:Shape(parts.shape, size, nil, high / size) end
     local face = math.min(size, high)
-    parts.cooldown:SetCountdownFont(Style:Countdown(face, look, parts.buff))
-    parts.cooldown:SetHideCountdownNumbers(not showTimer)
+    if not pcall(cooldown.SetCountdownFont, cooldown, Style:Countdown(face, look, parts.buff)) then return end
+    if parts.shape then Style:Shape(parts.shape, size, nil, high / size) end
+    cooldown:SetHideCountdownNumbers(not showTimer)
     parts.count:SetFontObject(Style:Stacks(face, look, parts.buff))
     Style:AuraNumbers(parts)
 end
@@ -210,9 +213,12 @@ end
 function F:Details(bar)
     local function Detail(parts, size, look, high)
         high = high or size
+        -- The game's aura icon, turned away in a battleground: left as it is (Fit).
+        if not pcall(parts.cooldown.SetCountdownFont, parts.cooldown, Style:Countdown(math.min(size, high), look, parts.buff)) then
+            return
+        end
         if parts.shape then Style:Shape(parts.shape, size, nil, high / size) end
         Style:CooldownLook(parts.cooldown)
-        parts.cooldown:SetCountdownFont(Style:Countdown(math.min(size, high), look, parts.buff))
         if parts.buff then parts.count:SetFontObject(Style:Stacks(math.min(size, high), look, true)) end
         Style:AuraNumbers(parts)
     end
@@ -317,8 +323,9 @@ end
 local function GroupFont(parts, look, face)
     local key = Style:LookKey(look) .. "|" .. face
     if parts.lookKey == key then return end
+    -- (Turned away in a battleground: asked again next time.)
+    if not pcall(parts.cooldown.SetCountdownFont, parts.cooldown, Style:Countdown(face, look, parts.buff)) then return end
     parts.lookKey = key
-    parts.cooldown:SetCountdownFont(Style:Countdown(face, look, parts.buff))
     if parts.buff then parts.count:SetFontObject(Style:Stacks(face, look, true)) end
 end
 
@@ -1924,8 +1931,10 @@ function F:Layout(bar, data)
         bar.times[i] = nil
     end
     for _, parts in ipairs(bar.groupParts) do
-        parts.cooldown:SetHideCountdownNumbers(not data.showTimer)
-        if parts.index then GroupFont(parts, bar.looks[parts.index], math.min(BASE, parts.high or BASE)) end
+        -- (Turned away in a battleground: that packed icon is left as it is, as in Fit.)
+        if pcall(parts.cooldown.SetHideCountdownNumbers, parts.cooldown, not data.showTimer) and parts.index then
+            GroupFont(parts, bar.looks[parts.index], math.min(BASE, parts.high or BASE))
+        end
     end
     bar.count = count
     -- Swapping with your form: each form's spots in its order (by its list,

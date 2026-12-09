@@ -833,9 +833,8 @@ test('the auras food leads to are one family each', () => {
 // Improved Moonfire is Moon and Stars), made Dreamstate a druid passive with
 // its own buff (408261), and added an Enrage buff (1334295) to the warrior's
 // Enrage talent (12317). Ranks.lua must carry the new names and IDs.
-test('Ranks.lua matches build 71309', () => {
+test('Ranks.lua keeps build 71309\'s changes', () => {
   const data = readFileSync(new URL('Ranks.lua', root), 'utf8');
-  assert.match(data, /for build 1\.60\.1\.71309\./, 'generated from build 71309');
   const passives = data.match(/^ns\.PASSIVES = \{\r?\n([\s\S]*?)^\}/m);
   assert.ok(passives, 'ns.PASSIVES is in the generated data');
   assert.ok(passives[1].includes(' ["Starlight Wrath"]={16814},'), 'Starlight Wrath by its new name');
@@ -849,4 +848,21 @@ test('Ranks.lua matches build 71309', () => {
   const enrage = buffs[1].match(/^ \[12317\]=\{([\d,]+)\},$/m);
   assert.ok(enrage, 'Enrage leads to its buffs');
   assert.ok(enrage[1].split(',').includes('1334295'), 'Enrage leads to the new 1334295');
+});
+
+// Build 71346 gave the rogue's Boot Knife passive (1329286) a buff of its own
+// (1329285), and its data now carries the 4 Dec cooldowns (Volley 30 sec,
+// Lightning Mastery 2 min) the generator had set by hand.
+test('Ranks.lua matches build 71346', () => {
+  const data = readFileSync(new URL('Ranks.lua', root), 'utf8');
+  assert.match(data, /for build 1\.60\.1\.71346\./, 'generated from build 71346');
+  const buffs = data.match(/^ns\.PASSIVE_BUFFS = \{\r?\n([\s\S]*?)^\}/m);
+  assert.ok(buffs && buffs[1].includes(' [1329286]={1329285},'), 'Boot Knife leads to its buff');
+  const only = data.match(/^ns\.AURA_ONLY = \{\r?\n([\s\S]*?)^\}/m);
+  assert.ok(only && only[1].includes(' [1329285]=true,'), 'the Boot Knife buff is an aura no one learns');
+  for (const [id, sec] of [[1510, 30], [14294, 30], [14295, 30], [16166, 120]]) {
+    assert.ok(data.includes(` [${id}]=${sec},`), `${id}: ${sec} sec cooldown from the game's data`);
+  }
+  const generator = readFileSync(new URL('Tools/GenerateRanks.mjs', root), 'utf8');
+  assert.equal(generator.includes('HOTFIX_COOLDOWNS'), false, 'no cooldowns set by hand');
 });

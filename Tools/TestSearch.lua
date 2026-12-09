@@ -1454,6 +1454,7 @@ local IGNORE = {
     ["Editing"] = "the form a bar's list shows, under Swap with my form",
     ["Its own"] = "the tick beside a spell's Size and Icon size",
     ["Also use its look and layout"] = "in the box Import opens",
+    ["Off"] = "Icon details' Decimals slider's value at 0",
 }
 ;(function()
     -- Every panel built, by the button that opens it.
@@ -1539,8 +1540,9 @@ end)()
     -- Moonfire and Thorns on his bars, his settings as they start): each
     -- says so in the footer instead (above).
     Equal(table.concat(hidden, ", "), "Show spell names, Swap with my form, Swap with my form, Swap with my form, Tick count,"
-        .. " Start at 1, On the edge, Tick count size, Tick count colour, In a form, In a form, In a form, In a form, Undo,"
-        .. " Move a bar by numbers, Display width, Always show, Cast bar width, Tick mark colour, Tick mark style, Tick mark width,"
+        .. " Start at 1, On the edge, Tick count size, Tick count colour, Target out of range, Target out of range, In a form, In a form, In a form, In a form,"
+        .. " Highlight power levels, Highlight power glow, Undo,"
+        .. " Move a bar by numbers, Display width, Always show, Melee weaving, Cast bar width, Tick mark colour, Tick mark style, Tick mark width,"
         .. " Show ms, Latency colour, Swap to my next ammo",
         "the settings that only show once something else is on, or for some classes")
     -- One in a spell's box: the bar's page, its icons lit, the box not

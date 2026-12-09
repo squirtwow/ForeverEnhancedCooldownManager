@@ -334,7 +334,8 @@ local BAR_CHECKS = {
     closeGaps = Bool,
     -- Hide when's ticks, its forms picked as kept ("1,5": Core.lua
     -- ns.HideForms) and Any of these or All of these.
-    hideMounted = Bool, hideTaxi = Bool, hideResting = Bool, hideForm = Bool, hideNoTarget = Bool,
+    hideMounted = Bool, hideTaxi = Bool, hideResting = Bool, hideForm = Bool, hideNoTarget = Bool, hideNoEnemy = Bool,
+    hideRange = Bool,
     hideForms = function(v) return type(v) == "string" and ns.HideForms(v) == v end,
     hideMatch = function(v) return ns.HIDE_MATCH_NAMES[v] ~= nil end,
 }
@@ -347,8 +348,8 @@ local BAR_DEFAULTS = { size = ns.BAR_LIMITS.size[3], heightPct = ns.BAR_LIMITS.h
     tickAt = "TOPLEFT", tickSize = ns.TICK_SIZE[3], tickColour = "white", tickFrom = 1, tickEdge = false, tickCustom = "",
     glowProcs = false, onlyShort = false, keepColour = false, hidePet = false, hideOutside = false,
     missingColour = false, debuffKeys = false, anyCaster = false, closeGaps = false,
-    hideMounted = false, hideTaxi = false, hideResting = false, hideForm = false, hideNoTarget = false, hideForms = "",
-    hideMatch = "any" }
+    hideMounted = false, hideTaxi = false, hideResting = false, hideForm = false, hideNoTarget = false, hideNoEnemy = false, hideRange = false,
+    hideForms = "", hideMatch = "any" }
 -- A bar setting only some bars have, and which: Glow for more procs and Show
 -- only when I can't afford it are a cooldown bar's (Cooldowns, Utility, and
 -- their extra bars). On any other bar a string's is left out and counted,
@@ -549,7 +550,7 @@ local NEWEST_LOOK = { "prdOwnWidth", "prdWidth", "prdComboHeight", "prdComboAt" 
 local NEW_COOLDOWN = { "tickAt", "tickSize", "tickColour", "tickFrom", "tickEdge", "tickCustom" }
 local VERTICAL_AFTER = "1.10.23"
 local VERTICAL_LOOK = { "prdComboColumn", "prdComboSide", "prdVertSide", "prdVertWidth", "prdVertHeight", "prdHideFlat" }
-local HIDE_BAR = { "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideForms", "hideNoTarget", "hideMatch" }
+local HIDE_BAR = { "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideForms", "hideNoTarget", "hideNoEnemy", "hideRange", "hideMatch" }
 local function Kept(version)
     if ns.CompareVersions(version, VERTICAL_AFTER) == 1 then return nil end
     -- A string after 1.10.23 carries everything; up to it, the vertical
@@ -1787,8 +1788,7 @@ function P.BuildBox(window)
         lookNote:SetText(self:GetChecked() and LOOK_ON or LOOK_OFF)
     end)
     look:SetPoint("TOPLEFT", 14, -180)
-    window:Hint(look, "Its bar sizes, spots, layout and look in place of yours, on every character, and anything it has switched on"
-        .. " comes on too. It asks first.")
+    window:Hint(look, "Uses its bar sizes, spots, layout and look on every character, and turns on what it uses. It asks first.")
     box.look, box.lookNote = look, lookNote
 
     local make = T:Button(box, "Make new profile", 130, 22)

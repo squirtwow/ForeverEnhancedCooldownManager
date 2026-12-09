@@ -2226,11 +2226,11 @@ end
         ns8.Set("barScale", 100)
         page.size:Choose(36)
         ns8.Set("oocIgnoreTarget", true)
-        Equal(Fit.Note(page.outOfCombat.buttons[1]), "Out of combat. The bar comes back in full in combat, while this page is open,"
-            .. " while you move it, and in Edit Mode.", "Out of combat with Stay hidden ticked")
+        Equal(Fit.Note(page.outOfCombat.buttons[1]), "Out of combat. Back in full in combat, on this page, while moving it"
+            .. " and in Edit Mode.", "Out of combat with Stay hidden ticked")
         ns8.Set("oocIgnoreTarget", false)
-        Equal(Fit.Note(page.outOfCombat.buttons[1]), "Out of combat. The bar comes back in full in combat, with an enemy targeted,"
-            .. " while this page is open, while you move it, and in Edit Mode.", "and without")
+        Equal(Fit.Note(page.outOfCombat.buttons[1]), "Out of combat. Back in full in combat, with an enemy targeted, on this page,"
+            .. " while moving it and in Edit Mode.", "and without")
 
         -- Everything inside the page and its boxes, none on another; every
         -- note in two lines of the footer.

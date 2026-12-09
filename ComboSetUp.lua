@@ -65,21 +65,20 @@ function ns.ComboSetUp(window)
     end)
     local function Column() return ns.Get("prdComboColumn") == true end
     local COLUMN_SPOT = "Standing in a column beside your bars: untick Vertical to put them under or over the display."
-    window:Hint(popup, "The combo points' height and spot. Escape or a click elsewhere closes this.")
+    window:Hint(popup, "The combo points' height and spot.")
     window:Hint(reset, "As tall as your power bar again, under the display.")
     window:Hint(height, function()
         if Column() then return "How wide the column is. Until you move this, it's as wide as your power bar is tall." end
         return "How tall the combo points are. Until you move this, they're as tall as your power bar."
     end)
-    window:Hint(spot.buttons[1], function() return Column() and COLUMN_SPOT or "Under the display's lowest bar, as before." end)
+    window:Hint(spot.buttons[1], function() return Column() and COLUMN_SPOT or "Under the display's lowest bar." end)
     window:Hint(spot.buttons[2], function()
         return Column() and COLUMN_SPOT or "Over the display's health bar. Rows above, and your cast bar when it's set above too, go over them."
     end)
-    window:Hint(vertical, "A column beside your bars, filling from the bottom up, as tall as your bars stacked on the Layout page"
-        .. " (the display alone without them).")
+    window:Hint(vertical, "A column beside your bars, filling from the bottom up, as tall as your stacked bars.")
     local SIDE_OFF = "Tick Vertical first."
-    window:Hint(side.buttons[1], function() return Column() and "Left of your bars. The vertical power bar, on the same side, stands nearer." or SIDE_OFF end)
-    window:Hint(side.buttons[2], function() return Column() and "Right of your bars. The vertical power bar, on the same side, stands nearer." or SIDE_OFF end)
+    window:Hint(side.buttons[1], function() return Column() and "Left of your bars, outside the vertical power bar if it's on that side." or SIDE_OFF end)
+    window:Hint(side.buttons[2], function() return Column() and "Right of your bars, outside the vertical power bar if it's on that side." or SIDE_OFF end)
     popup.title, popup.reset, popup.height, popup.spotLabel, popup.spot = title, reset, height, spotLabel, spot
     popup.vertical, popup.sideLabel, popup.side = vertical, sideLabel, side
 

@@ -73,6 +73,7 @@ local FONT_NOTES = {
     barlow = "Barlow Semi Condensed, narrow like road signs",
     saira = "Saira Semi Condensed, square and narrow",
     fira = "Fira Sans Condensed, narrow, with Cyrillic too",
+    accidental = "Accidental Presidency, tall, narrow and bold",
 }
 ns.FONT_NOTES = FONT_NOTES -- and a spell's own font (BarPage.lua)
 local FONT_USE = ", for countdowns, counts, keys and names on icons, and the text on your cast bar and Tracked Bars."
@@ -156,7 +157,7 @@ local function WindowScale()
 end
 -- Custom's rainbow: round the colour wheel, red back to red.
 local RAINBOW = { { 1, 0, 0 }, { 1, 1, 0 }, { 0, 1, 0 }, { 0, 1, 1 }, { 0, 0, 1 }, { 1, 0, 1 }, { 1, 0, 0 } }
-local CUSTOM_NOTE = "Custom: any colour you like, from the game's colour picker. It shows as you pick, and Cancel puts back the one before."
+local CUSTOM_NOTE = "Custom: any colour from the game's colour picker. Cancel puts back the old one."
 local popupOpen -- the pop-up showing, if one is
 local picking -- while the game's colour picker is open for a row: what the row had, and the colour last set
 
@@ -407,7 +408,7 @@ local function ColourChoice(window, parent, size, spec)
         -- A click outside it and its swatch (which opens and closes it).
         if popupOpen == self and not self:IsMouseOver() and not button:IsMouseOver() then ClosePopup() end
     end)
-    window:Hint(popup, "Pick a colour: Custom for any colour, or one of these. Escape or a click elsewhere closes this.")
+    window:Hint(popup, "Pick a colour, or Custom for any colour.")
     button.popup = popup
     local custom = Swatch(popup, POP_SWATCH, function() PickCustom(button) end)
     custom:SetPoint("TOPLEFT", POP_PAD, -POP_PAD)
@@ -549,7 +550,7 @@ local function FontChoice(window, parent, width, spec)
     popup:SetScript("OnEvent", function(self)
         if popupOpen == self and not self:IsMouseOver() and not button:IsMouseOver() then ClosePopup() end
     end)
-    window:Hint(popup, "Pick a font. Escape or a click elsewhere closes this.")
+    window:Hint(popup, "Pick a font.")
     button.popup = popup
     local rows, note = {}, spec.note
     for i, key in ipairs(spec.keys) do
@@ -741,7 +742,7 @@ local function PanelBar(window, dialog, rows, kind, prefix, Changed, picked)
         Changed()
     end, PANEL_AT - 28)
     size.label:SetTextColor(T.MUTED[1], T.MUTED[2], T.MUTED[3])
-    window:Hint(size, "The text's size on your " .. word:lower() .. " bar. It can't fit itself to the bar, so text too long for it is cut short.")
+    window:Hint(size, "The text's size on your " .. word:lower() .. " bar. Text too long for the bar is cut short.")
     rows[#rows + 1] = { parts = { { size, 28, 0 } }, size = size, kind = kind,
         when = function() return picked() == kind and ns.Get(at) ~= "off" end }
     return size
@@ -899,6 +900,154 @@ local function TextPanel(window)
         "Shows the spell that goes off next as a small icon beside your cast bar: one queued during a cast, or Heroic Strike and"
         .. " the like waiting for your swing. Needs the cast bar or swing timer on.")
     rows[#rows + 1] = { parts = { { shade.byAmount, 16, 0 }, { shade.queued, 172, 0 }, { shade.queuedSpell, 372, 0 } } }
+    -- Highlight power (a player's idea, 9 Dec 2026; ResourceExtras.lua): the
+    -- power bar in colours of its own at up to three levels, each with a
+    -- glow if wanted. The row: the tick, Levels (its box, greyed until
+    -- ticked) and the levels on, in short.
+    local function Highlighted()
+        if ns.ResourceExtras then ns.ResourceExtras:Refresh() end
+        window:Refresh()
+    end
+    shade.highlight = T:Check(dialog, "Highlight power", function(self)
+        ns.Set("prdHighlight", self:GetChecked() and true or false)
+        Highlighted()
+    end)
+    window:Hint(shade.highlight, "Changes your power bar's colour at the levels you set under Levels.")
+    shade.levelsButton = T:Button(dialog, "Levels", 80, 22)
+    shade.levelsButton:SetMotionScriptsWhileDisabled(true)
+    window:Hint(shade.levelsButton, function()
+        if not ns.Get("prdHighlight") then return "Tick Highlight power first." end
+        return "Set up to three levels, each with its own colour."
+    end)
+    shade.levelsSummary = T:Text(dialog, "GameFontHighlightSmall", T.MUTED)
+    shade.levelsSummary:SetWidth(PANEL_WIDTH - 262 - 16)
+    shade.levelsSummary:SetJustifyH("LEFT")
+    shade.levelsSummary:SetWordWrap(false)
+    rows[#rows + 1] = { parts = { { shade.highlight, 16, -2 }, { shade.levelsButton, 172, 0 }, { shade.levelsSummary, 262, -5 } } }
+
+    -- The Levels box, in this panel's place while it's open (Squirt, 9 Dec
+    -- 2026: over the panel, the panel's own controls showed through it) and
+    -- under the colour pop-ups: a row per level (on, its level in percent,
+    -- its colour, Glow), each greyed until that level is on. Done or closing
+    -- this panel closes it, and the panel's back.
+    local LEVEL_ROW, LEVELS_WIDTH = 28, 430
+    local box = CreateFrame("Frame", nil, shade, "BackdropTemplate")
+    box:SetFrameLevel(window:GetFrameLevel() + 65)
+    box:SetSize(LEVELS_WIDTH, 44 + (#ns.HIGHLIGHT_LEVELS + 1) * LEVEL_ROW + 22 + 10 + 22 + 14)
+    box:SetPoint("CENTER", dialog, "CENTER")
+    box:EnableMouse(true)
+    T:Flat(box, T.PANEL, T.CONTROL_BORDER)
+    T:Paint(function(accent) box:SetBackdropBorderColor(accent[1], accent[2], accent[3], 1) end)
+    box:Hide()
+    shade.levels = box
+    local boxTitle = T:Heading(box, "Power levels")
+    boxTitle:SetPoint("TOPLEFT", 16, -16)
+    box.rows = {}
+    for i, keys in ipairs(ns.HIGHLIGHT_LEVELS) do
+        local row = {}
+        local y = -44 - (i - 1) * LEVEL_ROW
+        local LEVEL_OFF = "Tick Level " .. i .. " first."
+        row.on = T:Check(box, "Level " .. i, function(self)
+            ns.Set(keys.on, self:GetChecked() and true or false)
+            Highlighted()
+        end)
+        row.on:SetPoint("TOPLEFT", 16, y - 2)
+        window:Hint(row.on, "Turns this level on.")
+        row.at = T:Slider(box, "At", ns.HIGHLIGHT_AT, 1, 200, function(value)
+            ns.Set(keys.at, value)
+            Highlighted()
+        end, 24)
+        row.at.value:SetWidth(36)
+        local set = row.at.Set
+        function row.at:Set(value)
+            set(self, value)
+            self.value:SetText(value .. "%")
+        end
+        row.at:SetPoint("TOPLEFT", 100, y)
+        window:Hint(row.at, function()
+            if not ns.Get(keys.on) then return LEVEL_OFF end
+            return "Where the colour changes. 60% is 60 rage or energy."
+        end)
+        row.colour = ColourChoice(window, box, SWATCH, SettingChoice(keys.colour, {
+            keys = ns.TIME_COLOUR_KEYS,
+            colourOf = ns.TimeColour,
+            shown = function() return ns.TimeColour(ns.ColourKey(keys.colour)) end,
+            pick = function(key)
+                ns.Set(keys.colour, key)
+                Highlighted()
+            end,
+            note = function(key) return ns.TIME_COLOUR_NAMES[key] .. " from this level up." end,
+            about = "The colour at this level. Click for the colours.",
+        }, Highlighted))
+        row.colour:SetPoint("TOPLEFT", 312, y)
+        row.glow = T:Check(box, "Glow", function(self)
+            ns.Set(keys.glow, self:GetChecked() and true or false)
+            Highlighted()
+        end)
+        row.glow:SetPoint("TOPLEFT", 360, y - 2)
+        window:Hint(row.glow, function()
+            if not ns.Get(keys.on) then return LEVEL_OFF end
+            return "The bar's edge pulses in this colour from this level up."
+        end)
+        box.rows[i] = row
+    end
+    -- Own colour at full (Squirt, 10 Dec 2026: a full rogue stays yellow).
+    box.full = T:Check(box, "Own colour at full", function(self)
+        ns.Set("prdHighFull", self:GetChecked() and true or false)
+        Highlighted()
+    end)
+    box.full:SetPoint("TOPLEFT", 16, -44 - #ns.HIGHLIGHT_LEVELS * LEVEL_ROW - 2)
+    window:Hint(box.full, "At full, the bar goes back to its usual colour, like yellow for energy.")
+    local boxNote = T:Text(box, "GameFontHighlightSmall", T.MUTED)
+    boxNote:SetWidth(LEVELS_WIDTH - 32)
+    boxNote:SetJustifyH("LEFT")
+    boxNote:SetPoint("TOPLEFT", 16, -44 - (#ns.HIGHLIGHT_LEVELS + 1) * LEVEL_ROW - 4)
+    boxNote:SetText("The bar shows the highest level you've reached.")
+    local boxDone = T:Button(box, "Done", 90, 22)
+    boxDone:SetPoint("BOTTOMRIGHT", -16, 14)
+    boxDone:SetScript("OnClick", function() box:Hide() end)
+    window:Hint(boxDone, "Back to the text settings.")
+    box.done = boxDone
+    shade.levelsButton:SetScript("OnClick", function()
+        dialog:Hide()
+        box:Show()
+        window:Refresh()
+    end)
+    box:SetScript("OnHide", function() dialog:Show() end)
+    shade:HookScript("OnHide", function() box:Hide() end)
+
+    -- The row's short list, lowest level first, and the box as saved.
+    function shade:RefreshLevels()
+        local high = ns.Get("prdHighlight") == true
+        local button = self.levelsButton
+        button:SetEnabled(high)
+        button.usable = high
+        button:SetAlpha(high and 1 or .35)
+        if not high then box:Hide() end
+        local on = {}
+        for _, keys in ipairs(ns.HIGHLIGHT_LEVELS) do
+            if ns.Get(keys.on) == true then
+                local key = ns.Get(keys.colour)
+                on[#on + 1] = { at = ns.Get(keys.at), name = key == ns.CUSTOM and ns.CUSTOM_NAME or ns.TIME_COLOUR_NAMES[key] or key }
+            end
+        end
+        table.sort(on, function(a, b) return a.at < b.at end)
+        local parts = {}
+        for _, level in ipairs(on) do parts[#parts + 1] = level.at .. "% " .. level.name end
+        self.levelsSummary:SetText(#parts > 0 and table.concat(parts, ", ") or "No levels on")
+        self.levelsSummary:SetAlpha(high and 1 or .5)
+        for i, keys in ipairs(ns.HIGHLIGHT_LEVELS) do
+            local row, lit = box.rows[i], ns.Get(keys.on) == true
+            row.on:SetChecked(lit)
+            row.at:Set(ns.Get(keys.at))
+            row.at:SetUsable(lit)
+            row.colour:Paint()
+            row.colour:SetAlpha(lit and 1 or .35)
+            row.glow:SetChecked(ns.Get(keys.glow) == true)
+            row.glow:SetUsable(lit)
+        end
+        box.full:SetChecked(ns.Get("prdHighFull") == true)
+    end
     -- Your power standing upright beside your bars (a player's idea;
     -- Resource.lua), which side of them and how wide, greyed until ticked.
     local function Vertical()
@@ -909,8 +1058,7 @@ local function TextPanel(window)
         ns.Set("prdVertical", self:GetChecked() and true or false)
         Vertical()
     end)
-    window:Hint(shade.vertical, "Your power as a bar of its own, standing beside your bars and filling from the bottom. The display's"
-        .. " own power bar stays unless you tick Hide the flat bar.")
+    window:Hint(shade.vertical, "Your power as an upright bar beside your bars. Tick Hide the flat bar to hide the display's own.")
     local sideLabel = T:Text(dialog, "GameFontHighlight")
     sideLabel:SetText("Side")
     local sideItems = {}
@@ -932,7 +1080,7 @@ local function TextPanel(window)
     end, 50)
     window:Hint(shade.vertWidth, function()
         if not ns.Get("prdVertical") then return VERT_OFF end
-        return "How wide the vertical power bar is. It's as tall as your bars stacked on the Layout page (the display alone without them)."
+        return "How wide the vertical power bar is. It's as tall as your stacked bars."
     end)
     rows[#rows + 1] = { key = "prdVertSide", pills = shade.vertSide,
         parts = { { shade.vertical, 16, -2 }, { sideLabel, 170, -4 }, { shade.vertSide, 205, 0 }, { shade.vertWidth, 334, 0 } } }
@@ -958,19 +1106,20 @@ local function TextPanel(window)
     end)
     window:Hint(shade.hideFlat, function()
         if not ns.Get("prdVertical") then return VERT_OFF end
-        return "Your display's own power bar goes out of sight while the vertical power bar is on, so you see your power once."
-            .. " Its space under your health stays."
+        return "Hides the display's own power bar while the vertical power bar is on. Its space stays."
     end)
     rows[#rows + 1] = { parts = { { shade.hideFlat, 16, -2 }, { shade.vertHeight, 334, 0 } } }
     shade.rows, shade.fonts = rows, fonts.pills
 
+    -- The note beside Done rather than over it (9 Dec 2026: Highlight power's
+    -- row would otherwise leave the fullest panel taller than the window).
     local note = T:Text(dialog, "GameFontHighlightSmall", T.MUTED)
-    note:SetWidth(PANEL_WIDTH - 32)
+    note:SetWidth(PANEL_WIDTH - 32 - 100)
     note:SetText(TEXT_NOTE)
     local done = T:Button(dialog, "Done", 90, 22)
     done:SetPoint("BOTTOMRIGHT", -16, 14)
     done:SetScript("OnClick", function() shade:Hide() end)
-    window:Hint(done, "Close this panel. Every choice is kept as you make it.")
+    window:Hint(done, "Close this panel.")
     shade.done = done
     window:HookScript("OnHide", function() shade:Hide() end)
 
@@ -1003,6 +1152,8 @@ local function TextPanel(window)
         shade.byAmount:SetChecked(ns.Get("prdByAmount") == true)
         shade.queued:SetChecked(ns.Get("prdQueued") == true)
         shade.queuedSpell:SetChecked(ns.Get("queuedSpell") == true)
+        shade.highlight:SetChecked(ns.Get("prdHighlight") == true)
+        shade:RefreshLevels()
         local upright = ns.Get("prdVertical") == true
         shade.vertical:SetChecked(upright)
         shade.vertWidth:Set(ns.Get("prdVertWidth"))
@@ -1014,8 +1165,9 @@ local function TextPanel(window)
         shade.hideFlat:SetUsable(upright)
         fonts.pills.buttons[1].label:SetFontObject(ns.Style:SampleFont(ns.Get("font")))
         note:ClearAllPoints()
-        note:SetPoint("TOPLEFT", 16, y - 4)
-        dialog:SetHeight(math.ceil(-y + 4 + (note:GetStringHeight() or 24) + 10 + 22 + 14))
+        local noteHeight = math.max(22, note:GetStringHeight() or 24)
+        note:SetPoint("LEFT", dialog, "TOPLEFT", 16, y - 2 - noteHeight / 2)
+        dialog:SetHeight(math.ceil(-y + 2 + noteHeight + 14))
         local texture = ns.Style:BarTexture()
         for kind, bar in pairs(preview) do
             local look = SAMPLE_BARS[kind]
@@ -1048,11 +1200,11 @@ end
 -- Defaults leaves it as it is.
 -- Like the Health and power text panel, its shade leaves the footer clear.
 -- Made the first time it opens.
--- (rows: how many rows of choices there are, Key press glow's the seventh; the note goes under them.)
-local DETAIL = { width = 540, at = 110, row = 25, rows = 8, icon = 40, gap = 14, tray = { 38, 64 } }
+-- (rows: how many rows of choices there are, Key press glow's the ninth; the note goes under them.)
+local DETAIL = { width = 540, at = 110, row = 25, rows = 10, icon = 40, gap = 14, tray = { 38, 64 } }
 local DETAIL_TIMES = { 9, 15, 24, 40 } -- each preview icon's cooldown, in seconds, round and round
-local DETAIL_NOTE = "On your bars, and on Blizzard's icons while Apply this look to the Cooldown Manager is on"
-    .. " (Icons and Key press glow: your bars only). Changes show at once."
+local DETAIL_NOTE = "On your bars, and on Blizzard's icons with Apply this look to the Cooldown Manager on."
+    .. " Icons and Key press glow affect your bars only."
 
 -- The preview: four icons in a row, each with a cooldown of the addon's
 -- own going round, its key on it as on your bars.
@@ -1157,7 +1309,7 @@ local function SwipeRow(window, dialog, Changed)
         ns.Set("swipeSeeThrough", value)
         Changed()
     end)
-    window:Hint(seeThrough, "How much of each icon shows through the swipe: 30% as it's always been, 100% no swipe at all.")
+    window:Hint(seeThrough, "How much of each icon shows through the swipe. 30% is the default, 100% is no swipe.")
     return colour, seeThrough
 end
 
@@ -1167,8 +1319,7 @@ local function CountdownRows(window, dialog, Changed)
         ns.Set("countdownSize", value)
         Changed()
     end)
-    window:Hint(size, "How big the countdown's numbers are: 100% is about half the icon, as it's always been. In the middle they"
-        .. " still move clear of a keybind.")
+    window:Hint(size, "How big the countdown's numbers are. 100% is about half the icon, the default.")
     local colourLabel = DetailLabel(dialog, "Colour")
     local colour = DetailColour(window, dialog, "countdownColour", ns.COUNT_COLOUR_KEYS, ns.CountColour, ns.COUNT_COLOUR_NAMES,
         "The colour of the countdown's numbers. Click for the colours.", " for the countdown's numbers.", Changed)
@@ -1179,7 +1330,7 @@ local function CountdownRows(window, dialog, Changed)
         Changed()
     end)
     for _, button in ipairs(spot.buttons) do
-        window:Hint(button, button.key == "CENTER" and "The countdown in the middle of each icon, as it's always been."
+        window:Hint(button, button.key == "CENTER" and "The countdown in the middle of each icon, the default."
             or ("The countdown at the " .. ns.COUNTDOWN_SPOT_NAMES[button.key]:lower() .. " of each icon. It can sit over a keybind"
                 .. " or a count in the same spot."))
     end
@@ -1191,7 +1342,7 @@ local function CountdownRows(window, dialog, Changed)
         Changed()
     end)
     for _, button in ipairs(format.buttons) do
-        window:Hint(button, button.key == "game" and "The countdown as the game writes it, like 2:52, as it's always been."
+        window:Hint(button, button.key == "game" and "The countdown as the game writes it, like 2:52. The default."
             or "Whole minutes, then seconds under a minute: 3m, 2m, 1m, then 59s. On your bars and Blizzard's icons.")
     end
     -- Its outline (a player's idea): thick as always, thin, or none.
@@ -1202,9 +1353,9 @@ local function CountdownRows(window, dialog, Changed)
         Changed()
     end)
     local OUTLINE_HINTS = {
-        thick = "A heavier outline on bigger numbers, as it's always been.",
+        thick = "A heavier outline on bigger numbers, the default.",
         thin = "A light outline at every size, for softer numbers.",
-        none = "No outline, just a soft shadow behind the numbers.",
+        none = "No outline, only a soft shadow behind the numbers.",
     }
     for _, button in ipairs(outline.buttons) do window:Hint(button, OUTLINE_HINTS[button.key]) end
     return size, colourLabel, colour, spot, format, outline
@@ -1220,7 +1371,7 @@ local function IconsRow(window, dialog, Changed)
         Changed()
     end)
     for _, button in ipairs(style.buttons) do
-        window:Hint(button, button.key == "square" and "Square icons with no frame, as your bars have always looked."
+        window:Hint(button, button.key == "square" and "Square icons with no frame, the default."
             or ("Your bars' icons drawn like Blizzard's Cooldown Manager: rounded, in its frame, with its swipe and range"
                 .. " shadow. Its own rows sit 4 closer."))
     end
@@ -1233,8 +1384,7 @@ local function EdgeRow(window, dialog, Changed)
         ns.Set("swipeEdge", self:GetChecked())
         Changed()
     end)
-    window:Hint(tick, "A bright line along the edge of the swipe as it goes round, on every icon. Off, your bars have none and"
-        .. " Blizzard's icons keep their own.")
+    window:Hint(tick, "A bright line along the edge of the swipe as it goes round. Off, Blizzard's icons keep their own.")
     -- The game's own line shown in the pop-up as a pale gold, for the line it
     -- draws untinted.
     local colour = DetailColour(window, dialog, "edgeColour", ns.EDGE_COLOUR_KEYS, function(key)
@@ -1258,8 +1408,7 @@ local function PressRow(window, dialog)
         if ns.Bars then ns.Bars:ApplyKeyPress() end
         window:Refresh()
     end)
-    window:Hint(tick, "A gold border on an icon on your Cooldowns and Utility bars while you hold down the key that casts it,"
-        .. " as your action bars show a held button.")
+    window:Hint(tick, "A gold border on a Cooldowns or Utility icon while you hold its key, like a held action button.")
     return tick
 end
 
@@ -1271,9 +1420,132 @@ local function TotemRow(window, dialog)
         if ns.IconAuras then ns.IconAuras:ApplyTotems() end
         window:Refresh()
     end)
-    window:Hint(tick, "A totem's icon on your Cooldowns and Utility bars shows the time its totem has left while it stands,"
-        .. " the 5 minute ones too.")
+    window:Hint(tick, "Totem icons on your Cooldowns and Utility bars show the totem's time left while it stands.")
     return tick
+end
+
+-- Colour by time left on every countdown, and Decimals (Zalik's ask, 8 Dec
+-- 2026): the tick, then the first colour, the first time, the middle
+-- colour, the second time and the last colour, left to right as a countdown
+-- runs down, as a spell's own box has them (BarPage.lua PanelTime); a
+-- spell's own colours and Warn at win. Then a slider for tenths of a second
+-- near the end (2.3), Off at 0. row.tick, row.parts, row.decimals;
+-- row:Refresh() shows them as kept.
+local TIME_ALL = { swatch = 20, arrow = 12, slider = 104, gap = 6, tick = 32 }
+local TIME_ALL_KEYS = { "timeAllFirst", "timeAllSecond", "timeAllAbove", "timeAllMiddle", "timeAllLast" }
+local function TimeAllRow(window, dialog, Changed)
+    local row = {}
+    local function Now()
+        local now = {}
+        for i, key in ipairs(TIME_ALL_KEYS) do now[i] = ns.Get(key) end
+        return now
+    end
+    local function On() return ns.Get("timeAll") == true end
+    row.tick = T:Check(dialog, "", function(self)
+        ns.Set("timeAll", self:GetChecked())
+        Changed()
+    end)
+    window:Hint(row.tick, "Countdowns change colour at the two times beside this. A spell's own Colour by time left or Warn at wins.")
+    local function Colour(at, about, note)
+        local key = TIME_ALL_KEYS[at]
+        local choice = ns.ColourChoice(window, dialog, TIME_ALL.swatch, {
+            keys = ns.TIME_COLOUR_KEYS,
+            colourOf = ns.TimeColour,
+            chosen = function()
+                local kept = ns.Get(key)
+                return ns.TIME_COLOURS[kept] and kept or ns.CUSTOM
+            end,
+            shown = function() return ns.TimeColour(ns.Get(key)) end,
+            pick = function(picked)
+                ns.Set(key, picked)
+                Changed()
+            end,
+            note = function(picked) return ns.TIME_COLOUR_NAMES[picked] .. note end,
+            about = function() return about end,
+            custom = function()
+                local kept = ns.Get(key)
+                return ns.TIME_COLOURS[kept] and "" or tostring(kept):sub(2)
+            end,
+            setCustom = function(hex)
+                ns.Set(key, "#" .. hex)
+                Changed()
+            end,
+            restore = function(picked, hex)
+                if picked == ns.CUSTOM then picked = ns.Hex(hex) and ("#" .. ns.Hex(hex)) or ns.DEFAULTS[key] end
+                ns.Set(key, picked)
+                Changed()
+            end,
+        })
+        choice:SetMotionScriptsWhileDisabled(true)
+        return choice
+    end
+    -- A time's slider in whole seconds ("10s"): the first stops a second over
+    -- the second, the second a second under the first.
+    local function Step(at, about)
+        local slider = T:Slider(dialog, "", ns.TIME_STEP, 1, TIME_ALL.slider, function(value)
+            local now = Now()
+            if at == 1 and value <= now[2] then value = math.min(ns.TIME_STEP[2], now[2] + 1) end
+            if at == 2 and value >= now[1] then value = math.max(ns.TIME_STEP[1], now[1] - 1) end
+            ns.Set(TIME_ALL_KEYS[at], value)
+            Changed()
+        end, 0)
+        slider.value:SetWidth(30)
+        local set = slider.Set
+        function slider:Set(value)
+            set(self, value)
+            self.value:SetText(value .. "s")
+        end
+        window:Hint(slider, function() return about(Now()) end)
+        return slider
+    end
+    row.parts = {
+        Colour(3, "Every countdown's colour above the first time. Click for the colours.", " above the first time."),
+        Step(1, function(now) return ("The first time: under %ds left a countdown turns to the middle colour."):format(now[1]) end),
+        Colour(4, "Every countdown's colour from the first time down to the second. Click for the colours.",
+            " from the first time down to the second."),
+        Step(2, function(now) return ("The second time: under %ds left a countdown takes the last colour, to the end."):format(now[2]) end),
+        Colour(5, "Every countdown's colour under the second time, to the end. Click for the colours.",
+            " under the second time, to the end."),
+    }
+    -- Decimals: tenths of a second under this many seconds, Off at 0.
+    row.decimals = T:Slider(dialog, "", ns.COUNTDOWN_DECIMALS, 1, 160, function(value)
+        ns.Set("countdownDecimals", value)
+        Changed()
+    end, 0)
+    row.decimals.value:SetWidth(30)
+    local set = row.decimals.Set
+    function row.decimals:Set(value)
+        set(self, value)
+        self.value:SetText(value == 0 and "Off" or (value .. "s"))
+    end
+    window:Hint(row.decimals, "Tenths of a second near the end, like 2.3, below the time picked. 0 turns it off.")
+    -- Placed on two rows by At(region, x, row, down): the colours on line, Decimals on the next.
+    function row:Place(At, line)
+        At(self.tick, DETAIL.at, line, 2)
+        local x = DETAIL.at + TIME_ALL.tick
+        for i, part in ipairs(self.parts) do
+            At(part, x, line)
+            x = x + (i % 2 == 1 and TIME_ALL.swatch + TIME_ALL.arrow or TIME_ALL.slider) + TIME_ALL.gap
+        end
+        At(self.decimals, DETAIL.at, line + 1)
+    end
+    function row:Refresh()
+        local on, now = On(), Now()
+        self.tick:SetChecked(on)
+        self.parts[2]:Set(now[1])
+        self.parts[4]:Set(now[2])
+        for i, part in ipairs(self.parts) do
+            if i % 2 == 0 then
+                part:SetUsable(on)
+            else
+                part:Paint()
+                part:SetEnabled(on)
+                part:SetAlpha(on and 1 or .35)
+            end
+        end
+        self.decimals:Set(ns.Get("countdownDecimals"))
+    end
+    return row
 end
 
 local function IconPanel(window)
@@ -1323,7 +1595,7 @@ local function IconPanel(window)
     At(colourLabel, DETAIL.at + 248, 2, 4)
     At(countdownColour, DETAIL.at + 298, 2)
     -- The countdown's own two rows under it, their labels set in and quieter.
-    for row, label in ipairs({ "Spot", "Text", "Outline" }) do
+    for row, label in ipairs({ "Spot", "Text", "Outline", "Colours", "Decimals" }) do
         local text = DetailLabel(dialog, label)
         text:SetTextColor(T.MUTED[1], T.MUTED[2], T.MUTED[3])
         At(text, 28, row + 2, 4)
@@ -1331,21 +1603,23 @@ local function IconPanel(window)
     At(spot, DETAIL.at, 3)
     At(format, DETAIL.at, 4)
     At(outline, DETAIL.at, 5)
+    local timeAll = TimeAllRow(window, dialog, Changed)
+    timeAll:Place(At, 6)
+    shade.timeAll = timeAll
     local edge, edgeColour = EdgeRow(window, dialog, Changed)
-    At(edge, 16, 6, 2)
-    At(edgeColour, DETAIL.at, 6)
+    At(edge, 16, 8, 2)
+    At(edgeColour, DETAIL.at, 8)
     -- Big stacks in the middle beside it (Style.lua, a player's idea): buff icons only.
     local stacks = T:Check(dialog, "Big stacks in the middle", function(self)
         ns.Set("bigStacks", self:GetChecked())
         Changed()
     end)
-    window:Hint(stacks, "Buff icons show their stack count big in the middle and the countdown small at the bottom, or in"
-        .. " the Spot picked. Not on Cooldowns or Utility icons.")
-    At(stacks, DETAIL.at + 140, 6, 2)
+    window:Hint(stacks, "Big stack count in the middle of buff icons, small countdown at the bottom. Not on Cooldowns or Utility.")
+    At(stacks, DETAIL.at + 140, 8, 2)
     local press = PressRow(window, dialog)
-    At(press, 16, 7, 2)
+    At(press, 16, 9, 2)
     local totem = TotemRow(window, dialog)
-    At(totem, DETAIL.at + 140, 7, 2)
+    At(totem, DETAIL.at + 140, 9, 2)
     shade.swipeColour, shade.seeThrough, shade.size, shade.countdownColour = swipeColour, seeThrough, size, countdownColour
     shade.spot, shade.format, shade.edge, shade.edgeColour, shade.outline = spot, format, edge, edgeColour, outline
     shade.iconStyle, shade.press, shade.totem, shade.stacks = iconStyle, press, totem, stacks
@@ -1357,7 +1631,7 @@ local function IconPanel(window)
     local done = T:Button(dialog, "Done", 90, 22)
     done:SetPoint("BOTTOMRIGHT", -16, 14)
     done:SetScript("OnClick", function() shade:Hide() end)
-    window:Hint(done, "Close this panel. Every choice is kept as you make it.")
+    window:Hint(done, "Close this panel.")
     local defaults = T:Button(dialog, "Defaults", 90, 22)
     defaults:SetPoint("RIGHT", done, "LEFT", -6, 0)
     defaults:SetScript("OnClick", function()
@@ -1366,8 +1640,7 @@ local function IconPanel(window)
         end)
         Changed()
     end)
-    window:Hint(defaults, "Every detail here back as the icons always looked: square, a 70% black swipe, white numbers in the"
-        .. " middle, no edge line. A custom colour is kept; Key press glow stays.")
+    window:Hint(defaults, "Puts everything here back to the default look. Your custom colour and Key press glow stay.")
     shade.done, shade.defaults = done, defaults
     window:HookScript("OnHide", function() shade:Hide() end)
     -- Tall enough for the note's lines: sized as it's made, and again each
@@ -1392,6 +1665,7 @@ local function IconPanel(window)
         spot:SetSelected(ns.Get("countdownSpot"))
         format:SetSelected(ns.Get("countdownFormat"))
         outline:SetSelected(ns.Get("countdownOutline"))
+        shade.timeAll:Refresh()
         press:SetChecked(ns.Get("keyPressGlow"))
         totem:SetChecked(ns.Get("totemTime"))
         stacks:SetChecked(ns.Get("bigStacks"))
@@ -1675,7 +1949,7 @@ local function PresetsPanel(window)
     local done = T:Button(dialog, "Done", 80, 22)
     done:SetPoint("BOTTOMRIGHT", -16, 14)
     done:SetScript("OnClick", function() shade:Hide() end)
-    window:Hint(done, "Close this panel. A look you haven't applied goes, and yours comes back.")
+    window:Hint(done, "Close this panel without applying the look.")
     local undo = T:Button(dialog, "Undo", 80, 22)
     undo:SetPoint("RIGHT", done, "LEFT", -6, 0)
     undo:SetScript("OnClick", function()
@@ -1756,8 +2030,7 @@ local function TextRow(window, Choice, x)
         window.textPanel = window.textPanel or TextPanel(window)
         window.textPanel:Open()
     end)
-    window:Hint(setUp, "Where the text goes on each bar, what it shows, and its size and font, with a preview."
-        .. " Also Colour by amount, Show queued swing cost and Vertical power bar.")
+    window:Hint(setUp, "Your bars' text, with a preview. Also Colour by amount, Show queued swing cost and Vertical power bar.")
     window.prdText, window.prdTextSetUp = tick, setUp
     local row = {}
     function row:Refresh()
@@ -1866,7 +2139,7 @@ local function BuildLook(window, page, width)
         window.presetsPanel = window.presetsPanel or PresetsPanel(window)
         window.presetsPanel:Open()
     end)
-    window:Hint(presets, "A look in one click for everything here, your text and your cast bar, and what to switch on with it.")
+    window:Hint(presets, "One-click looks for this page, your text and your cast bar.")
     window.presets = presets
     local off = T:Text(page, "GameFontHighlightSmall", T.WARN)
     off:SetPoint("LEFT", title, "RIGHT", 10, 0)
@@ -1935,8 +2208,8 @@ local function BuildLook(window, page, width)
         window.iconPanel = window.iconPanel or IconPanel(window)
         window.iconPanel:Open()
     end)
-    window:Hint(details, "The swipe's colour and see-through, the countdown's size, colour and spot, and an edge line on your"
-        .. " icons and Blizzard's, plus your icons' shape and Key press glow.")
+    window:Hint(details, "Swipe colour, countdown size, colour and spot, edge line, icon shape and Key press glow,"
+        .. " on your icons and Blizzard's.")
     window.iconDetails = details
 
     -- The choices: the design and colour, then what the look applies to.
@@ -2040,8 +2313,8 @@ local function BuildLook(window, page, width)
         window.comboSetUp = window.comboSetUp or (ns.ComboSetUp and ns.ComboSetUp(window))
         if window.comboSetUp then window.comboSetUp:Toggle(self) end
     end)
-    window:Hint(window.comboSetUpButton, "How tall the combo points are, and whether they go under or over the display or stand"
-        .. " in a column beside your bars.")
+    window:Hint(window.comboSetUpButton, "Combo point height, and whether they sit under or over the display or in a column"
+        .. " beside your bars.")
     -- Beside Combo points' Set up, under the druids' energy tick (a player's idea).
     local hideSpent = Choice("Hide spent flash", "prdHideSpent", -182,
         "The fading flash on your power bar after you spend energy, rage or mana: hidden, so the bar drops straight away.",
@@ -2193,8 +2466,7 @@ local function BuildLook(window, page, width)
     local thick = Choice("Thick edges", "thickEdges", -160,
         "A 2px black edge round your bars instead of 1px (in their own colour for Outline). Your cast bar, swing timer, combo"
         .. " points, resource display and Tracked Bars, and the icons beside them.", Reshade, FACES_X + DARK_LABEL)
-    window:Hint(darkness, "How dark the empty part of your bars is: 0 as it's always been, 100 solid black, with Glass's shine"
-        .. " kept to the fill. Your cast bar, swing timer, combo points, resource display and Tracked Bars.")
+    window:Hint(darkness, "How dark the empty part of all your bars is. 0 is the default, 100 is solid black.")
     window.darkness, window.thickEdges = darkness, thick
     local textRow = TextRow(window, Choice, KEYS_X)
 
@@ -2319,9 +2591,9 @@ local function BuildLook(window, page, width)
     glowLabel:SetText("Ready glow")
     readyGlow.label = glowLabel
     local GLOW_NOTES = {
-        proc = "Blizzard's proc glow, as on your action bars, round a ready ability like Overpower, Riposte or Mongoose Bite on your own bars.",
-        edge = "A plain gold edge just inside the icon of a ready ability like Overpower, Riposte or Mongoose Bite on your own bars.",
-        off = "No ready glow on your own bars. A spell's own glows (Glow while active, Glow for more procs) still show.",
+        proc = "Blizzard's proc glow, as on your action bars, round a ready ability like Overpower on your own bars.",
+        edge = "A plain gold edge inside the icon of a ready ability like Overpower, on your own bars.",
+        off = "No ready glow on your own bars. Glow while active and Glow for more procs still show.",
     }
     for _, button in ipairs(readyGlow.buttons) do window:Hint(button, GLOW_NOTES[button.key]) end
     -- The label and its choices as one part, for the tour to outline.
@@ -2351,7 +2623,7 @@ local function BuildLook(window, page, width)
             return "Blizzard's Cooldown Manager is off.", "Turn on", TurnOnManager, "Switch Blizzard's Cooldown Manager on."
         end
         if #spells == 0 then
-            return "Blizzard's Tracked Bars (buffs shown as timer bars) will be listed here to colour once you set some up in Blizzard's Cooldown Settings. Not using them? Nothing to do here."
+            return "Once you set up Tracked Bars in Blizzard's Cooldown Settings, they're listed here to colour."
         end
     end
 
@@ -2761,7 +3033,7 @@ local function BuildGeneral(window, page)
         window:Refresh()
     end)
     bars:SetPoint("TOPLEFT", 16, -36)
-    window:Hint(bars, "Your own Cooldowns, Utility, Buffs and Debuffs bars, in place of Blizzard's Cooldown Manager, which goes off as they come on. Off, none of them show.")
+    window:Hint(bars, "Your own Cooldowns, Utility, Buffs and Debuffs bars, in place of Blizzard's Cooldown Manager.")
     window.useBars = bars
     -- Beside it (a player's idea, on by default): on the Buffs and Debuffs
     -- bars, one family's spells side by side are one icon, and one added goes
@@ -2773,8 +3045,7 @@ local function BuildGeneral(window, page)
         window:Refresh()
     end)
     families:SetPoint("TOPLEFT", 260, -36)
-    window:Hint(families, "Only one Seal, Aura or Aspect, or Curse, Bane, Sting or Judgement, can be up, so side by side"
-        .. " they're one icon on Buffs and Debuffs.")
+    window:Hint(families, "Side-by-side Seals, Auras, Aspects, Curses, Banes, Stings or Judgements share one icon, as only one can be up.")
     window.groupFamilies = families
     -- Under them (a player's idea, off unless ticked): out of combat, bars
     -- set to Fade or Hide stay that way with an enemy targeted.
@@ -2783,8 +3054,7 @@ local function BuildGeneral(window, page)
         B:UpdateShown()
     end)
     ignoreTarget:SetPoint("TOPLEFT", 16, -58)
-    window:Hint(ignoreTarget, "Out of combat, bars set to Fade or Hide stay faded or hidden with an enemy targeted."
-        .. " They still come back in combat.")
+    window:Hint(ignoreTarget, "Out of combat, bars set to Fade or Hide stay that way with an enemy targeted.")
     window.oocIgnoreTarget = ignoreTarget
     -- Beside it, for hunters, warriors and rogues (off unless ticked): out
     -- of ammo, the best arrows or shot in your bags go in (Spells.lua).
@@ -2793,8 +3063,7 @@ local function BuildGeneral(window, page)
         ns.Spells:ApplyAmmoSwap()
     end)
     ammoSwap:SetPoint("TOPLEFT", 260, -58)
-    window:Hint(ammoSwap, "Out of ammo, the best arrows or shot in your bags go in."
-        .. " Out of a fight only: run out in one and it swaps as it ends.")
+    window:Hint(ammoSwap, "Loads the best arrows or shot from your bags when you run out. In combat, it waits until the fight ends.")
     window.ammoSwap = ammoSwap
     Detail(page, "Cooldowns, Utility, Buffs and Debuffs bars of your own, set up on the left. Move and arrange them on the Layout page.", 34, -78)
 
@@ -2810,7 +3079,7 @@ local function BuildGeneral(window, page)
         if ns.MinimapButton then ns.MinimapButton:SetFree(self:GetChecked()) end
     end)
     free:SetPoint("TOPLEFT", 260, -138)
-    window:Hint(free, "Drag the button anywhere on the screen, not just round the minimap. It shows even with the minimap hidden.")
+    window:Hint(free, "Drag the button anywhere on screen. It shows even with the minimap hidden.")
     window.minimapFree = free
     Detail(page, "Click it for these settings, right-click for What's new, and drag it round the minimap, or anywhere while it's free-floating.",
         34, -158)
@@ -2842,8 +3111,7 @@ local function BuildGeneral(window, page)
         ns.Set("updateNotice", self:GetChecked())
     end)
     updates:SetPoint("TOPLEFT", 16, -218)
-    window:Hint(updates, "A line in chat, once a session, when a newer version is out. It uses a hidden chat channel,"
-        .. " which takes one of your chat channel slots.")
+    window:Hint(updates, "A chat line once a session when a newer version is out. Uses one of your chat channel slots.")
     window.updateNotice = updates
     local noNews = T:Check(page, "No What's new pop-up", function(self)
         ns.Set("noWhatsNew", self:GetChecked())
@@ -2936,8 +3204,7 @@ end
 -- What each page is for, in the footer on hover.
 local NAV_NOTES = {
     presets = "Ready-made setups for every spec, and setups other players share, on squirtsaddons.com.",
-    look ="Blizzard's Cooldown Manager and your resource display restyled: bar designs, borders, shadows, keybinds, font, textures,"
-        .. " health and power text, ready glow and the accent.",
+    look ="Restyle Blizzard's Cooldown Manager and your resource display: designs, borders, fonts, text and glows.",
     layout = "One-click layouts that stack your bars around your Personal Resource Display.",
     cast = "Your own cast bar and a swing timer, under your Personal Resource Display.",
     general = "Your bars on or off, the minimap button, the window's size, update notices, the tour, the Discord and EraUI.",
@@ -3083,7 +3350,7 @@ local function PlusLine(window, nav, kind)
         -- (Its "2" is a second bar of the kind, its "3" a third.)
         local nth = extra == ns.EXTRAS_OF[kind][2] and "third" or "second"
         return "Adds " .. ns.BAR_NAMES[extra] .. ": a " .. nth .. " " .. ns.BAR_NAMES[kind] .. " bar with its own spells, size,"
-            .. " options and Layout row, say to keep one spell apart from the rest."
+            .. " options and Layout row."
     end)
     return line
 end
@@ -3692,7 +3959,7 @@ local function BuildWindow()
     window.close = header.close
     window.header = header
     BuildFooter(window)
-    window:Hint(header.close, "Close the window. Escape closes it too. The minimap button, Options > AddOns or /ccm opens it again.")
+    window:Hint(header.close, "Close the window. The minimap button or /ccm opens it again.")
     BuildHelp(window, header)
     BuildSmall(window, header)
     BuildConfirm(window)

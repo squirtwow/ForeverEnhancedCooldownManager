@@ -10,6 +10,26 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.13.0",
+        sections = {
+            { "Added", {
+                "Highlight power: your power bar changes colour at levels you pick, like 25, 50 and 80. Look page, Health and power text, Set up, then Levels.",
+                "Melee weaving: your melee swing and Auto Shot on one bar under your cast bar, with Auto Shot's wind-up in red. Cast bar page, under Swing timer.",
+                "Hide when: No attackable target and Target out of range.",
+                "Countdowns can change colour as they run out, and show tenths near the end: Look page, Icon details.",
+                "New font: Accidental Presidency.",
+            } },
+            { "Changed", {
+                "Shorter, clearer hover hints.",
+            } },
+            { "Fixed", {
+                "No more \"forbidden object\" errors from the Buffs bar in battlegrounds (some still got through).",
+                "Pet abilities like Devour Magic can be added to bars by name.",
+                "Spell data updated for the latest patch, including Boot Knife's new buff.",
+            } },
+        },
+    },
+    {
         version = "1.12.2",
         sections = {
             { "Added", {

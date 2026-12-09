@@ -47,8 +47,8 @@ local TICK_AT_MORE = {
     BOTTOMRIGHT = " Bottom right is where stacks show, so the two can overlap.",
     CENTER = " The centre is the countdown's: untick Show countdown numbers to keep it clear.",
 }
-local TICK_FROM_NOTE = "1 as the debuff lands, 2 after its first tick, like stacks. Unticked, it counts the ticks so far, from 0."
-local TICK_EDGE_NOTE = "Centres the count on the icon's edge at its spot, half outside, so it covers less of the icon. Not for the centre."
+local TICK_FROM_NOTE = "Starts at 1 as the debuff lands, like stacks. Unticked, it starts at 0."
+local TICK_EDGE_NOTE = "Puts the count half outside the icon's edge so it covers less. Not for the centre spot."
 -- What Show only when I can't afford it (a player's idea) leaves greyed says.
 local SHORT_NOTE = "Not with Show only when I can't afford it: an icon there shows in full or not at all."
 -- And for what would show over its hidden icons (buff and debuff time, procs).
@@ -96,7 +96,7 @@ local function GlowNote(bar, name)
     if debuff then
         return "Its icon glows while it's missing from an enemy you target, like a Judgement that fell off."
     end
-    return "Its icon glows while it's missing, so you see to recast it, like a Seal that fell off."
+    return "Its icon glows while the buff is missing, like a Seal that fell off."
 end
 
 -- (bar: the Buffs bar whose page or panel it's on: Buffs 2 has its own.)
@@ -104,15 +104,14 @@ local function OnlyNote(bar)
     if ns.BarData(bar or "buff").onlyMissing then
         return "Not needed with Only show missing, which already shows every buff only while it's missing."
     end
-    return "Shows this buff only while it's missing from you, so you see to recast it. The game hides your buffs"
-        .. " from addons in a fight, so changes then show once it ends."
+    return "Shows this buff only while it's missing. Changes in combat show once the fight ends."
 end
 
 -- Glow while active, in a buff's own panel: what it does, or why it can't.
 local function ActiveNote(bar, name)
     local B = ns.Bars
     if ns.BAR_KIND[bar] == "debuff" then
-        return "Its icon glows while the debuff is on your target, like a proc, so you can't miss it."
+        return "Its icon glows while the debuff is on your target, like a proc."
     end
     if name and not B:ActiveUsable(bar, name) then
         if ns.BarData(bar).onlyMissing then
@@ -123,7 +122,7 @@ local function ActiveNote(bar, name)
         end
         return "Not for a weapon enchant: only a buff's icon can glow while it's up."
     end
-    return "Its icon glows while the buff is on you, like a proc, so you can't miss it. Best for short procs."
+    return "Its icon glows while the buff is on you, like a proc. Best for short procs."
 end
 
 local function TicksNote(bar, name, label)
@@ -140,16 +139,14 @@ local function TicksNote(bar, name, label)
         -- An icon left out of the times (Cooldown only) has no debuff time
         -- to count along with.
         if name and B:CooldownOnly(bar, name) then
-            return "Not with Cooldown only: the count shows while this icon shows its debuff's time, and Cooldown only leaves that out."
+            return "Not with Cooldown only: the count needs the debuff's time, which Cooldown only leaves out."
         end
         -- A trap showing the trap last laid still counts (and times) its own
         -- trap's debuff alone, whichever trap's picture it shows.
         if name and B:ShowsLastTrap(bar, name) then
-            return "Counts " .. (label or name) .. "'s ticks alone, " .. seconds .. ", while its debuff's time shows on this icon:"
-                .. " not another trap's, though the icon shows the one you laid last."
+            return "Counts only " .. (label or name) .. "'s ticks, " .. seconds .. ", even when the icon shows another trap."
         end
-        return "While this icon shows its debuff's time on your target, counts its ticks there, " .. every
-            .. ", starting again when you reapply it."
+        return "Counts its ticks, " .. every .. ", while this icon shows the debuff's time. Resets when you reapply it."
     end
     local clash = name and B:TickClash(bar, name)
     local found = clash and ns.Spells:Find(clash)
@@ -169,8 +166,7 @@ local function CoolNote(bar)
     if data.onlyShort or not data.showAuras then
         return "This bar shows no buff or debuff time, so this icon shows its cooldown already."
     end
-    return "Shows this spell's cooldown, not its buff or debuff time, so a longer debuff can't cover it. The rest of the bar"
-        .. " shows theirs. A change in a fight shows once it ends."
+    return "Shows this spell's cooldown, not its buff or debuff time. A change in combat shows once the fight ends."
 end
 
 -- Settings per spell ---------------------------------------------------------------
@@ -286,8 +282,7 @@ local function PanelSize(window, dialog, shade, Changed)
     end
     window:Hint(size, function()
         if not own:GetChecked() then return "Tick Its own first: until then it's Icon details' Size." end
-        return "How big this spell's countdown is: 100% is about half the icon. In the middle it still moves clear of a"
-            .. " keybind."
+        return "How big this spell's countdown is. 100% is about half the icon."
     end)
     return own, size
 end
@@ -298,8 +293,7 @@ end
 -- both are greyed, saying why: the game draws those icons, all one size.
 local function PackedNote(bar)
     local word = ns.AURA_BARS[bar] and ns.AURA_BARS[bar].word or "buff"
-    return "This bar is packed: the game lays its icons out at one size. Tick Show missing " .. word
-        .. "s greyed to give each its own spot, then its own size."
+    return "Icons on this bar share one size. Tick Show missing " .. word .. "s greyed to size each one."
 end
 ns.PackedSizeNote = PackedNote -- the Layout page's icon size box says the same
 
@@ -369,7 +363,7 @@ local function PanelTicks(window, dialog, shade, Changed)
         B:SetHandOthers(shade.bar, shade.name, self:GetChecked())
         Changed()
     end)
-    window:Hint(others, "Only lights for an oil, a sharpening stone or a scroll's imbue, never your own Spellstone, poison or shaman weapon, so those can't hide a missing oil.")
+    window:Hint(others, "Lights only for oils, sharpening stones and scroll imbues, not Spellstone, poisons or shaman weapon buffs.")
     -- Show the trap I last laid: a trap's alone, on Cooldowns or Utility
     -- (Squirt, 15 Nov 2026).
     local trap = T:Check(dialog, "Show the trap I last laid", function(self)
@@ -383,8 +377,7 @@ local function PanelTicks(window, dialog, shade, Changed)
         B:SetAnyStance(self:GetChecked())
         Changed()
     end)
-    window:Hint(stance, "Overpower lights up after your target dodges in Berserker or Defensive Stance too,"
-        .. " so you can switch to Battle Stance and use it.")
+    window:Hint(stance, "Overpower lights up after a dodge in any stance, so you can switch to Battle Stance.")
     -- Cooldown only: a spell's alone, on a Cooldowns or Utility bar showing
     -- buff and debuff times (Squirt, 25 Nov 2026), so one icon can be left
     -- out of them. In the row above Count ticks (shade:Refresh), as a ticked
@@ -479,7 +472,7 @@ local function PanelGlowSize(window, dialog, shade, Changed)
     window:Hint(size, function()
         if not B:ActiveUsable(shade.bar, shade.name) then return ActiveNote(shade.bar, shade.name) end
         if not B:GlowsActive(shade.bar, shade.name) then return "Tick Glow while active first: this sizes its glow." end
-        return "How big the glow is round every buff or debuff that glows while it's up, not just this one: 100% is its usual size."
+        return "How big Glow while active's glow is, on every buff and debuff, not only this one. 100% is normal."
     end)
     return label, size, Usable
 end
@@ -523,8 +516,7 @@ local function SoundPicker(window, dialog, Get, Set, greyed)
     for _, button in ipairs({ picker.back, picker.play, picker.next }) do
         window:Hint(button, function()
             if not picker.usable then return greyed() end
-            return "The sound it plays. The arrows step through them and play each one; click its name to hear it again."
-                .. " Play at Master volume on the Cooldown pulse page counts here too."
+            return "The sound it plays. The arrows play each one, and clicking the name plays it again."
         end)
     end
     -- Its sound's name, greyed until it's ticked.
@@ -554,15 +546,12 @@ local function PanelSound(window, dialog, shade, Changed)
     end)
     window:Hint(tick, function()
         if ns.BAR_KIND[shade.bar] == "debuff" then
-            return "Plays a sound the moment this debuff lands on your target, in a fight too. Another player's same debuff plays it"
-                .. " too: the game can't tell whose it is."
+            return "Plays a sound when this debuff lands on your target, in combat too. Another player's copy also sets it off."
         end
         if B:MineOnly(shade.bar, shade.name) then
-            return "Plays a sound the moment you put this buff on yourself, never for another player's. With Mine only ticked it only"
-                .. " works out of combat."
+            return "Plays a sound when you put this buff on yourself. With Mine only ticked, out of combat only."
         end
-        return "Plays a sound the moment this buff lands on you, in a fight too. Another player's same buff plays it too:"
-            .. " the game can't tell whose it is."
+        return "Plays a sound when this buff lands on you, in combat too. Another player's copy also sets it off."
     end)
     -- Mine only (Oleg's ask, Squirt's yes): a buff's alone, beside the sound
     -- in its row (a row of its own would leave the Buffs page's fullest panel
@@ -600,15 +589,12 @@ local function PanelEndSound(window, dialog, shade, Changed)
     end)
     window:Hint(tick, function()
         if ns.BAR_KIND[shade.bar] == "debuff" then
-            return "Plays a sound the moment this debuff ends on your target, in a fight too. Another player's same debuff ending plays"
-                .. " it too: the game can't tell whose it is."
+            return "Plays a sound when this debuff ends on your target, in combat too. Another player's copy also sets it off."
         end
         if B:MineOnly(shade.bar, shade.name) then
-            return "Plays a sound the moment your own buff ends, never for another player's. With Mine only ticked it only works out"
-                .. " of combat."
+            return "Plays a sound when your own buff ends. With Mine only ticked, out of combat only."
         end
-        return "Plays a sound the moment this buff ends on you, in a fight too. Another player's same buff ending plays it too:"
-            .. " the game can't tell whose it is."
+        return "Plays a sound when this buff ends on you, in combat too. Another player's copy also sets it off."
     end)
     local picker = SoundPicker(window, dialog, function() return B:EndSound(shade.bar, shade.name) end, function(key)
         B:SetEndSound(shade.bar, shade.name, key)
@@ -679,15 +665,14 @@ local function DimNote(bar, name)
         return "Not for a buff shown Only when missing: it has no icon while it's on you, so nothing to dim."
     end
     if ns.BAR_KIND[bar] == "buff" and not B:ActiveUsable(bar, name) then
-        return "Not for a weapon enchant: its spot is the addon's own, not the game's."
+        return "Not for weapon enchants."
     end
     if not ns.BuffBar:Fixed(ns.BarData(bar)) then
         local word = ns.AURA_BARS[bar] and ns.AURA_BARS[bar].word or "buff"
         return "Tick Show missing " .. word .. "s greyed first: the dimmed icon needs a spot of its own."
     end
     if not B:IconWarns(bar, name) then return "Pick a Warn at time first: its icon lights up from then." end
-    return "While it's up, its icon stays dark until Warn at's time is left, then lights up with its countdown."
-        .. " Missing, it shows greyed as before."
+    return "Its icon stays dark while the buff is up, then lights up with its countdown at the Warn at time."
 end
 
 local function PanelDim(window, dialog, shade, Changed)
@@ -719,8 +704,7 @@ local function TimeNote(bar, name)
         return "Not for a buff shown Only when missing: it has no icon while it's on you, so no countdown to colour."
     end
     if not ns.BarData(bar).showTimer then return "Show countdown numbers is off on this bar, so no countdown to colour." end
-    return "Its countdown changes colour as it runs out, at the two times you pick under this. With a Warn at time, Warn at's"
-        .. " red wins."
+    return "Its countdown changes colour at the two times you pick below. Warn at's red takes over if set."
 end
 
 -- The tick and its row: row.tick, row.parts (the five, left to right);
@@ -984,7 +968,7 @@ local function SpellPanel(window)
     local done = T:Button(dialog, "Done", 90, 22)
     done:SetPoint("BOTTOMRIGHT", -16, 14)
     done:SetScript("OnClick", function() shade:Hide() end)
-    window:Hint(done, "Close this panel. Every choice is kept as you make it.")
+    window:Hint(done, "Close this panel.")
     local defaults = T:Button(dialog, "Defaults", 90, 22)
     defaults:SetPoint("RIGHT", done, "LEFT", -6, 0)
     defaults:SetScript("OnClick", function()
@@ -992,8 +976,7 @@ local function SpellPanel(window)
         B:SetOwnSize(shade.bar, shade.name, nil)
         Changed()
     end)
-    window:Hint(defaults, "This spell's countdown back in the Look page's font and size, and its icon at the bar's size."
-        .. " Its ticks stay as they are.")
+    window:Hint(defaults, "Resets this spell's countdown font and size and its icon size. Its ticks stay.")
     shade.done, shade.defaults = done, defaults
     window:HookScript("OnHide", function() shade:Hide() end)
 
@@ -1177,7 +1160,13 @@ local HIDE_TICKS = {
     { "hideTaxi", "On a flight path", "Hides this bar while you fly on a flight path." },
     { "hideResting", "Resting", "Hides this bar while you're resting, in an inn or a city." },
     { "hideNoTarget", "No target", "Hides this bar while you have nothing targeted." },
+    -- (a player's idea, CurseForge 100094357: no target, a friendly or a dead one)
+    { "hideNoEnemy", "No attackable target", "Hides this bar while nothing you can attack is targeted: no target, a friendly one or a dead one." },
+    -- (the same player's second idea: shown again once you can reach it)
+    { "hideRange", "Target out of range", "Hides this bar while your target is out of range of every spell on it. It shows once one can reach. Out of combat only." },
 }
+HIDE.paired = 4 -- (the first four two to a row)
+HIDE.rows = HIDE.paired / 2 + #HIDE_TICKS - HIDE.paired
 function ns.HideWhenPopup(window)
     local B = ns.Bars
     local popup = ns.PagePopup(window, HIDE.width, 200)
@@ -1186,7 +1175,7 @@ function ns.HideWhenPopup(window)
     local about = T:Text(popup, "GameFontHighlightSmall", T.MUTED)
     about:SetPoint("TOPLEFT", 10, -30)
     about:SetText("Out of combat, this bar also hides while:")
-    window:Hint(popup, "More times this bar hides out of combat. Escape or a click elsewhere closes this.")
+    window:Hint(popup, "More times this bar hides out of combat.")
     local function Data() return ns.BarData(popup.bar) end
     local function Set(field, value)
         B:SetOption(popup.bar, field, value)
@@ -1194,9 +1183,12 @@ function ns.HideWhenPopup(window)
         popup:Refresh()
     end
     popup.ticks = {}
+    -- The short ones two to a row; the long ones after them (No attackable
+    -- target, Target out of range) a row each, so neither runs into another.
     for i, spec in ipairs(HIDE_TICKS) do
         local check = T:Check(popup, spec[2], function(self) Set(spec[1], self:GetChecked()) end)
-        check:SetPoint("TOPLEFT", i % 2 == 1 and 10 or HIDE.col, -52 - math.floor((i - 1) / 2) * HIDE.row)
+        local row = i <= HIDE.paired and math.floor((i - 1) / 2) or HIDE.paired / 2 + i - HIDE.paired - 1
+        check:SetPoint("TOPLEFT", (i <= HIDE.paired and i % 2 == 0) and HIDE.col or 10, -52 - row * HIDE.row)
         window:Hint(check, spec[3])
         popup.ticks[spec[1]] = check
     end
@@ -1204,7 +1196,7 @@ function ns.HideWhenPopup(window)
     -- with more than one, the ones you know under it to pick from (none
     -- picked: nothing hides yet, Squirt 3 Dec 2026).
     local form = T:Check(popup, "In a form", function(self) Set("hideForm", self:GetChecked()) end)
-    form:SetPoint("TOPLEFT", 10, -52 - 2 * HIDE.row)
+    form:SetPoint("TOPLEFT", 10, -52 - HIDE.rows * HIDE.row) -- (the row under the ticks)
     popup.ticks.hideForm = form
     local function Words() return ns.SwapWords() end
     window:Hint(form, function()
@@ -1240,8 +1232,8 @@ function ns.HideWhenPopup(window)
     local items = {}
     for _, key in ipairs(ns.HIDE_MATCH) do items[#items + 1] = { key = key, label = ns.HIDE_MATCH_NAMES[key] } end
     local match = T:Segmented(popup, items, HIDE.pills, function(key) Set("hideMatch", key) end)
-    window:Hint(match.buttons[1], "The bar hides as soon as any one you ticked is so.")
-    window:Hint(match.buttons[2], "The bar hides only while every one you ticked is so, like mounted with no target.")
+    window:Hint(match.buttons[1], "Hides the bar when any ticked one applies.")
+    window:Hint(match.buttons[2], "Hides the bar only when all ticked ones apply, like mounted with no target.")
     local back = T:Text(popup, "GameFontHighlightSmall", T.MUTED)
     back:SetWidth(HIDE.width - 20)
     back:SetWordWrap(true)
@@ -1261,7 +1253,7 @@ function ns.HideWhenPopup(window)
         window:Refresh()
         popup:Refresh()
     end)
-    window:Hint(everyBar, "Copy these Hide when choices to every other bar you have. Each can still be changed on its own after.")
+    window:Hint(everyBar, "Copy these Hide when choices to every other bar.")
     popup.title, popup.about, popup.matchLabel, popup.match, popup.back = title, about, matchLabel, match, back
     popup.everyBar = everyBar
 
@@ -1269,6 +1261,8 @@ function ns.HideWhenPopup(window)
         if not self.bar then return end
         local data = Data()
         for field, check in pairs(self.ticks) do check:SetChecked(data[field]) end
+        -- Target out of range: a cooldown bar's only (Buffs and Debuffs have no spells to reach with).
+        self.ticks.hideRange:SetShown(not ns.AURA_BARS[self.bar])
         -- The stance or form row only for a character who knows one.
         local known, words = ns.KnownForms(), Words()
         local forms = #known > 0
@@ -1276,7 +1270,7 @@ function ns.HideWhenPopup(window)
         form.text:SetText(label)
         form:SetWidth(18 + (form.text:GetStringWidth() or 0)) -- the label is its click area
         form:SetShown(forms)
-        local y = -52 - (forms and 3 or 2) * HIDE.row
+        local y = -52 - (HIDE.rows + (forms and 1 or 0)) * HIDE.row
         local picks = forms and not words.one and #known > 1
         local set = Picked()
         for i, known1 in ipairs(picks and known or {}) do
@@ -1423,8 +1417,7 @@ function ns.BuildBarPage(window, page, width)
     end)
     window:Hint(another, function()
         local key = state.bar
-        return "Remove " .. ns.BAR_NAMES[key] .. " from this profile, with its spells. It asks first. "
-            .. "The < before the title goes back to " .. ns.BAR_NAMES[ns.BAR_KIND[key]] .. "."
+        return "Remove " .. ns.BAR_NAMES[key] .. " and its spells from this profile. It asks first."
     end)
     page.another = another
     -- Pet Buffs (a player's ask, 4 Dec 2026): on an extra Buffs bar of a
@@ -1438,7 +1431,7 @@ function ns.BuildBarPage(window, page, width)
     end)
     window:Hint(pet, function()
         if ns.PetBar(state.bar) then return "Watch your own buffs on this bar again, as " .. ns.BAR_NAMES.buff .. " does." end
-        return "Watch your pet's buffs on this bar instead of yours, say Bestial Wrath and Frenzy. It shows only while your pet is out."
+        return "Watch your pet's buffs on this bar, like Bestial Wrath or Frenzy. Shows only while your pet is out."
     end)
     another.pet, page.pet = pet, pet -- (read through Remove bar's button: the page's refresh is at its upvalue limit)
 
@@ -1778,7 +1771,7 @@ function ns.BuildBarPage(window, page, width)
         if ns.BarData(state.bar).greyedNoTarget then
             return "Debuffs missing from your target show greyed in their spot, instead of hidden, with an enemy targeted or not."
         end
-        return "Debuffs missing from your target show greyed in their spot while you have an enemy targeted, instead of hidden."
+        return "With an enemy targeted, debuffs missing from it show greyed in their spot instead of hidden."
     end, 0)
     -- The Debuffs bar only, under that, in Only show missing's spot (a
     -- player's idea): its greyed spots kept with no enemy targeted. Greyed
@@ -1788,8 +1781,7 @@ function ns.BuildBarPage(window, page, width)
         if not ns.BarData(state.bar).showMissing then
             return "Tick Show missing debuffs greyed first: this keeps those greyed spots with no target."
         end
-        return "Missing debuffs stay greyed in their spots with no enemy targeted, instead of hiding."
-            .. " Out of combat Fade or Hide still applies."
+        return "Keeps missing debuffs greyed with no enemy targeted. Fade or Hide out of combat still applies."
     end, 0)
     -- The Buffs bar only: each buff only while it's not on you, under the
     -- sliders. Not on the Debuffs bar: your target's debuffs change in a
@@ -1837,8 +1829,7 @@ function ns.BuildBarPage(window, page, width)
         if ns.Get("keybinds") ~= true then
             return "Tick Keybinds on icons on the Look page first: this puts them on your debuffs too."
         end
-        return "The key that casts each debuff, from your action bars, on its icon. Its size and spot are the Look page's."
-            .. " In a fight a key change shows once the fight ends."
+        return "Shows each debuff's action bar key on its icon, sized and placed as on the Look page."
     end, 470)
     debuffKeys:SetWidth(18 + (debuffKeys.text:GetStringWidth() or 0)) -- the label is its click area
     -- The Debuffs bar only (a player's idea, 23 Nov 2026: a warlock who
@@ -1858,8 +1849,7 @@ function ns.BuildBarPage(window, page, width)
     -- spell put on you or its debuff on your target, as Blizzard's does.
     local showAuras = Option("Show buff and debuff time", "showAuras", -107, function()
         if ns.BarData(state.bar).onlyShort then return SHORT_OVER end
-        return "While the buff a spell put on you, or its debuff on your target (like Shadow Word: Pain), is up,"
-            .. " its icon shows the time left with a gold edge."
+        return "While a spell's buff or debuff is up, like Shadow Word: Pain, its icon shows the time left with a gold edge."
     end)
     -- The cooldown bars only, under that: Swap with my form (a player's
     -- idea), a list of icons for each form you take, in the row On
@@ -1951,11 +1941,9 @@ function ns.BuildBarPage(window, page, width)
     -- set on refresh: SELF_LABEL).
     local showSelf = Option(SELF_LABEL.buff, "selfDebuffs", -107, function()
         if ns.BAR_KIND[state.bar] == "debuff" then
-            return "Debuffs you put on yourself, like Weakened Soul from your shield or Recently Bandaged, at the end of this bar."
-                .. " Not with missing debuffs greyed."
+            return "Debuffs you put on yourself, like Weakened Soul, at the end of this bar. Not with missing debuffs greyed."
         end
-        return "Debuffs you put on yourself, like Weakened Soul from your shield or Recently Bandaged, after your buffs."
-            .. " Not with missing buffs greyed or Only show missing."
+        return "Debuffs you put on yourself, like Weakened Soul, after your buffs. Not with missing buffs greyed or Only show missing."
     end)
 
     -- A label and joined buttons for a choice, with the footer explaining it:
@@ -2070,8 +2058,7 @@ function ns.BuildBarPage(window, page, width)
     -- ticked.
     local glowProcs = Option("Glow for more procs", "glowProcs", -173, function()
         if ns.BarData(state.bar).onlyShort then return SHORT_OVER end
-        return "Lights a spell while a proc that empowers it is on you, where the game lights nothing: Shadow Bolt with"
-            .. " Nightfall's Shadow Trance."
+        return "Lights a spell while a proc for it is up, even where the game doesn't, like Shadow Bolt with Shadow Trance."
     end)
     -- And beside Show the global cooldown, the cooldown bars only (a
     -- player's ask): icons stay in colour while they cool down, each bar its
@@ -2083,8 +2070,7 @@ function ns.BuildBarPage(window, page, width)
     -- out of combat. Its short label fits the row's right half.
     local closeGaps = Option("Close gaps", "closeGaps", -129, function()
         local data = ns.BarData(state.bar)
-        local note = "Out of combat, an icon hidden by When ready or On cooldown gives up its spot, so the rest close up."
-            .. " In combat every icon keeps its own spot, as the game won't say which are ready."
+        local note = "Out of combat, hidden icons give up their spot so the rest close up. In combat every icon keeps its spot."
         if not (data.whenReady == "hide" or data.onCooldown == "hide" or data.onlyShort) then
             note = note .. " Nothing on this bar hides yet: set When ready or On cooldown to Hide."
         end
@@ -2225,7 +2211,7 @@ function ns.BuildBarPage(window, page, width)
         window:Refresh()
     end)
     showItems:SetPoint("LEFT", search, "RIGHT", 14, 0)
-    window:Hint(showItems, "Trinkets and bag items with a use, listed to put on the bar. Healthstones and potions are one icon each, whatever rank you carry.")
+    window:Hint(showItems, "Lists trinkets and usable bag items. Healthstones and potions are one icon each, whatever the rank.")
     -- Every rank you know as its own row, for casting a lower rank on purpose.
     local showRanks = T:Check(listPanel, "Show all ranks", function(self)
         ns.Set("listRanks", self:GetChecked())

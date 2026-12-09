@@ -2882,15 +2882,14 @@ Equal(ListRow("Moonfire").check:GetChecked(), true, "spells on the bar are ticke
         "on the Debuffs page only, straight under missing debuffs greyed, left of Show your debuffs on you")
     Equal(tostring(ns.BarData("debuff").showMissing) .. " " .. tostring(tick.usable) .. " " .. S[tick].alpha .. " | " .. Note(tick) .. " | "
         .. Note(greyed), "false false 0.35 | Tick Show missing debuffs greyed first: this keeps those greyed spots with no target."
-        .. " | Debuffs missing from your target show greyed in their spot while you have an enemy targeted, instead of hidden.",
+        .. " | With an enemy targeted, debuffs missing from it show greyed in their spot instead of hidden.",
         "greyed out until missing debuffs greyed is ticked, saying so; that one's note says it needs an enemy targeted")
     tick:Click()
     Equal(tostring(ns.BarData("debuff").greyedNoTarget) .. " " .. tostring(tick:GetChecked()), "false false",
         "a click on it while greyed out changes nothing")
     greyed:Click()
     Equal(tostring(ns.BarData("debuff").showMissing) .. " " .. tostring(tick.usable) .. " " .. S[tick].alpha .. " | " .. Note(tick),
-        "true true 1 | Missing debuffs stay greyed in their spots with no enemy targeted, instead of hiding."
-        .. " Out of combat Fade or Hide still applies.",
+        "true true 1 | Keeps missing debuffs greyed with no enemy targeted. Fade or Hide out of combat still applies.",
         "usable once it's ticked, saying what it does and that Out of combat still applies, not marked experimental")
     tick:Click()
     Equal(tostring(ns.BarData("debuff").greyedNoTarget) .. " " .. tostring(tick:GetChecked()) .. " | " .. Note(greyed),
@@ -4389,7 +4388,7 @@ ns.SetBarColour(1243, nil)
 tracked = {}
 w:Refresh()
 Equal(S[rows[1]].shown, false, "rows go with the bars")
-Equal(S[w.eachEmpty].text:find("Tracked Bars (buffs shown as timer bars)", 1, true) ~= nil, true, "and the list says what they are and where to add some")
+Equal(S[w.eachEmpty].text:find("Tracked Bars in Blizzard's Cooldown Settings", 1, true) ~= nil, true, "and the list says where to add some")
 Equal(S[w.eachFix].shown, false, "with no button: that's done in Blizzard's Cooldown Settings")
 ns.loaded.skin = false
 w:Refresh()
@@ -8889,7 +8888,7 @@ do
         .. " sets the width while your bars are stacked. Untick it to use yours.", "ticked: the slider shows, greyed while Match is in charge")
     lp.match:Click()
     Equal(tostring(slider.usable) .. string.format(" %g", S[prd].width) .. " | " .. Hover(slider), "true 200 | How wide the display's bars"
-        .. " are, in the same units as your icons: 6 icons of 40 is 240. Mouse wheel: one at a time.", "Match unticked: usable, your 200")
+        .. " are, in icon units: 6 icons of 40 is 240.", "Match unticked: usable, your 200")
     S[slider].scripts.OnMouseWheel(slider, 1)
     Equal(ns.Get("prdWidth") .. string.format(" %g", S[prd].width) .. " " .. S[slider.value].text, "201 201 201", "the wheel: one at a time")
     lockdown = true
@@ -9378,8 +9377,9 @@ Equal(Last(FECMFont18, "SetShadowOffset", 1), 0, "no drop shadow")
     end
     Equal(table.concat(labels, " ") .. " | " .. table.concat(cramped, ", "), "Friz Quadrata:FECMSamplefriz Arial Narrow:FECMSamplearial"
         .. " Morpheus:FECMSamplemorpheus Skurri:FECMSampleskurri Game font:FECMSamplegame Barlow Semi Condensed:FECMSamplebarlow"
-        .. " Saira Semi Condensed:FECMSamplesaira Fira Sans Condensed:FECMSamplefira | ",
-        "four of the game's fonts, Game font and the three shipped with the addon, each name in its own face and inside its row")
+        .. " Saira Semi Condensed:FECMSamplesaira Fira Sans Condensed:FECMSamplefira"
+        .. " Accidental Presidency:FECMSampleaccidental | ",
+        "four of the game's fonts, Game font and the four shipped with the addon, each name in its own face and inside its row")
     Equal(tostring(font.popup:IsShown()) .. " " .. S[font.label].text .. " " .. Last(font.label, "SetFontObject") .. " "
         .. Last(FECMSamplebarlow, "SetFont", 1) .. " " .. Last(FECMSamplefira, "SetFont", 1),
         "true Friz Quadrata FECMSamplefriz Interface\\AddOns\\ForeverEnhancedCooldownManager\\Media\\Fonts\\BarlowSemiCondensed-SemiBold.ttf"
@@ -9606,8 +9606,7 @@ end)()
     S[darkness.track].scripts.OnEnter(darkness.track)
     local darkNote = S[w.note].text
     S[thick].scripts.OnEnter(thick)
-    Equal(darkNote .. " | " .. S[w.note].text, "How dark the empty part of your bars is: 0 as it's always been, 100 solid black, with"
-        .. " Glass's shine kept to the fill. Your cast bar, swing timer, combo points, resource display and Tracked Bars."
+    Equal(darkNote .. " | " .. S[w.note].text, "How dark the empty part of all your bars is. 0 is the default, 100 is solid black."
         .. " | A 2px black edge round your bars instead of 1px (in their own colour for Outline). Your cast bar, swing timer, combo"
         .. " points, resource display and Tracked Bars, and the icons beside them.", "each says what it does on hover, with no Needs testing")
     S[thick].scripts.OnLeave(thick)
@@ -10578,6 +10577,79 @@ end)()
     C:Apply()
     Equal(tostring(S[sw].shown) .. " " .. S[sw].alpha, "false 0", "with the swing timer off it does nothing")
     _G.PlayerCastingBarFrame = nil
+end)()
+
+-- Melee and Auto Shot together (a player's idea, 9 Dec 2026: melee weaving) ----------------------
+-- Off by default: one swing at a time on the cast bar, as before. Ticked: a
+-- bar of its own in place of the swing timer, under the cast bar (the rows
+-- making room), split in two: Auto Shot on the top half with its last half
+-- second red, melee on the bottom, each filling to its own next swing; one
+-- stopping empties only its half; a cast shows on the cast bar while the
+-- weaving bar carries on; unticked, swings back on the cast bar.
+
+;(function()
+    Environment()
+    Display()
+    _G.PlayerCastingBarFrame = Blizzard(New("Frame"), "PlayerCastingBarFrame")
+    _G.UnitClass = function() return "Hunter", "HUNTER" end
+    ns = Load({ useBars = true, prdSkin = false, swingTimer = true, castBar = true })
+    local C = ns.CastBar
+    local sw, wv = C.row, C.weave
+    local height = ns.Get("castHeight")
+    clock = 400
+    Fire("PLAYER_SWING", 3, 2)
+    local off = tostring(ns.Get("swingBoth")) .. " " .. tostring(C.pair) .. " " .. S[sw.bar.name].text .. " "
+        .. tostring(S[wv].shown) .. " " .. tostring(C:Room() == height)
+    ns.Set("swingBoth", true)
+    C:Apply()
+    local p = C.pair
+    S[p].width = 200
+    Fire("PLAYER_SWING", 2, 0) -- a Raptor Strike: melee in 2
+    clock = 401.5
+    S[wv].scripts.OnUpdate(wv, 1.5)
+    local function Halves()
+        return string.format("%.1f/%g %.1f/%g", Last(p.ranged, "SetValue", 1), Last(p.ranged, "SetMinMaxValues", 2),
+            Last(p.melee, "SetValue", 1), Last(p.melee, "SetMinMaxValues", 2))
+    end
+    local under = S[wv].points[1]
+    local split = tostring(S[p].shown) .. " " .. Halves() .. " " .. S[wv].alpha .. " " .. S[sw].alpha .. " "
+        .. string.format("%.2f %s", S[p.windup].width, tostring(S[p.windup].shown)) .. " " .. tostring(C:Room() == 2 * height + 4)
+        .. " " .. under[1] .. " " .. tostring(under[2] == sw) .. " " .. under[3]
+    -- Auto Shot stops (moved too far, or Auto Shot off): its half empties, melee carries on.
+    Fire("STOP_AUTOREPEAT_SPELL")
+    clock = 401.6
+    S[wv].scripts.OnUpdate(wv, .1)
+    local stopped = Halves()
+    -- A cast shows on the cast bar; the weaving bar carries on.
+    Fire("PLAYER_SWING", 3, 2)
+    _G.UnitCastingInfo = function() return "Aimed Shot", "Aimed Shot", 135130, 401600, 404600, false, 77, false, 19434 end
+    Fire("UNIT_SPELLCAST_START", "player", 77, 19434)
+    local casting = tostring(S[p].shown) .. " " .. S[sw.bar.name].text .. " " .. S[sw].alpha .. " " .. S[wv].alpha
+    _G.UnitCastingInfo = function() end
+    Fire("UNIT_SPELLCAST_STOP", "player", 77, 19434)
+    clock = 402.5
+    S[wv].scripts.OnUpdate(wv, .9)
+    S[sw].scripts.OnUpdate(sw, .9)
+    local back = tostring(S[p].shown) .. " " .. Halves() .. " " .. S[sw].alpha
+    -- Nothing swinging any more: held a moment, then gone.
+    clock = 406
+    S[wv].scripts.OnUpdate(wv, 3.5)
+    local gone = tostring(S[p].shown) .. " " .. S[wv].alpha .. " " .. tostring(S[wv].scripts.OnUpdate)
+    -- Unticked: the weaving bar gone, swings on the cast bar again.
+    ns.Set("swingBoth", false)
+    C:Apply()
+    Fire("PLAYER_SWING", 3, 2)
+    clock = 407
+    S[sw].scripts.OnUpdate(sw, 1)
+    local single = tostring(S[wv].shown) .. " " .. S[sw.bar.name].text .. " " .. Last(sw.bar, "SetValue", 1) .. " "
+        .. tostring(C:Room() == height)
+    Equal(table.concat({ off, split, stopped, casting, back, gone, single }, " | "), "false nil Auto Shot false true | true 1.5/3"
+        .. " 1.5/2 1 0 33.33 true true TOPLEFT true BOTTOMLEFT | 0.0/1 1.6/2 | true Aimed Shot 1 1 | true 0.9/3 0.0/1 0 | false 0"
+        .. " nil | false Auto Shot 1 true", "off: one bar, nothing made, room for one; ticked: its own bar under the cast bar,"
+        .. " room for both, Auto Shot 1.5 of 3 on top, melee 1.5 of 2 below, the wind-up half a second of 3 at the end (33 of"
+        .. " 200), the cast bar empty; Auto Shot stopped: its half empty, melee on; a cast on the cast bar, the weaving bar"
+        .. " still up; nothing swinging: gone; unticked: swings on the cast bar again")
+    _G.PlayerCastingBarFrame, _G.UnitCastingInfo = nil, nil
 end)()
 
 -- The cast bar exactly as wide as the display ------------------------------------------------------
@@ -11749,7 +11821,7 @@ end
     Equal(Again():find("Tick Apply this look to the Cooldown Manager, then reload", 1, true), 1, "unticked: tick it, then reload")
     ns.loaded.skin = true
     local text = Again()
-    Equal(tostring(text:find("goes back to its own look when you reload", 1, true) ~= nil) .. " " .. tostring(text:find("already has", 1, true)),
+    Equal(tostring(text:find("gets its own look back after a reload", 1, true) ~= nil) .. " " .. tostring(text:find("already has", 1, true)),
         "true nil", "unticked since login: it goes back to its own look at the next reload")
     ns.Set("skin", true)
     Equal(Again():find("already has the new look", 1, true) ~= nil and tw.selected .. " " .. S[box.title].text, "look THE LOOK",
@@ -11757,7 +11829,7 @@ end
     -- Blizzard's off because your bars came on: nothing's wrong, and its Turn
     -- on isn't what the step points at.
     C_CVar.SetCVar("cooldownViewerEnabled", "0")
-    Equal(Again():find("Your bars have taken over from Blizzard's Cooldown Manager", 1, true) ~= nil and Outlined() == tw.lookOptions, true,
+    Equal(Again():find("Your bars replaced Blizzard's Cooldown Manager", 1, true) ~= nil and Outlined() == tw.lookOptions, true,
         "bars on and Blizzard's off: the step says why, and points at the look")
     C_CVar.SetCVar("cooldownViewerEnabled", "1")
     Again()
@@ -11904,11 +11976,13 @@ end)()
     -- your icons stays out (Tools/TestForms.lua and Tools/TestPulse.lua tour it). 1.5.0's before
     -- those: here only Ready glow, as the Cooldown pulse's page isn't loaded (Tools/TestPulse.lua
     -- tours its steps).
-    local latest, nine, eight, six, pulse, newest, waiting = {}, {}, {}, {}, {}, {}, {}
+    local latest, nine, eight, six, pulse, newest, waiting, unreleased = {}, {}, {}, {}, {}, {}, {}, {}
     for _, step in ipairs(nextSteps) do
         -- (The newest update's come last: 1.11.0's, or the next update's while
         -- they wait for their number.)
-        if step.version == ns.UNRELEASED or step.version == "1.11.0" then waiting[#waiting + 1] = step end
+        if step.version == ns.UNRELEASED or step.version == "1.11.0" or step.version == "1.13.0" then waiting[#waiting + 1] = step end
+        -- (1.13.0's are the newest, after 1.11.0's; the next update's would follow.)
+        if step.version == ns.UNRELEASED or step.version == "1.13.0" then unreleased[#unreleased + 1] = step end
         if step.version == "1.9.0" then latest[#latest + 1] = step end
         if step.version == "1.9.1" then nine[#nine + 1] = step end
         if step.version == "1.10.0" then newest[#newest + 1] = step end
@@ -11920,6 +11994,7 @@ end)()
     local BEFORE = "Ready glow, Dim on cooldown, " .. EIGHT .. ", "
     local LAST = LATEST .. ", " .. NINE .. ", " .. NEWEST .. (#waiting > 0 and (", " .. Titles(waiting)) or "")
     local TAIL = BEFORE .. LAST
+    local NEWS_NOW = #unreleased > 0 and Titles(unreleased) or #waiting > 0 and Titles(waiting) or NEWEST
     Equal(tostring(#ns.KnownForms()) .. " " .. LATEST .. " | " .. EIGHT .. " | " .. Titles(six) .. " | " .. Titles(pulse) .. " | "
         .. NINE .. " | " .. NEWEST .. " | " .. tostring(NEXT:sub(-#TAIL) == TAIL),
         "0 Only when missing, Colour swatch, Icon details, Block design, Colour fade | One icon each, Glow when missing, Count ticks"
@@ -11928,8 +12003,9 @@ end)()
         .. " 1.6.0's Dim on cooldown and 1.5.0's Ready glow (no form known here)")
     Equal(Titles(Tour:News(nil)) .. "|" .. Titles(Tour:News("nonsense")) .. "|" .. Titles(Tour:News("1.8.2")) .. "|"
         .. Titles(Tour:News("1.6.0")) .. "|" .. Titles(Tour:News("1.5.9")) .. "|" .. Titles(Tour:News("1.4.4")),
-        -- (The newest there are: the next update's while they wait for their number.)
-        (#waiting > 0 and Titles(waiting) or NEWEST) .. "|" .. (#waiting > 0 and Titles(waiting) or NEWEST) .. "|" .. LAST .. "|"
+        -- (The newest there are: the next update's while they wait for their
+        -- number, else 1.11.0's.)
+        NEWS_NOW .. "|" .. NEWS_NOW .. "|" .. LAST .. "|"
         .. EIGHT .. ", " .. LAST
         .. "|Dim on cooldown, " .. EIGHT .. ", " .. LAST .. "|" .. TAIL,
         "no version seen, or one that isn't: the latest update's, the newest steps there are; after 1.8.2 1.9.0's too;"
@@ -12245,8 +12321,8 @@ end)()
     Equal(tostring(S[notes].shown) .. " " .. tostring(notes.seen) .. " " .. tostring(S[notes.tour].shown), "true nil true",
         "/ccm new offers it too")
     notes.tour:Click()
-    -- (The newest there are: the next update's while they wait for their number, else 1.10.0's.)
-    local newestThere = #waiting > 0 and waiting or newest
+    -- (The newest there are: the next update's while they wait for their number, else 1.11.0's, else 1.10.0's.)
+    local newestThere = #unreleased > 0 and unreleased or #waiting > 0 and waiting or newest
     Equal(S[box.count].text .. " " .. S[box.title].text, "1 of " .. #newestThere .. " " .. newestThere[1].title:upper(),
         "the next update's steps, the newest there are")
     tw.news:Click()
@@ -13351,8 +13427,8 @@ end)()
     S[all.track].scripts.OnEnter(all.track)
     local note = S[lw.note].text
     S[all.track].scripts.OnLeave(all.track)
-    Equal(note, "Sizes all your bars together, keeping each one's size next to the others. 100 is each bar's own Icon size,"
-        .. " which still fine-tunes it. Icons never go under 20.", "hovering it explains it in the note line")
+    Equal(note, "Sizes all your bars together, in proportion. 100 is each bar's own Icon size. Icons never go under 20.",
+        "hovering it explains it in the note line")
     Equal(S[lw.note].text, lw.lastNote, "and the note goes back after")
     -- Dragged: the bars and the drawing change at once.
     Equal(Width(page.rows.cd.tiles[1]), "50", "the drawing at 150: Cooldowns' 72 at .7")
@@ -13713,8 +13789,7 @@ end)()
     Enter(look)
     Leave(layout)
     Equal(next .. " | " .. Text(), "One-click layouts that stack your bars around your Personal Resource Display. | "
-        .. "Blizzard's Cooldown Manager and your resource display restyled: bar designs, borders, shadows, keybinds, font, textures,"
-        .. " health and power text, ready glow and the accent.",
+        .. "Restyle Blizzard's Cooldown Manager and your resource display: designs, borders, fonts, text and glows.",
         "entered before the last one is left, each keeps its note")
     Over(nil, look)
     Leave(look)
@@ -13964,7 +14039,7 @@ end)()
         .. tostring(reach[1] >= 0 and reach[1] <= 6 and reach[2] <= 0 and reach[2] >= -6 and reach[4] > 0),
         table.concat({ reach[3], -reach[4], -reach[1], reach[2] }, " ") .. " | true",
         "the display's mouse area and its hover reach agree, within 6 above and below")
-    local DISPLAY ="Your Personal Resource Display. The arrows move it up or down the stack; move it on screen in Edit Mode."
+    local DISPLAY ="Your Personal Resource Display. The arrows move it up or down the stack. Move it on screen in Edit Mode."
     Over(true, display)
     Enter(display)
     Over(nil, display)

@@ -58,6 +58,8 @@ S.FONTS = {
     barlow = ns.MEDIA .. "Fonts\\BarlowSemiCondensed-SemiBold.ttf",
     saira = ns.MEDIA .. "Fonts\\SairaSemiCondensed-SemiBold.ttf",
     fira = ns.MEDIA .. "Fonts\\FiraSansCondensed-SemiBold.ttf",
+    -- (Its file name as it came, beside its ReadMe.txt: neither may be changed.)
+    accidental = ns.MEDIA .. "Fonts\\AccidentalPresidency\\accid___.ttf",
 }
 local FONT = S.FONTS.friz
 S.FONTS.game = type(STANDARD_TEXT_FONT) == "string" and STANDARD_TEXT_FONT ~= "" and STANDARD_TEXT_FONT or FONT
@@ -1012,16 +1014,22 @@ local RED = "|cffff4040"
 -- Each stretch of time and how it's written, from its first second (from).
 -- noClock: the game's 2:52 left out, written in minutes (if the game turns
 -- down a rule with two numbers).
-local function Segments(minutes, switch, noClock)
+-- decimals: under this many seconds, tenths of a second (2.3), as Icon
+-- details' Decimals asks; 0 or nil for none.
+local function Segments(minutes, switch, noClock, decimals)
     local rounding = Enum.NumericRuleFormatRounding
     local up, down = rounding.Up, rounding.Down
     local function In(div) return { { div = div, step = 1, rounding = up } } end
+    local tenths = type(decimals) == "number" and decimals > 0 and decimals or nil
     if minutes then
         -- From 59 seconds, as Timer text's own: 59.6 seconds reads 1m, not 60s.
-        return { { from = 0, format = "%ds", step = 1, rounding = up }, { from = 59, format = "%dm", components = In(60) },
-            { from = 59 * 60, format = "%dh", components = In(3600) } }
+        local segments = { { from = tenths or 0, format = "%ds", step = 1, rounding = up },
+            { from = 59, format = "%dm", components = In(60) }, { from = 59 * 60, format = "%dh", components = In(3600) } }
+        if tenths then table.insert(segments, 1, { from = 0, format = "%.1f", step = .1, rounding = up }) end
+        return segments
     end
-    local segments = { { from = 0, format = "%d", step = 1, rounding = up } }
+    local segments = { { from = tenths or 0, format = "%d", step = 1, rounding = up } }
+    if tenths then table.insert(segments, 1, { from = 0, format = "%.1f", step = .1, rounding = up }) end
     local clock = not noClock and type(switch) == "number" and switch > MINUTE and math.min(switch, 3600) or MINUTE
     if clock > MINUTE then
         segments[#segments + 1] = { from = MINUTE, format = "%d:%02d", step = 1, rounding = up,
@@ -1060,26 +1068,40 @@ end
 -- the game's switch), false there where the game can't make it. A rule
 -- with two numbers turned down (the game's 1:31) is tried again in minutes;
 -- the first refusal is kept in S[err] for /ccm debug.
+-- Icon details' Decimals: tenths under this many seconds left, or 0.
+local function Decimals()
+    local value = ns.Get("countdownDecimals")
+    return type(value) == "number" and value > 0 and value or 0
+end
+
 local function BandFormatter(cache, minutes, name, bands, err)
     local switch = not minutes and GameSwitch() or nil
-    local key = (minutes and "minutes" or "game") .. "/" .. name .. "/" .. tostring(switch)
+    local tenths = Decimals()
+    local key = (minutes and "minutes" or "game") .. "/" .. name .. "/" .. tostring(switch) .. "/" .. tenths
     local made = cache[key]
     if made ~= nil then return made or nil end
     cache[key] = false
     local util, enum = C_StringUtil, Enum
     if type(util) ~= "table" or type(util.CreateNumericRuleFormatter) ~= "function" or type(enum) ~= "table"
         or type(enum.NumericRuleFormatRounding) ~= "table" then return nil end
-    local function Make(noClock)
+    local function Make(noClock, plain)
         return pcall(function()
             local formatter = util.CreateNumericRuleFormatter()
-            for _, rule in ipairs(BandRules(Segments(minutes, switch, noClock), bands)) do formatter:AddBreakpoint(rule) end
+            for _, rule in ipairs(BandRules(Segments(minutes, switch, noClock, not plain and tenths or 0), bands)) do
+                formatter:AddBreakpoint(rule)
+            end
             return formatter
         end)
     end
-    local ok, result = Make(false)
+    local ok, result = Make(false, false)
+    -- Tenths the game turns down: the rest as before, in whole seconds.
+    if not ok and tenths > 0 then
+        if not S[err] then S[err] = tostring(result) end
+        ok, result = Make(false, true)
+    end
     if not ok and not minutes then
         if not S[err] then S[err] = tostring(result) end
-        ok, result = Make(true)
+        ok, result = Make(true, true)
     end
     if ok and result then
         cache[key] = result
@@ -1133,14 +1155,33 @@ local function TimeLook(colours)
     return look
 end
 
+-- Colour by time left on every countdown (Icon details, Zalik's ask, 8 Dec
+-- 2026): the five settings as one spell's colours, worked out again only
+-- when one changes. Nil while it's off, or with times the wrong way round.
+local allLook, allSeen
+local function AllLook()
+    if not ns.Get("timeAll") then return nil end
+    local now = { ns.Get("timeAllFirst"), ns.Get("timeAllSecond"), ns.Get("timeAllAbove"), ns.Get("timeAllMiddle"),
+        ns.Get("timeAllLast") }
+    local seen = table.concat({ tostring(now[1]), tostring(now[2]), tostring(now[3]), tostring(now[4]), tostring(now[5]) }, "|")
+    if seen ~= allSeen then
+        allSeen = seen
+        local value = ns.TimeColoursValue(now)
+        allLook = value and TimeLook(value) or nil
+    end
+    return allLook
+end
+
 local function TimeFormatter(minutes, look)
     -- (Its key with the game's switch, as BandFormatter keeps it.)
     local key = (minutes and "minutes" or "game") .. "/" .. look.name .. "/" .. tostring(not minutes and GameSwitch() or nil)
+        .. "/" .. Decimals()
     local kept = timeFormatters[key]
     if kept ~= nil then return kept or nil end
     if timeCount.kept >= TIME_KEEP then
         local used = {}
         for _, other in pairs(coloured) do used[other.name] = true end
+        if allLook then used[allLook.name] = true end
         timeCount.kept = 0
         for other, name in pairs(timeNames) do
             if used[name] then
@@ -1199,27 +1240,39 @@ end
 -- Blizzard's (a cosmetic setter, as its countdown's font is). A warned one
 -- (Warn at) takes its own rules, in that Timer text, red from its seconds;
 -- else one coloured by time left (a spell's own, S:WarnText) takes its
--- three colours' rules.
+-- three colours' rules, else Icon details' colours for every countdown
+-- (AllLook) while ticked. Decimals (tenths near the end) go in whichever
+-- rules it gets, or rules of their own with none of those.
+local plainFormatters = {} -- Decimals alone: by text, the game's switch and seconds
 function S:TimerText(cooldown)
     if not cooldown then return end
     local minutes = ns.Get("countdownFormat") == "minutes"
-    local warn, look = warned[cooldown], coloured[cooldown]
-    if not minutes and not warn and not look and not timed[cooldown] then return end
+    local warn, look = warned[cooldown], coloured[cooldown] or AllLook()
+    local tenths = Decimals() > 0
+    if not minutes and not warn and not look and not tenths and not timed[cooldown] then return end
     local made
-    if warn then made = WarnFormatter(minutes, warn) elseif look then made = TimeFormatter(minutes, look) end
+    if warn then
+        made = WarnFormatter(minutes, warn)
+    elseif look then
+        made = TimeFormatter(minutes, look)
+    elseif tenths then
+        made = BandFormatter(plainFormatters, minutes, "plain", { {} }, "timerError")
+    end
     if not (minutes or made or timed[cooldown]) then return end
     -- Read before the first change, so it can be put back.
     local switch = GameSwitch()
     local useFormatter, useSwitch = type(cooldown.SetCountdownFormatter) == "function",
         type(cooldown.SetCountdownAbbrevThreshold) == "function"
+    -- (A game's aura icon turned away in a battleground: left as it is, and
+    -- asked again next time, as Buffs.lua's Fit does.)
     if minutes or made then
         made = made or Formatter()
-        if made and useFormatter then cooldown:SetCountdownFormatter(made) end
-        if switch and useSwitch then cooldown:SetCountdownAbbrevThreshold(MINUTE) end
+        if made and useFormatter and not pcall(cooldown.SetCountdownFormatter, cooldown, made) then return end
+        if switch and useSwitch then pcall(cooldown.SetCountdownAbbrevThreshold, cooldown, MINUTE) end
         timed[cooldown] = true
     else
-        if useFormatter then cooldown:SetCountdownFormatter(nil) end
-        if switch and useSwitch then cooldown:SetCountdownAbbrevThreshold(switch) end
+        if useFormatter and not pcall(cooldown.SetCountdownFormatter, cooldown, nil) then return end
+        if switch and useSwitch then pcall(cooldown.SetCountdownAbbrevThreshold, cooldown, switch) end
         timed[cooldown] = nil
     end
 end
