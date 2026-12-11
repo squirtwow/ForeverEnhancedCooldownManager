@@ -10,6 +10,20 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.13.1",
+        sections = {
+            { "Added", {
+                "Light up when: a spell can wait for combo points, a health percent, or your target casting something you can interrupt. In the spell's own panel.",
+                "Other settings per profile: health and resource bars, cast bar, pulse and look can follow your profile.",
+                "Quick and Long pulses each have their own Grows to.",
+            } },
+            { "Fixed", {
+                "Ghostly Strike's Ambush and Garrote buff can be tracked by ID.",
+                "Typing an elixir's buff ID or name on the Buffs page finds it.",
+            } },
+        },
+    },
+    {
         version = "1.13.0",
         sections = {
             { "Added", {
