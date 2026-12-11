@@ -181,7 +181,7 @@ end
 -- (tight: the closest its rows go, from row, in a box too tall for the
 -- window; endAt: Sound when the buff ends' own sound, past its longer words.)
 local PANEL = { width = 470, at = 96, row = 26, tight = 22, own = 84, tray = { 42, 64 }, soundAt = 150, sound = 160, mineAt = 324,
-    endAt = 236, away = { 168, 316 }, squeeze = 6 }
+    endAt = 236, away = { 168, 316 }, squeeze = 6, light = 180, unit = 104 }
 local PANEL_TIME = 75 -- the preview's cooldown, round and round: past a minute, then seconds
 local PANEL_NOTE = "On every bar it's on, and on Blizzard's icon for it while the look is on the Cooldown Manager."
 local PANEL_AURAS = " The Buffs and Debuffs bars change once you're out of combat."
@@ -389,6 +389,113 @@ local function PanelTicks(window, dialog, shade, Changed)
     end)
     window:Hint(coolOnly, function() return CoolNote(shade.bar) end)
     return glow, only, ticks, active, reagents, others, trap, stance, coolOnly
+end
+
+-- Light up when (a player's idea, CurseForge 100099197): a spell's own, on a
+-- Cooldowns or Utility bar, kept with its look (on every bar it's on). Combo
+-- points for a rogue or druid (or one set already, so it can be unticked),
+-- a health percent (your target's or yours) and your target's cast you can
+-- interrupt, a row each: its tick, then its choices from PANEL.light.
+local function PanelLight(window, dialog, shade, Changed)
+    local B = ns.Bars
+    local light = {}
+    local function Look() return ns.SpellLook(shade.name) or {} end
+    local width = PANEL.width - 16 - PANEL.light
+    light.points = T:Check(dialog, "Combo points", function(self)
+        B:SetSpellLook(shade.name, "points", self:GetChecked() and (light.count.current or ns.LIGHT_POINTS[3]) or nil)
+        Changed()
+    end)
+    window:Hint(light.points, "Lights up only at this many combo points or more. Below that it's grey, like a spell you can't cast.")
+    light.count = T:Slider(dialog, "", ns.LIGHT_POINTS, 1, width, function(value)
+        if Look().points then
+            B:SetSpellLook(shade.name, "points", value)
+            Changed()
+        end
+    end, 0)
+    local setCount = light.count.Set
+    function light.count:Set(value)
+        setCount(self, value)
+        self.value:SetText(value .. "+")
+    end
+    window:Hint(light.count, function()
+        if not light.points:GetChecked() then return "Tick Combo points first." end
+        return "How many combo points it needs to light up."
+    end)
+    light.health = T:Check(dialog, "Health under", function(self)
+        B:SetSpellLook(shade.name, "health", self:GetChecked() and (light.unit.selected or "target") or nil)
+        if self:GetChecked() and light.at.current then B:SetSpellLook(shade.name, "healthAt", light.at.current) end
+        Changed()
+    end)
+    window:Hint(light.health, "Grey until the health picked is at or under this, like Execute at 20%. Works in combat.")
+    light.at = T:Slider(dialog, "", ns.LIGHT_HEALTH, 1, width - PANEL.unit - 6, function(value)
+        if Look().health then
+            B:SetSpellLook(shade.name, "healthAt", value)
+            Changed()
+        end
+    end, 0)
+    light.at.value:SetWidth(36)
+    local setAt = light.at.Set
+    function light.at:Set(value)
+        setAt(self, value)
+        self.value:SetText(value .. "%")
+    end
+    window:Hint(light.at, function()
+        if not light.health:GetChecked() then return "Tick Health under first." end
+        return "The health it lights up at, or under."
+    end)
+    light.unit = T:Segmented(dialog, { { key = "target", label = "Target" }, { key = "player", label = "You" } }, PANEL.unit,
+        function(key)
+            light.unit:SetSelected(key)
+            if Look().health then
+                B:SetSpellLook(shade.name, "health", key)
+                Changed()
+            end
+        end)
+    window:Hint(light.unit, "Whose health: your target's or yours.")
+    light.cast = T:Check(dialog, "Target casting something I can interrupt", function(self)
+        B:SetSpellLook(shade.name, "interrupt", self:GetChecked() and true or nil)
+        Changed()
+    end)
+    window:Hint(light.cast, "Shaded until your target casts a spell you can interrupt.")
+
+    -- Shown for a spell on a Cooldowns or Utility bar, set as its look is.
+    function light:Refresh(bar, name)
+        local entry = ns.Spells:Find(name)
+        local spell = not ns.AURA_BARS[bar] and entry and (entry.kind == "spell" or entry.kind == "rank") or false
+        local look = ns.SpellLook(name) or {}
+        local _, class = UnitClass("player")
+        self.on = spell
+        self.combo = spell and (class == "ROGUE" or class == "DRUID" or look.points ~= nil)
+        self.points:SetChecked(look.points ~= nil)
+        self.count:Set(look.points or ns.LIGHT_POINTS[3])
+        self.count:SetUsable(look.points ~= nil)
+        self.health:SetChecked(look.health ~= nil)
+        self.at:Set(look.healthAt or ns.LIGHT_HEALTH[3])
+        self.at:SetUsable(look.health ~= nil)
+        self.unit:SetSelected(look.health or self.unit.selected or "target")
+        self.unit:SetUsable(look.health ~= nil)
+        self.cast:SetChecked(look.interrupt == true)
+    end
+    -- Its rows from row on, those it shows; how many.
+    function light:Place(At, row)
+        local used = 0
+        for _, part in ipairs({ self.points, self.count }) do part:SetShown(self.combo) end
+        for _, part in ipairs({ self.health, self.at, self.unit, self.cast }) do part:SetShown(self.on) end
+        if self.combo then
+            At(self.points, 16, row, 2)
+            At(self.count, PANEL.light, row)
+            used = used + 1
+        end
+        if self.on then
+            At(self.health, 16, row + used, 2)
+            At(self.at, PANEL.light, row + used)
+            At(self.unit, PANEL.width - 16 - PANEL.unit, row + used)
+            At(self.cast, 16, row + used + 1, 2)
+            used = used + 2
+        end
+        return used
+    end
+    return light
 end
 
 -- Hide with my pet and Only in instances (a player's idea: for single buffs,
@@ -962,6 +1069,7 @@ local function SpellPanel(window)
     shade.warnLabel, shade.warn = PanelWarn(window, dialog, shade)
     shade.dim = PanelDim(window, dialog, shade, Changed)
     shade.time = PanelTime(window, dialog, shade, Changed)
+    shade.light = PanelLight(window, dialog, shade, Changed)
     local note = T:Text(dialog, "GameFontHighlightSmall", T.MUTED)
     note:SetWidth(PANEL.width - 32)
     shade.note = note
@@ -1117,6 +1225,9 @@ local function SpellPanel(window)
                 end
             end
         end
+        -- Light up when's rows, a spell's on a Cooldowns or Utility bar, under its ticks.
+        self.light:Refresh(bar, name)
+        rows = rows + self.light:Place(At, rows)
         note:SetText(PANEL_NOTE .. (aura and PANEL_AURAS or "") .. (ns.BarData(bar).showTimer and "" or PANEL_OFF))
         At(note, 16, rows, 4)
         local changed = look.font ~= nil or look.size ~= nil or ownSize ~= nil
@@ -2504,8 +2615,13 @@ function ns.BuildBarPage(window, page, width)
             -- theirs). Nor is it offered under Other spells, but for an ID
             -- that isn't passive given for a passive's name (the mage's
             -- Regeneration, where a troll's is saved). Known by name and by
-            -- key: a spell pinned to one ID is known by both.
-            if not ns.Spells:PassiveNote(entry.key, state.bar) then known[entry.name], known[entry.key] = true, true end
+            -- key: a spell pinned to one ID is known by both. Not an item in
+            -- your bags on the Buffs or Debuffs page, which lists no items:
+            -- an elixir has its buff's name, and the buff was never offered.
+            local itemHere = ns.AURA_BARS[state.bar] and ns.Spells:IsItem(entry)
+            if not itemHere and not ns.Spells:PassiveNote(entry.key, state.bar) then
+                known[entry.name], known[entry.key] = true, true
+            end
             -- On the Buffs page another class's spell added by name shows
             -- only while it's on this bar (a priest's Fortitude you track):
             -- not one another character added to another bar (a hunter's
@@ -2541,6 +2657,8 @@ function ns.BuildBarPage(window, page, width)
             local others = {}
             if id then
                 local name = C_Spell.GetSpellName and C_Spell.GetSpellName(id)
+                -- A consumable's buff not on you: the game has no name for it.
+                if type(name) ~= "string" then name = ns.Spells:ItemBuffName(id) end
                 local pinned = type(name) == "string" and ns.Spells:Pin(id, state.bar)
                 if type(name) == "string" and not known[pinned or name] and not ns.Spells:AddNote(text, state.bar)
                     and B:WouldShow(state.bar, text) then

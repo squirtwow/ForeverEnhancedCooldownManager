@@ -1480,6 +1480,24 @@ local function ItemBuffs()
     return found
 end
 
+-- A consumable's buff by its spell ID (17539, Greater Arcane Elixir): the
+-- game finds no name for one that isn't on you, so a typed ID found nothing
+-- (Oleg, Discord, 11 Dec 2026). The name from ns.ITEM_BUFFS, or nil. Two
+-- names for one buff: the first alphabetically, so it's the same every time.
+local buffByID, buffByIDFrom = nil, nil
+function S:ItemBuffName(id)
+    if type(id) ~= "number" then return nil end
+    if not (buffByID and buffByIDFrom == ns.ITEM_BUFFS) then
+        local found = {}
+        for name, buff in pairs(ns.ITEM_BUFFS or {}) do
+            if not found[buff] or name < found[buff] then found[buff] = name end
+        end
+        if not next(found) then return nil end
+        buffByID, buffByIDFrom = found, ns.ITEM_BUFFS
+    end
+    return buffByID[id]
+end
+
 -- Whether an entry on a bar is for you. One profile can serve every class and
 -- race: each character passes over what only other characters can have, which
 -- stays in the profile for them. Anything in your own spellbook, procs or bags
@@ -1709,7 +1727,12 @@ function S:Suggest(text, limit, bar)
         if place == 3 and #text < 3 then return end
         found[#found + 1] = { name = name, icon = icon, spellID = spellID, iconID = iconID, tier = (own and 0 or 3) + place }
     end
-    for _, entry in ipairs(list) do Consider(entry.name, entry.icon, entry.spellID, true) end
+    -- Not the items in your bags for the Buffs or Debuffs bar, which takes
+    -- none: an elixir's name is then its buff's, from the game data below.
+    local aura = bar ~= nil and ns.AURA_BARS and ns.AURA_BARS[bar]
+    for _, entry in ipairs(list) do
+        if not (aura and S:IsItem(entry)) then Consider(entry.name, entry.icon, entry.spellID, true) end
+    end
     for name, ids in pairs(ns.RANKS or {}) do Consider(name, nil, ids[#ids], false, IconID(ids)) end
     -- Your pets' abilities no class list names (a felhunter's Devour Magic).
     for name, ids in pairs(MyPets()) do
@@ -1765,13 +1788,26 @@ function S:Resolve(text, bar)
     local id = tonumber(text)
     if id then
         local name = C_Spell.GetSpellName and Text(C_Spell.GetSpellName(id))
-        if not name then return nil, "No spell has ID " .. id .. "." end
+        if not name then
+            -- A consumable's buff while it isn't on you: by the game data's name.
+            local buff = S:ItemBuffName(id)
+            if buff then return buff, { id } end
+            return nil, "No spell has ID " .. id .. "."
+        end
         if byKey[name] then return name, nil, id end
         return name, { id }, id
     end
     local lower = text:lower()
+    -- On the Buffs or Debuffs bar an item in your bags by its name comes
+    -- after a consumable's buff of that name (an elixir's is its buff's):
+    -- that bar takes no items, and turns away any other (Bars.lua B:Fits).
+    local aura = bar ~= nil and ns.AURA_BARS and ns.AURA_BARS[bar]
+    local itemKey
     for key, entry in pairs(byKey) do
-        if entry.name:lower() == lower then return key, nil, PetJoin(entry, bar) end
+        if entry.name:lower() == lower then
+            if not (aura and S:IsItem(entry)) then return key, nil, PetJoin(entry, bar) end
+            itemKey = itemKey or key
+        end
     end
     -- A consumable's buff (Elixir of the Mongoose): by the buff's own ID from
     -- the game data, as the game finds no name for a buff that isn't on you.
@@ -1781,6 +1817,7 @@ function S:Resolve(text, bar)
     -- hold (Tools/GenerateRanks.mjs), so none of them would answer first.
     local buff = ItemBuffs()[lower]
     if buff then return buff, { ns.ITEM_BUFFS[buff] } end
+    if itemKey then return itemKey, nil, PetJoin(byKey[itemKey], bar) end
     for name, ids in pairs(ns.RANKS or {}) do
         if name:lower() == lower then
             -- A pet's ability goes by the pet's own spell (PetSpells),
@@ -1838,6 +1875,11 @@ end
 -- BuffIDs), and any other ID on the Cooldowns and Utility bars. So ranks
 -- join one icon, as before 1.5.7, and only two different spells of one name
 -- get one each.
+-- A spell's second buff that does something else and can end on its own,
+-- so typing its ID gives it an icon of its own beside the spell's: Ghostly
+-- Strike's 1329326, Ambush or Garrote out of stealth, used up by either,
+-- while the dodge buff (14278) stays (Nasacrim, CurseForge, 11 Dec 2026).
+local OWN_ICON = { [1329326] = true }
 function S:Pin(id, bar)
     if type(id) ~= "number" then return nil end
     local name = C_Spell.GetSpellName and Text(C_Spell.GetSpellName(id))
@@ -1849,6 +1891,7 @@ function S:Pin(id, bar)
     local entry = byKey[name]
     local remembered = not entry and ns.CustomSpells and ns.CustomSpells()[name]
     if not (entry or remembered) then return nil end
+    if OWN_ICON[id] then return key end
     local watched = {}
     for _, each in ipairs(entry and (entry.ids or {}) or BuffIDs(name, remembered)) do watched[each] = true end
     for _, aura in ipairs(BuffIDs(nil, { id })) do

@@ -12,7 +12,7 @@ local _, ns = ...
 local T = ns.Theme
 
 local WIDTH, ROW = 300, 22
-local LIST_ROWS = 6 -- profiles listed at once; more scroll (6 since Positions and Bar options per profile took a row each)
+local LIST_ROWS = 5 -- profiles listed at once; more scroll (5 since Positions, Bar options and Other settings per profile took a row each)
 -- The menu's tallest: it hangs 38 down the 560-tall window and stays clear
 -- of the footer's line (539 down), so a hover note there is never under it
 -- (Tools/TestHelp.lua measures it).
@@ -28,7 +28,7 @@ local PICK_HEAD = 18 -- "Your profiles", between the roles and the profiles
 local PICK_PROFILES = 8 -- profiles the list shows at once; more scroll
 local PICK_LIST = PICK_WIDTH - 2 * PICK_PAD - 8 -- the profiles, clear of their scroll thumb
 local TICK_ROW = 24 -- the Switch with my talents tick's own row, under the role buttons
-local PLACES_ROW = 44 -- the Positions per profile and Bar options per profile ticks' own rows, under Use on all characters
+local PLACES_ROW = 66 -- the Positions, Bar options and Other settings per profile ticks' own rows, under Use on all characters
 
 local function Users(name)
     if ns.OnAll(name) then return "all characters" end
@@ -200,6 +200,17 @@ function ns.BuildProfileMenu(window, header, anchor)
     options:SetPoint("TOPLEFT", 10, -154)
     window:Hint(options, "Each profile keeps its own bar options, like dimming, countdowns and colours. Off, all characters share them.")
     window.profileOptions = options
+
+    -- Other settings per profile: its own row under Bar options per profile.
+    local other = T:Check(panel, "Other settings per profile", function(self)
+        window:Say(ns.SetOtherPerProfile(self:GetChecked()))
+        self:SetChecked(ns.OtherPerProfile())
+        window:Refresh()
+    end)
+    other:SetPoint("TOPLEFT", 10, -176)
+    window:Hint(other, "Each profile keeps everything else too: the health and resource bars, cast bar, pulse, look and the rest."
+        .. " Off, all characters share them.")
+    window.profileOther = other
 
     -- Each button acts on the typed name. Every one of them leaves you on a
     -- different profile or name, so the menu closes once it has worked.
@@ -621,6 +632,9 @@ function ns.BuildProfileMenu(window, header, anchor)
         options:ClearAllPoints()
         options:SetPoint("TOPLEFT", 10, -(y + 99))
         options:SetChecked(ns.BarOptionsPerProfile())
+        other:ClearAllPoints()
+        other:SetPoint("TOPLEFT", 10, -(y + 121))
+        other:SetChecked(ns.OtherPerProfile())
         hint:ClearAllPoints()
         hint:SetPoint("TOPLEFT", 10, -(y + 82 + PLACES_ROW))
         panel:SetHeight(PlaceRoles(y + 92 + PLACES_ROW + hintTall, trees, status) + 10)

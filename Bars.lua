@@ -384,8 +384,9 @@ end
 -- red (out of range), with Blizzard's shadow out of range on an icon drawn
 -- like Blizzard's. Only set when it changes.
 local function Tint(icon, tint)
-    if icon.tint == tint then return end
-    icon.tint = tint
+    -- (painted: its colour since set by its health, Light up when, below.)
+    if icon.tint == tint and not icon.painted then return end
+    icon.tint, icon.painted = tint, nil
     icon.texture:SetVertexColor(tint[1], tint[2], tint[3])
     Style:Far(icon.shape, tint == TINT.range)
 end
@@ -673,6 +674,116 @@ local function DodgePoint()
     return ok and Open(points) and type(points) == "number" and points > 0 or false
 end
 
+-- Light up when (a player's idea, CurseForge 100099197), set in a spell's
+-- own panel on a Cooldowns or Utility bar; every condition set must hold.
+-- Combo points are open mid-fight, so a spell short of its points counts
+-- as one you can't cast now (grey, dimmed on a bar that dims those, no
+-- glow). Health is secret in a fight: the game colours the icon by it
+-- through a curve, never read here (as Highlight power does the power
+-- bar). Your target's cast: a dark shade over the icon while it casts
+-- nothing you can interrupt, the game's answer handed to it as it is. All
+-- of it waits while the bars are being arranged.
+local LIGHT = { GREY = { .3, .3, .3 }, UNLIT = .65, curves = {}, heard = {}, due = false }
+
+-- Your combo points, from both places the game keeps them (UnitPower is
+-- the one that counts on Forever); nil when it won't say.
+function LIGHT.Points()
+    local types, best = Enum and Enum.PowerType, nil
+    local ok, points = pcall(UnitPower, "player", types and types.ComboPoints or 4)
+    if ok and Open(points) and type(points) == "number" then best = points end
+    if GetComboPoints and UnitExists("target") then
+        ok, points = pcall(GetComboPoints, "player", "target")
+        if ok and Open(points) and type(points) == "number" then best = math.max(best or 0, points) end
+    end
+    return best
+end
+
+-- Short of the combo points its look asks for (unknown counts as enough).
+function LIGHT.Few(look)
+    if not (look and look.points) then return false end
+    local have = LIGHT.Points()
+    return have ~= nil and have < look.points
+end
+
+-- In full up to the percent, grey above it: one curve per percent.
+function LIGHT.Curve(at)
+    local curves = LIGHT.curves
+    if curves[at] then return curves[at] end
+    local make = C_CurveUtil and C_CurveUtil.CreateColorCurve
+    local ok, curve = false, nil
+    if make then ok, curve = pcall(make) end
+    if not ok or not curve or type(CreateColor) ~= "function" then return nil end
+    if Enum and Enum.LuaCurveType then pcall(curve.SetType, curve, Enum.LuaCurveType.Linear) end
+    local grey, share = LIGHT.GREY, at / 100
+    curve:AddPoint(0, CreateColor(1, 1, 1))
+    curve:AddPoint(share, CreateColor(1, 1, 1))
+    curve:AddPoint(share + .00001, CreateColor(grey[1], grey[2], grey[3]))
+    curve:AddPoint(1, CreateColor(grey[1], grey[2], grey[3]))
+    curves[at] = curve
+    return curve
+end
+
+-- The colour the game hands back goes on the icon as it is: never opened.
+function LIGHT.Lay(texture, result)
+    texture:SetVertexColor(result:GetRGB())
+end
+
+-- Grey unless the unit's health is at or under the percent (no such unit: grey).
+function LIGHT.Health(icon, look)
+    local curve, result = LIGHT.Curve(look.healthAt or ns.LIGHT_HEALTH[3]), nil
+    if curve and UnitHealthPercent and UnitExists(look.health) then
+        local ok, got = pcall(UnitHealthPercent, look.health, true, curve)
+        if ok then result = got end
+    end
+    local grey = LIGHT.GREY
+    if result == nil or not pcall(LIGHT.Lay, icon.texture, result) then
+        icon.texture:SetVertexColor(grey[1], grey[2], grey[3])
+    end
+    icon.painted = true
+end
+
+-- The shade over the icon (made the first time it's wanted), under its
+-- border and its cooldown's swipe.
+function LIGHT.Shade(icon)
+    local shade = icon.unlit
+    if not shade then
+        shade = icon:CreateTexture(nil, "ARTWORK", nil, 7)
+        shade:SetAllPoints(icon.texture)
+        shade:SetColorTexture(0, 0, 0, 1)
+        icon.unlit = shade
+    end
+    shade:Show()
+    return shade
+end
+
+-- Shaded unless your target casts or channels something you can interrupt.
+-- A game without these asks lights it (counts as castable).
+function LIGHT.Cast(icon)
+    local shade = LIGHT.Shade(icon)
+    if not UnitCastingInfo then return shade:SetAlpha(0) end
+    local ok, name, _, _, _, _, _, _, locked = pcall(UnitCastingInfo, "target")
+    if ok and Open(name) and name == nil and UnitChannelInfo then
+        ok, name, _, _, _, _, _, locked = pcall(UnitChannelInfo, "target")
+    end
+    if not ok then return shade:SetAlpha(0) end
+    if Open(name) and name == nil then return shade:SetAlpha(LIGHT.UNLIT) end
+    if Open(locked) then return shade:SetAlpha(locked and LIGHT.UNLIT or 0) end
+    if shade.SetAlphaFromBoolean then return shade:SetAlphaFromBoolean(locked, LIGHT.UNLIT, 0) end
+    shade:SetAlpha(0)
+end
+
+-- Its health colour (while nothing else tints it) and its shade, as its
+-- look says; neither while the bars are being arranged.
+function LIGHT.Apply(icon)
+    local look = not (unlocked or editMode) and icon.look or nil
+    if look and look.health and icon.tint == TINT.ready then LIGHT.Health(icon, look) end
+    if look and look.interrupt then
+        LIGHT.Cast(icon)
+    elseif icon.unlit then
+        icon.unlit:Hide()
+    end
+end
+
 local function SpellState(icon, hasTarget, data)
     local id = icon.spellID
     local usable, noMana = C_Spell.IsSpellUsable(id)
@@ -699,14 +810,18 @@ local function SpellState(icon, hasTarget, data)
     local answered = Open(usable) and Open(noMana)
     local shortPower = Open(usable) and not usable and Open(noMana) and noMana == true
     if ns.Fill and ns.Fill:Icon(icon, shortPower, answered) and tint == TINT.mana then tint = TINT.ready end
+    -- Light up when: short of its combo points it counts as one you can't cast now.
+    local few = not (unlocked or editMode) and LIGHT.Few(icon.look)
+    if few and tint == TINT.ready then tint = TINT.unusable end
     Tint(icon, tint)
+    LIGHT.Apply(icon)
     -- Lit when the game lights it on your action bars, or, for a reactive
     -- ability the game doesn't light (Overpower after a dodge), once usable.
     -- Overpower in another stance (Lit in any stance, ticked): by its point.
     local lit = Overlayed(id) or (icon.reactive and Open(usable) and usable == true)
     if not lit and icon.anyStance and ns.Get("anyStance") == true then lit = DodgePoint() end
     -- Ready glow Off (a player's ask, 8 Dec 2026): no ready glow at all.
-    if ns.Get("readyGlow") == "off" then lit = false end
+    if ns.Get("readyGlow") == "off" or few then lit = false end
     SetGlow(icon, lit or false)
     local cantCast = tint ~= TINT.ready
     local short = Open(noMana) and noMana == true
@@ -1500,6 +1615,8 @@ local function Layout(bar)
             -- Its countdown in the spell's own font and size, if it has them
             -- (settings per spell), else the Look page's.
             icon.look = ns.SpellLook(name)
+            -- (Light up when's shade off a spot now holding an item or a spell without it.)
+            if icon.unlit and (ITEM_KINDS[entry.kind] or not (icon.look and icon.look.interrupt)) then icon.unlit:Hide() end
             icon.cooldown:SetCountdownFont(Style:Countdown(icon.face, icon.look))
             icon.cooldown:SetHideCountdownNumbers(not data.showTimer)
             icon.count:SetFontObject(Style:Count(icon.face))
@@ -1539,6 +1656,7 @@ local function Layout(bar)
     -- Your casts heard or not, for the trap icons on your bars now.
     HearTraps()
     HearPoints()
+    LIGHT.Hear()
     -- And the icons Key press glow watches.
     Presses()
     -- (With Close up gaps, out of a fight, only the icons showing: Ungapped.)
@@ -4185,6 +4303,9 @@ local function OnEvent(_, event, arg, ...)
         -- name the game keeps secret, light or put out Overpower: never rage.
         local power = ...
         if not Open(power) or power == "COMBO_POINTS" then tinting = true end
+    elseif LIGHT.HEARD[event] then
+        -- Health or your target's cast: the icons lighting up by them, next frame.
+        LIGHT.due = true
     elseif event == "ADDON_RESTRICTION_STATE_CHANGED" or event == "ENCOUNTER_END" then
         -- Buffs the game wouldn't answer for may be readable now: read on
         -- the next frame (not as the event comes, when the game may not
@@ -4386,6 +4507,10 @@ local function Tick()
         dirty, cooling, tinting = false, false, false
         if B.started and B:Enabled() then Each(part) end
     end
+    if LIGHT.due then
+        LIGHT.due = false
+        if B.started and B:Enabled() then LIGHT.Again() end
+    end
     -- An icon came or went on a bar with Close up gaps: the bars laid out
     -- again round the ones showing (out of a fight only, Ungapped).
     if gapsDue and not inCombat and not InCombatLockdown() then
@@ -4557,17 +4682,79 @@ end
 -- Your combo points are heard only while your bars are on, Lit in any stance
 -- is ticked and an Overpower icon shows on one: in a fight too, as that's
 -- when a target dodges. Otherwise nothing is heard and nothing done.
+-- (Also while a spell shows that lights up at a number of them: Light up when.)
 local function PointsShown()
-    if ns.Get("anyStance") ~= true then return false end
+    local stance = ns.Get("anyStance") == true
     for _, key in ipairs(ns.BAR_KEYS) do
         local bar = bars[key]
         if bar and bar.kind == "cooldown" then
             for i = 1, bar.count or 0 do
-                if bar.icons[i].anyStance then return true end
+                local icon = bar.icons[i]
+                if (stance and icon.anyStance) or (icon.look and icon.look.points) then return true end
             end
         end
     end
     return false
+end
+
+-- Light up when: health heard (yours and your target's) while a spell
+-- lighting up by it shows on a bar, your target's casts while one lighting
+-- up by them does; in a fight too. Otherwise nothing is heard.
+LIGHT.CASTS = { "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
+    "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_INTERRUPTIBLE",
+    "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" }
+LIGHT.HEARD = { UNIT_HEALTH = true }
+for _, event in ipairs(LIGHT.CASTS) do LIGHT.HEARD[event] = true end
+
+function LIGHT.Shown(field)
+    for _, key in ipairs(ns.BAR_KEYS) do
+        local bar = bars[key]
+        if bar and bar.kind == "cooldown" then
+            for i = 1, bar.count or 0 do
+                local look = bar.icons[i].look
+                if look and look[field] then return true end
+            end
+        end
+    end
+    return false
+end
+
+function LIGHT.Hear()
+    local heard = LIGHT.heard
+    local health = listening and LIGHT.Shown("health") or false
+    if health ~= (heard.health or false) then
+        heard.health = health
+        if health then
+            pcall(driver.RegisterUnitEvent, driver, "UNIT_HEALTH", "player", "target")
+        else
+            pcall(driver.UnregisterEvent, driver, "UNIT_HEALTH")
+        end
+    end
+    local cast = listening and LIGHT.Shown("interrupt") or false
+    if cast ~= (heard.cast or false) then
+        heard.cast = cast
+        for _, event in ipairs(LIGHT.CASTS) do
+            if cast then
+                pcall(driver.RegisterUnitEvent, driver, event, "target")
+            else
+                pcall(driver.UnregisterEvent, driver, event)
+            end
+        end
+    end
+end
+
+-- The icons lighting up by health or a cast, painted again (LIGHT.due).
+function LIGHT.Again()
+    for _, key in ipairs(ns.BAR_KEYS) do
+        local bar = bars[key]
+        if bar and bar.kind == "cooldown" then
+            for i = 1, bar.count or 0 do
+                local icon = bar.icons[i]
+                local look = icon.look
+                if look and (look.health or look.interrupt) and icon.spellID and not ITEM_KINDS[icon.kind] then LIGHT.Apply(icon) end
+            end
+        end
+    end
 end
 HearPoints = function()
     local want = listening and PointsShown() or false
@@ -4601,6 +4788,7 @@ Listen = function()
     HearForms()
     HearTraps()
     HearPoints()
+    LIGHT.Hear()
     B:HearHide()
 end
 

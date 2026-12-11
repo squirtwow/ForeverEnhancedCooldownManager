@@ -191,7 +191,8 @@ ns.DEFAULTS = {
     pulseLongSound = "none",
     pulseMaster = false, -- both styles: the sound at your Master volume, heard with Sound Effects down or off
     pulseSeeThrough = 80, -- both styles: how much of the game shows through it, in percent (see Pulse.lua's Opacity)
-    pulseGrow = 135, -- how big it gets by the end, in percent of its size
+    pulseGrow = 135, -- Quick: how big it gets by the end, in percent of its size
+    pulseLongGrow = 135, -- and Long's own (Levantou_Rose, CurseForge, 12 Dec 2026; one shared setting before)
     pulseBorder = "thin", -- a dark edge round it: none, thin or thick
     pulseShadow = true, -- and a soft shadow
     pulseItems = true, -- your trinkets, and items on your Cooldowns and Utility bars, are listed too
@@ -406,6 +407,11 @@ ns.TEXT_BAR_SIZE = { 0, ns.TEXT_SIZE[2], 0 } -- a bar's own size for it; 0 goes 
 -- 100: no swipe), and the countdown's size, in percent.
 ns.SWIPE_SEE_THROUGH = { 0, 100, 30 }
 ns.COUNTDOWN_SIZE = { 50, 150, 100 }
+-- Light up when (a spell's own, its panel): combo points and a health
+-- percent (min, max, first pick), and whose health.
+ns.LIGHT_POINTS = { 1, 5, 3 }
+ns.LIGHT_HEALTH = { 1, 99, 20 }
+ns.LIGHT_UNITS = { target = "Target", player = "You" }
 ns.TIME_STEP = { 1, 60 } -- Colour by time left's two times (a spell's own, below), in seconds left (min, max)
 ns.COUNTDOWN_DECIMALS = { 0, 10 } -- Icon details' Decimals: tenths under this many seconds (0: off)
 -- Cooldown pulse.
@@ -438,7 +444,7 @@ local NUMBERS = { castHeight = ns.CAST_HEIGHT, castTextSize = ns.CAST_TEXT_SIZE,
     barScale = ns.BAR_SCALE, windowScale = ns.WINDOW_SCALE, barDarkness = ns.BAR_DARKNESS, pullBarSize = ns.RAID_SIZE, pullNumberSize = ns.RAID_SIZE,
     warningSize = ns.RAID_SIZE, emoteSize = ns.RAID_SIZE, raidSize = ns.RAID_SIZE_ALL, pulseSize = ns.PULSE_SIZE, pulseTime = ns.PULSE_TIME,
     pulseLongSize = ns.PULSE_LONG_SIZE, pulseLongTime = ns.PULSE_LONG_TIME,
-    pulseSeeThrough = ns.PULSE_SEE_THROUGH, pulseGrow = ns.PULSE_GROW,
+    pulseSeeThrough = ns.PULSE_SEE_THROUGH, pulseGrow = ns.PULSE_GROW, pulseLongGrow = ns.PULSE_GROW,
     fillStrength = ns.FILL_STRENGTH, fillDarkness = ns.FILL_DARKNESS,
     pulseX = ns.PULSE_PLACE, pulseY = ns.PULSE_PLACE, minimapX = ns.MINIMAP_PLACE, minimapY = ns.MINIMAP_PLACE,
     prdTextSize = ns.TEXT_SIZE, prdHealthSize = ns.TEXT_BAR_SIZE, prdPowerSize = ns.TEXT_BAR_SIZE,
@@ -695,7 +701,7 @@ ns.SHARE_LOOK = { "barStyle", "barColour", "colourFade", "barTexture", "font", "
     "iconStyle", "bigStacks", "pullColour", "pullNumbers", "warningFont", "warningOutline", "warningShadow", "warningColour", "emoteColour", "bossColour",
     "pullBarSize", "pullNumberSize", "warningSize", "emoteSize", "raidSize",
     "pulseSize", "pulseTime", "pulseSound", "pulseLongSize", "pulseLongTime", "pulseLongSound", "pulseMaster",
-    "pulseSeeThrough", "pulseGrow", "pulseBorder", "pulseShadow", "pulseItems", "pulseResets", "pulseProcSound", "pulseX", "pulseY" }
+    "pulseSeeThrough", "pulseGrow", "pulseLongGrow", "pulseBorder", "pulseShadow", "pulseItems", "pulseResets", "pulseProcSound", "pulseX", "pulseY" }
 -- And each colour's custom one, kept beside it.
 for _, key in ipairs(ns.COLOUR_SETTINGS) do ns.SHARE_LOOK[#ns.SHARE_LOOK + 1] = key .. "Custom" end
 -- And the Totems bar's own settings (Squirt's yes, 19 Nov 2026: a shaman's
@@ -1252,8 +1258,18 @@ function ns.CleanSpellLook(look)
     local size, limits = look.size, ns.COUNTDOWN_SIZE
     if not (type(size) == "number" and size == math.floor(size) and size >= limits[1] and size <= limits[2]) then size = nil end
     local reagents = look.reagents == true or nil -- Show reagent count, in its panel
-    if not (font or size or reagents) then return nil end
-    return { font = font, size = size, reagents = reagents }
+    -- Light up when (a player's idea, CurseForge 100099197): at N+ combo
+    -- points, under a health percent (your target's or yours), or while
+    -- your target casts something you can interrupt.
+    local points, least = look.points, ns.LIGHT_POINTS
+    if not (type(points) == "number" and points == math.floor(points) and points >= least[1] and points <= least[2]) then points = nil end
+    local health = type(look.health) == "string" and ns.LIGHT_UNITS[look.health] and look.health or nil
+    local at, under = look.healthAt, ns.LIGHT_HEALTH
+    if not (type(at) == "number" and at == math.floor(at) and at >= under[1] and at <= under[2]) then at = nil end
+    if health then at = at or under[3] else at = nil end
+    local interrupt = look.interrupt == true or nil
+    if not (font or size or reagents or points or health or interrupt) then return nil end
+    return { font = font, size = size, reagents = reagents, points = points, health = health, healthAt = at, interrupt = interrupt }
 end
 
 -- A profile's own looks: only entries on one of its lists (a form's too),
@@ -1499,6 +1515,8 @@ local function Lists(profile)
     if profile.place ~= nil and type(profile.place) ~= "table" then profile.place = nil end
     -- Bar options per profile: its bars' options, the same.
     if profile.barOptions ~= nil and type(profile.barOptions) ~= "table" then profile.barOptions = nil end
+    -- Other settings per profile: its settings, the same.
+    if profile.otherSettings ~= nil and type(profile.otherSettings) ~= "table" then profile.otherSettings = nil end
     return profile
 end
 
@@ -2122,18 +2140,27 @@ function ns.SpellLookFor(names)
     return nil
 end
 
--- Sets one field of an entry's look ("font", "size" or "reagents"; nil for
--- the usual again), only for an entry on one of your lists. A look left with
--- none goes. True when it changed.
+-- Sets one field of an entry's look (one of LOOK_FIELDS; nil for the usual
+-- again), only for an entry on one of your lists. A look left with none
+-- goes. True when it changed.
+local LOOK_FIELDS = { "font", "size", "reagents", "points", "health", "healthAt", "interrupt" }
+local IS_LOOK_FIELD = {}
+for _, field in ipairs(LOOK_FIELDS) do IS_LOOK_FIELD[field] = true end
+
 function ns.SetSpellLook(name, field, value)
-    if type(name) ~= "string" or (field ~= "font" and field ~= "size" and field ~= "reagents") then return false end
+    if type(name) ~= "string" or not IS_LOOK_FIELD[field] then return false end
     if not InLists(ns.ProfileLists(), name) then return false end
     local was = ns.SpellLook(name) or {}
-    local look = { font = was.font, size = was.size, reagents = was.reagents }
+    local look = {}
+    for _, key in ipairs(LOOK_FIELDS) do look[key] = was[key] end
     look[field] = value
     look = ns.CleanSpellLook(look)
     if value ~= nil and not (look and look[field] == value) then return false end -- not one kept
-    if (look and look.font) == was.font and (look and look.size) == was.size and (look and look.reagents) == was.reagents then return false end
+    local same = true
+    for _, key in ipairs(LOOK_FIELDS) do
+        if (look and look[key]) ~= was[key] then same = false end
+    end
+    if same then return false end
     local looks = SpellLooks(look ~= nil)
     if looks then
         looks[name] = look
@@ -2752,6 +2779,9 @@ function ns.ResolveProfile(final)
     ns.SyncBarKeys()
     PlaceAtLogin()
     OptionsAtLogin()
+    -- Other settings per profile: this character's profile brings its own
+    -- (another character's may still be on screen). Before anything is made.
+    if db.otherPerProfile == true and db.otherOwner ~= active then ns.OtherSwap(active) end
     return true
 end
 
@@ -2807,6 +2837,7 @@ local function Switch(name)
         SaveOptions()
         LoadOptions(name)
     end
+    local other = ns.OtherSwap(name)
     Chars()[PlayerGUID()] = name
     active = name
     ns.talentNote = nil
@@ -2816,6 +2847,8 @@ local function Switch(name)
     if ns.Pulse and ns.Pulse.started then ns.Pulse:Apply() end
     -- The new profile's own looks for its spells on Blizzard's icons.
     if ns.Skin and ns.Skin.started then ns.Skin:ApplySpellLooks() end
+    -- Other settings per profile: everything else it brought in.
+    if other then ns.OtherApplied() end
 end
 
 -- Role links, and talent trees linked to a profile, follow a profile
@@ -2939,6 +2972,7 @@ local function Duplicate(from)
     end
     profile.place = PlaceForCopy(from)
     profile.barOptions = OptionsForCopy(from)
+    profile.otherSettings = ns.OtherForCopy(from)
     return profile
 end
 
@@ -2999,6 +3033,7 @@ local function Rename(name)
     Relink(active, name)
     if db.placeOwner == active then db.placeOwner = name end
     if db.optionsOwner == active then db.optionsOwner = name end
+    if db.otherOwner == active then db.otherOwner = name end
     active = name
     ns.talentNote = nil -- it may name the old name
 end
@@ -3064,6 +3099,7 @@ function ns.DeleteProfile(text)
     -- Its bar options the same.
     if db.placeOwner == name then db.placeOwner = nil end
     if db.optionsOwner == name then db.optionsOwner = nil end
+    if db.otherOwner == name then db.otherOwner = nil end
     if name == active then
         local fresh = FreeName(OwnName(true))
         profiles[fresh] = Lists({})
@@ -3323,6 +3359,120 @@ OptionsForCopy = function(from)
     return copy
 end
 
+-- Other settings per profile ---------------------------------------------------------
+-- Off unless ticked (Profile menu), under Bar options per profile and
+-- working the same way, for the rest: every setting kept for every
+-- character (ns.DEFAULTS, read through ns.Get), so the resource and health
+-- bars, cast bar, pulse, totems, dots, look and the rest. A player's ask
+-- (mugiwaramike, CurseForge, 11 Dec 2026): "Is there a way to just have
+-- everything be saved per profile?" While ticked each profile keeps a copy
+-- (profile.otherSettings), saved into the profile you leave (db.otherOwner,
+-- whose settings are on screen) as the next one's go in. Not the addon's
+-- own window, the minimap button, the layout helpers or the notices, which
+-- are yours on every character. Every setting is copied, not a list of
+-- them, so one added later comes along too.
+local ACCOUNT_ONLY = {}
+for _, key in ipairs({ "accent", "windowScale", "listItems", "listRanks", "listTicked", "layoutPreview", "growArrows",
+    "snapGrid", "snapSize", "minimap", "minimapAngle", "minimapFree", "minimapX", "minimapY", "talentSwitch",
+    "updateNotice", "noWhatsNew" }) do ACCOUNT_ONLY[key] = true end
+
+-- The settings on screen now (or a profile's copy, from), sharing nothing with them.
+local function OtherNow(from)
+    from = from or db
+    local settings = {}
+    for key in pairs(ns.DEFAULTS) do
+        local value = type(from) == "table" and from[key]
+        if not ACCOUNT_ONLY[key] and value ~= nil and type(value) ~= "function" then
+            settings[key] = type(value) == "table" and CopyTable(value) or value
+        end
+    end
+    return settings
+end
+
+-- The profile whose settings are on screen keeps them.
+local function SaveOther()
+    local owner = db.otherOwner
+    local profile = type(owner) == "string" and Profiles()[owner]
+    if type(profile) == "table" then profile.otherSettings = OtherNow() end
+end
+
+-- A profile's settings on screen, in place of the ones there (one its copy
+-- lacks goes back to its default; ns.Get repairs each as it's read). A
+-- profile with none yet (made before the tick, or new) keeps the ones on
+-- screen. True if anything changed.
+local function LoadOther(name)
+    db.otherOwner = name
+    local profile = Profiles()[name]
+    local saved = type(profile) == "table" and profile.otherSettings
+    if type(saved) ~= "table" then return false end
+    for key in pairs(ns.DEFAULTS) do
+        if not ACCOUNT_ONLY[key] then
+            local value = saved[key]
+            db[key] = type(value) == "table" and CopyTable(value) or value
+        end
+    end
+    return true
+end
+
+function ns.OtherPerProfile()
+    return db ~= nil and db.otherPerProfile == true
+end
+
+-- Ticks Other settings per profile on or off. On: every profile starts with
+-- the settings on screen, so nothing changes until you change it. Off: the
+-- settings on screen are every character's again, and the profiles' copies go.
+function ns.SetOtherPerProfile(on)
+    if not db then return "" end
+    on = on == true
+    if on == ns.OtherPerProfile() then return "" end
+    if InCombatLockdown() then return "Profiles can't change in combat." end
+    db.otherPerProfile = on or nil
+    local profiles = Profiles()
+    if on then
+        for _, profile in pairs(profiles) do profile.otherSettings = OtherNow() end
+        db.otherOwner = active
+        return "Each profile keeps its own other settings now, starting with the ones you have."
+    end
+    for _, profile in pairs(profiles) do profile.otherSettings = nil end
+    db.otherOwner = nil
+    return "Your other settings are every character's again."
+end
+
+-- What a switch, a login or an import needs to bring a profile's settings
+-- in, and to keep the ones you leave (ns.OtherSwap: save, then load name).
+-- True if anything changed. Nil name: only save, and the next load is new.
+function ns.OtherSwap(name)
+    if not db or db.otherPerProfile ~= true then return false end
+    SaveOther()
+    if name == nil then
+        db.otherOwner = nil
+        return false
+    end
+    return LoadOther(name)
+end
+
+-- A copy of a profile's settings, for a new profile made from it: the
+-- profile you're on's are the ones on screen.
+function ns.OtherForCopy(from)
+    if db.otherPerProfile ~= true then return nil end
+    if from == Profiles()[active] then return OtherNow() end
+    local saved = type(from) == "table" and from.otherSettings
+    if type(saved) ~= "table" then return nil end
+    return OtherNow(saved)
+end
+
+-- After a profile's settings came in: everything that shows them reads them
+-- again (the look, bars, display, cast bar, Raid Timers, pulse, Totems,
+-- dots, fill and keys on icons). One that only a reload brings in (turning
+-- the cast bar on, say) says so in the menu (ns.NeedsReload).
+function ns.OtherApplied()
+    if ns.ProfileShare and ns.ProfileShare.RedrawLook then ns.ProfileShare.RedrawLook() end
+    if ns.Totems then ns.Totems:Apply() end -- (does nothing until it's begun, or for another class)
+    if ns.Dots and ns.Dots.started then ns.Dots:Apply() end
+    if ns.Fill and ns.Fill.started then ns.Fill:Apply() end
+    if ns.Keybinds and ns.Keybinds.Update then ns.Keybinds:Update() end
+end
+
 -- A shared profile's look, bar sizes and spots, layout and Tracked Bar
 -- colours in place of yours, everything it leaves out at its default (it
 -- only carries what differs), but for settings a string from its version
@@ -3501,6 +3651,8 @@ function ns.ImportProfile(text, shared, withLook)
             SaveOptions()
             db.optionsOwner = nil
         end
+        -- And other settings per profile.
+        ns.OtherSwap(nil)
         UseSetup(shared.setup)
     end
     Switch(name)
@@ -3601,9 +3753,9 @@ function ns.SaveRole(role)
     -- Only the lists: with Positions per profile on, the role keeps its own
     -- bar spots and sizes, not the ones on screen now; with Bar options per
     -- profile on, its own bar options too.
-    local place, options = Profiles()[name].place, Profiles()[name].barOptions
+    local place, options, other = Profiles()[name].place, Profiles()[name].barOptions, Profiles()[name].otherSettings
     Profiles()[name] = Duplicate(Profiles()[active])
-    Profiles()[name].place, Profiles()[name].barOptions = place, options
+    Profiles()[name].place, Profiles()[name].barOptions, Profiles()[name].otherSettings = place, options, other
     ns.PruneCustom()
     return true, ("Saved your lists over %s, your %s profile."):format(name, word)
 end
@@ -4551,6 +4703,8 @@ local function Load()
     db.session = nil -- a login count earlier builds kept
     db.pulseMin, db.pulseAdd = nil, nil -- the Cooldown pulse's first test build: a shortest cooldown, and spells added by name
     db.pulseSkip = nil -- and its second: items pulsed unless unticked
+    -- Grows to was one setting for both styles: Long starts from yours.
+    if db.pulseLongGrow == nil and db.pulseGrow ~= nil then db.pulseLongGrow = db.pulseGrow end
     if db.helpSeen ~= true then db.helpSeen = nil end -- the ? clicked once: true, or not saved at all
     -- Everything saved is checked and repaired now, before anything uses it.
     RepairProfiles()

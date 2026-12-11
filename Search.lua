@@ -195,6 +195,9 @@ Add({ "buff" }, "Others only", "others other players hand blessing given on othe
 Add(COOL, "Show the trap I last laid", "trap traps hunter laid last freezing frost immolation explosive", Spell())
 Add(COOL, "Lit in any stance", "stance stances form any battle defensive berserker lit warrior", Spell())
 Add(COOL, "Cooldown only", "cooldown only no aura buff debuff time ignore", Spell())
+Add(COOL, "Combo points", "combo points point cp finisher light lit up rogue druid eviscerate rip minimum", Spell())
+Add(COOL, "Health under", "health hp percent execute low target light lit up below under", Spell())
+Add(COOL, "Target casting something I can interrupt", "interrupt kick pummel cast casting light lit up target", Spell())
 Add(AURA, "Play a sound", "@sound aura gained gain lands applied apply proc starts", Spell())
 Add({ "buff" }, "Mine only", "mine my own only cast by me @sound", Spell())
 Add(AURA, "Sound when the buff ends", "@sound expire expires expired expiring end ends ending fade fades drop drops falls off gone"
@@ -476,6 +479,8 @@ Add("profiles", "Share my profile", "share export string copy code send friend p
 Add("profiles", "Find presets", "presets preset website site setups spec", { panel = "profiles" })
 Add("profiles", "Positions per profile", "positions position profile own layout", { panel = "profiles" })
 Add("profiles", "Bar options per profile", "options settings profile own bar bars", { panel = "profiles" })
+Add("profiles", "Other settings per profile", "other settings everything all profile own health resource cast pulse look",
+    { panel = "profiles" })
 Add("profiles", "Switch with my talents", "talents talent spec specs dual switch swap automatic", { panel = "profiles" })
 Add("profiles", "Roles", "role roles tank healer damage dps heal", { panel = "profiles", label = "Roles" })
 

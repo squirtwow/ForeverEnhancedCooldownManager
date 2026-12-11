@@ -2494,10 +2494,10 @@ do
     ns.talentNote = "Your main talent tree is now Feral Combat, but Tank has no profile yet: click Tank to make one."
     w:Refresh()
     local ticked = Rows()
-    -- 6 since Positions per profile and Bar options per profile took a row
-    -- each under Use on all characters.
-    Equal(unticked .. " " .. tostring(ticked < unticked and ticked >= 4), "6 true",
-        "the list shows 6 profiles unticked, a few fewer (" .. ticked .. ") with the trees and note, and still scrolls to the rest")
+    -- 5 since Positions, Bar options and Other settings per profile took a
+    -- row each under Use on all characters.
+    Equal(unticked .. " " .. tostring(ticked < unticked and ticked >= 3), "5 true",
+        "the list shows 5 profiles unticked, a few fewer (" .. ticked .. ") with the trees and note, and still scrolls to the rest")
     -- Every new control in the menu says what it does, none marked experimental.
     local missing = {}
     local function Plain(note) return type(note) == "string" and note ~= "" and not note:find("experimental", 1, true) end

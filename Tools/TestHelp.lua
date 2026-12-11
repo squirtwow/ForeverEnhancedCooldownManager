@@ -4377,6 +4377,66 @@ end)()
     Equal(tostring(B:ShowsReagents("Moonfire")) .. " " .. tostring(ns.SpellLook("Moonfire")) .. " [" .. tostring(S[icon.count].text) .. "]", "false nil []", "unticked: gone, nothing kept")
     _G.C_Spell.IsConsumableSpell, _G.C_Spell.GetSpellCastCount = nil, nil
     panel:Refresh()
+    -- Light up when (a player's idea): combo points (a druid's row), health
+    -- under a percent and the target's interruptible cast, each kept with
+    -- the spell's look; the icon greyed or shaded while they don't hold.
+    do
+        local light = panel.light
+        local function Tint() local t = S[icon.texture].tint; return t and ("%.2f"):format(t[1]) or "none" end
+        Equal(tostring(light.points:IsVisible()) .. " " .. tostring(light.health:IsVisible()) .. " " .. tostring(light.cast:IsVisible())
+            .. " " .. tostring(light.count.usable) .. " " .. tostring(light.at.usable),
+            "true true true false false", "a druid's spell on Cooldowns: all three rows, their choices greyed until ticked")
+        Check(panel, "Cooldowns, with Light up when")
+        local was = { UnitPower = _G.UnitPower, UnitExists = _G.UnitExists, UnitCastingInfo = _G.UnitCastingInfo,
+            UnitChannelInfo = _G.UnitChannelInfo, UnitHealthPercent = _G.UnitHealthPercent, C_CurveUtil = _G.C_CurveUtil }
+        local points = 1
+        _G.UnitPower = function() return points end
+        light.points:Click()
+        Equal(tostring(ns.SpellLook("Moonfire").points) .. " " .. Tint() .. " " .. tostring(light.count.usable), "3 0.40 true",
+            "ticked: 3 combo points by default, and at 1 it's grey like a spell you can't cast")
+        points = 3
+        B:RefreshAll()
+        Equal(Tint(), "1.00", "at 3 it lights up")
+        light.points:Click()
+        _G.UnitExists = function() return true end
+        _G.C_CurveUtil, _G.UnitHealthPercent = nil, nil
+        light.health:Click()
+        local look = ns.SpellLook("Moonfire")
+        Equal(tostring(look.health) .. " " .. tostring(look.healthAt) .. " " .. Tint(), "target 20 0.30",
+            "Health under: the target's, 20%, grey while the game has no curve to colour it by")
+        local asked
+        _G.C_CurveUtil = { CreateColorCurve = function()
+            local curve = { points = {} }
+            function curve.SetType() end
+            function curve:AddPoint(x, c) self.points[#self.points + 1] = { x = x, c = c } end
+            return curve
+        end }
+        _G.UnitHealthPercent = function(unit, _, curve)
+            asked = unit .. " " .. #curve.points .. " " .. curve.points[2].x
+            return { GetRGB = function() return .9, .9, .9 end }
+        end
+        light.unit.buttons[2]:Click()
+        Equal(tostring(ns.SpellLook("Moonfire").health) .. " " .. tostring(asked) .. " " .. Tint(), "player player 4 0.2 0.90",
+            "You: your health, the game's colour from the curve put on the icon as it is")
+        light.health:Click()
+        Equal(tostring(ns.SpellLook("Moonfire")) .. " " .. Tint(), "nil 1.00", "unticked: nothing kept, in full again")
+        local casting
+        _G.UnitCastingInfo = function() if casting then return table.unpack(casting) end end
+        _G.UnitChannelInfo = function() return nil end
+        light.cast:Click()
+        Equal(tostring(ns.SpellLook("Moonfire").interrupt) .. " " .. tostring(S[icon.unlit].alpha), "true 0.65",
+            "Target casting something I can interrupt: shaded while it casts nothing")
+        casting = { "Fireball", "Fireball", 1, 0, 1000, false, 7, false, 133 }
+        B:RefreshAll()
+        Equal(tostring(S[icon.unlit].alpha), "0", "a cast it can interrupt: lit")
+        casting[8] = true
+        B:RefreshAll()
+        Equal(tostring(S[icon.unlit].alpha), "0.65", "one it can't: shaded")
+        light.cast:Click()
+        Equal(tostring(ns.SpellLook("Moonfire")) .. " " .. tostring(icon.unlit:IsShown()), "nil false", "unticked: the shade gone")
+        for key, value in pairs(was) do _G[key] = value end
+        B:RefreshAll()
+    end
     -- Each choice says what it does; none marked experimental.
     panel.font:Click()
     local notes = { Note(panel.font), Note(panel.font.buttons[1]), Note(panel.font.buttons[7]), Note(panel.own), Note(panel.size),

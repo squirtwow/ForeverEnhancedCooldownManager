@@ -4867,13 +4867,13 @@ do
     end
     Equal(shown .. " " .. inList .. " " .. S[list.content].height, "31 31 682", "every profile listed, in a list that scrolls")
     local bottom = S[list].points[2]
-    Equal(bottom[1] .. " " .. bottom[3] .. " " .. bottom[4] .. " " .. bottom[5], "BOTTOMRIGHT TOPLEFT 282 -160",
-        "pinned by two corners, six rows tall (since Positions and Bar options per profile took a row each)")
-    Equal(S[w.profileInput].points[1][3], -164, "the name box right under those six")
+    Equal(bottom[1] .. " " .. bottom[3] .. " " .. bottom[4] .. " " .. bottom[5], "BOTTOMRIGHT TOPLEFT 282 -138",
+        "pinned by two corners, five rows tall (since Positions, Bar options and Other settings per profile took a row each)")
+    Equal(S[w.profileInput].points[1][3], -142, "the name box right under those five")
     Equal(tostring(S[w.profilePanel].height <= 420) .. " " .. tostring(Last(w.profilePanel, "SetClampedToScreen")), "true true",
         "the menu stays short and on screen")
     for _, timer in ipairs(timers) do timer() end
-    Equal(S[list].points[2][5], -160, "pinned again a moment after opening")
+    Equal(S[list].points[2][5], -138, "pinned again a moment after opening")
     -- A short list is as tall as its profiles.
     Environment()
     ns = Load({ useBars = true })

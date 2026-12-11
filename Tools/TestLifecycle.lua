@@ -2159,6 +2159,36 @@ do
     ns.UseProfile(own)
     ns.SetBarOptionsPerProfile(false)
 
+    -- Other settings per profile (mugiwaramike, CurseForge, 11 Dec 2026):
+    -- the resource bar, cast bar and pulse go with the profile; the
+    -- addon's own window colour stays every character's.
+    local function Other()
+        return table.concat({ tostring(ns.Get("prdHealthSize")), tostring(ns.Get("castHeight")), tostring(ns.Get("pulseLongGrow")),
+            tostring(ns.Get("accent")) }, " ")
+    end
+    local before = Other()
+    Equal(ns.SetOtherPerProfile(true), "Each profile keeps its own other settings now, starting with the ones you have.",
+        "Other settings per profile ticked")
+    ns.CopyProfile("Other Copy")
+    ns.Set("prdHealthSize", 14)
+    ns.Set("castHeight", 24)
+    ns.Set("pulseLongGrow", 160)
+    ns.Set("accent", "green")
+    local copied = Other()
+    ns.UseProfile(own)
+    local back = Other()
+    ns.UseProfile("Other Copy")
+    Equal(before .. " | " .. copied .. " | " .. back .. " | " .. Other(),
+        before .. " | 14 24 160 green | " .. before:gsub("%S+$", "green") .. " | 14 24 160 green",
+        "each profile keeps its own resource bar, cast bar and pulse; the window colour stays everyone's")
+    ns.UseProfile(own)
+    Equal(ns.SetOtherPerProfile(false) .. " | " .. Other(), "Your other settings are every character's again. | "
+        .. before:gsub("%S+$", "green"), "unticked: the settings on screen are every character's, the copies gone")
+    ns.UseProfile("Other Copy")
+    Equal(Other(), before:gsub("%S+$", "green"), "with it unticked, switching brings nothing in")
+    ns.UseProfile(own)
+    ns.Set("accent", nil)
+
     -- Unticked everywhere: nothing heard any more.
     for _, key in ipairs({ "cd", "util", "buff" }) do
         for _, field in ipairs(ns.HIDE_WHEN) do B:SetOption(key, field, false) end

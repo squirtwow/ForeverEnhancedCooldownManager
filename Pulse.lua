@@ -185,10 +185,10 @@ function P:On()
 end
 
 -- The two styles, and the settings of each one's own. The rest of the look
--- (see-through, grows to, border, shadow) and the spot are shared.
+-- (see-through, border, shadow) and the spot are shared.
 P.STYLES = {
-    quick = { size = "pulseSize", time = "pulseTime", sound = "pulseSound" },
-    long = { size = "pulseLongSize", time = "pulseLongTime", sound = "pulseLongSound" },
+    quick = { size = "pulseSize", time = "pulseTime", sound = "pulseSound", grow = "pulseGrow" },
+    long = { size = "pulseLongSize", time = "pulseLongTime", sound = "pulseLongSound", grow = "pulseLongGrow" },
 }
 -- The style the page shows the settings of, which its previews, Preview and
 -- the box to move it use too. Quick each session.
@@ -209,6 +209,11 @@ end
 
 function P:Seconds(style)
     return ns.Get(Keys(style).time) / 10
+end
+
+-- How big a style's pulse gets by the end, as a share of its size (1.35).
+function P:Grow(style)
+    return ns.Get(Keys(style).grow) / 100
 end
 
 function P:Sound(style)
@@ -303,7 +308,7 @@ end
 -- A pulse part way through (0 to 1): its share of full opacity, and its
 -- size as a share of the size chosen. It fades in fast, holds, then fades
 -- out, growing all the while, quickly at first.
-function P:Shape(progress)
+function P:Shape(progress, style)
     progress = math.max(0, math.min(1, progress))
     local fade
     if progress < FADE_IN then
@@ -314,7 +319,7 @@ function P:Shape(progress)
         fade = (1 - progress) / (1 - FADE_IN - HOLD)
     end
     local eased = 1 - (1 - progress) * (1 - progress)
-    return fade, 1 + (ns.Get("pulseGrow") / 100 - 1) * eased
+    return fade, 1 + (self:Grow(style) - 1) * eased
 end
 
 -- The pulse --------------------------------------------------------------------------------
@@ -375,8 +380,9 @@ function P:Place()
 end
 
 function P:Draw(progress)
-    local fade, grow = self:Shape(progress)
-    local size = self:Size(showing and showing.style) * grow
+    local style = showing and showing.style
+    local fade, grow = self:Shape(progress, style)
+    local size = self:Size(style) * grow
     pulse:SetAlpha(fade * self:Opacity())
     pulse.art:SetSize(size, size)
 end
@@ -963,7 +969,7 @@ end
 -- What a proc's pulse looks like in a style, with your choices, to tell
 -- whether a slot needs tuning again.
 local function Look(style)
-    return table.concat({ P:Size(style), P:Seconds(style), P:Opacity(), ns.Get("pulseGrow"), tostring(ns.Get("pulseBorder")),
+    return table.concat({ P:Size(style), P:Seconds(style), P:Opacity(), P:Grow(style), tostring(ns.Get("pulseBorder")),
         tostring(ns.Get("pulseShadow")) }, " ")
 end
 
@@ -973,7 +979,7 @@ end
 -- textures' alpha: the game's once handed over.
 local function Tune(slot, style)
     local size, total = P:Size(style), P:Seconds(style)
-    local opacity, grow = P:Opacity(), ns.Get("pulseGrow") / 100
+    local opacity, grow = P:Opacity(), P:Grow(style)
     local border, ring = P:Edges(size)
     P:Dress(slot.art, size)
     for _, part in ipairs(slot.parts) do

@@ -2516,7 +2516,8 @@ end)()
         [20906] = "Trueshot Aura", [1248406] = "Well Fed", [1248420] = "Well Fed", [19709] = "Well Fed", [1225782] = "Well Fed",
         [401877] = "Prayer of Mending", [1240849] = "Prayer of Mending", [3355] = "Freezing Trap", [14309] = "Freezing Trap",
         [8182] = "Frost Resistance", [10477] = "Frost Resistance", [17538] = "Elixir of the Mongoose",
-        [17626] = "Flask of the Titans", [7233] = "Fire Protection", [17543] = "Fire Protection" }
+        [17626] = "Flask of the Titans", [7233] = "Fire Protection", [17543] = "Fire Protection",
+        [1329326] = "Ghostly Strike" }
     for name, ids in pairs(data.RANKS) do
         for _, id in ipairs(ids) do NAMES[id] = NAMES[id] or name end
     end
@@ -2615,6 +2616,18 @@ end)()
     B:SetOption("cd", "onlyShort", false)
     Equal(short .. " " .. tostring(p1 and p1.enabled), "false true true",
         "Show only when I can't afford it: its buff time off, the tick kept; back once unticked")
+    Equal(#printed, 0, "no errors")
+
+    -- Ghostly Strike's second buff (a player's report, 11 Dec 2026): 1329326
+    -- lets Ambush or Garrote go out of stealth and is used up by either,
+    -- while the dodge buff (14278) stays. Typed by its ID it's an icon of its
+    -- own, lit by that buff only; Ghostly Strike by name still lights for both.
+    Start("ROGUE", nil, { { name = "Ghostly Strike", subName = "", spellID = 14278, iconID = 1 } })
+    Said("buff", "Ghostly Strike")
+    Equal(Said("buff", "1329326") .. " | " .. List("buff") .. " | " .. Watched("buff") .. " | " .. Lit("buff", 1329326)
+        .. " | " .. Lit("buff", 14278), "true Added Ghostly Strike (ID 1329326) to Buffs. | Ghostly Strike,Ghostly Strike#1329326"
+        .. " | g1 14278,1329326 | g2 1329326 | g1 g2 | g1",
+        "Ghostly Strike's Ambush buff by ID: its own icon, dark once used up while the dodge buff stays")
     Equal(#printed, 0, "no errors")
     -- Death Wish's aura is hidden from addons (seen on Squirt's server, 3 Dec
     -- 2026), so its icon goes by your cast (Cast times): 30 seconds with the
@@ -2730,6 +2743,14 @@ end)()
     Equal(Said("buff", "Fire Protection") .. " | " .. Watched("buff") .. " | " .. Lit("buff", 7233) .. "/" .. Lit("buff", 17543),
         "true Added Fire Protection to Buffs. | g1 7233,17543 | g1/g1",
         "both fire protection potions light the one icon")
+    -- An elixir's buff by its ID while it isn't on you (Oleg, 11 Dec 2026:
+    -- 17539 found nothing): the game has no name for it, so the game data's.
+    Start("WARRIOR")
+    Equal(tostring(C_Spell.GetSpellName(17539)) .. " | " .. tostring(Sp:ItemBuffName(17539)) .. " | "
+        .. tostring((Sp:Resolve("17539"))) .. " | " .. Said("buff", "17539") .. " | " .. Watched("buff") .. " | "
+        .. Lit("buff", 17539) .. " | " .. tostring(Sp:ItemBuffName(12345678)),
+        "nil | Greater Arcane Elixir | Greater Arcane Elixir | true Added Greater Arcane Elixir to Buffs. | g1 17539 | g1 | nil",
+        "an elixir's buff ID with no name from the game is found by the game data's name, added and lit")
     Equal(#printed, 0, "no errors")
 
     -- The totem's Frost Resistance shares its name with a hunter's pet's
@@ -3251,6 +3272,32 @@ end)()
         "on the Buffs page the buff is offered and goes on, as before")
     Equal(select(2, B:Transfer("buff", "cd", "Energized")), "Energized can't show on the Cooldowns bar for you.",
         "dragged from there onto the Cooldowns bar: turned away, as it always was")
+    Equal(#printed, 0, "no errors")
+
+    -- An elixir in your bags (a player's report, 11 Dec 2026: typing the
+    -- buff's ID on the Buffs page found nothing): the bag item has the
+    -- buff's name, and the Buffs page lists no items, yet the item counted
+    -- as already listed, so the buff was never offered by ID or by name.
+    Start(nil, true)
+    NAMES[17539] = "Greater Arcane Elixir"
+    bagItems[1] = { itemID = 13454, hyperlink = "|cffffffff|Hitem:13454::::::::|h[Greater Arcane Elixir]|h|r", iconFileID = 1 }
+    local itemSpell = C_Item.GetItemSpell
+    C_Item.GetItemSpell = function(id) if id == 13454 then return "Greater Arcane Elixir" end return itemSpell(id) end
+    ns.Spells:Stale()
+    w:Select("buff")
+    Search("17539")
+    local byID = Rows("arcane elixir")
+    Search("greater arc")
+    Equal(byID .. " | " .. Rows("arcane elixir") .. " | " .. tostring(ns.Spells:Find("item:13454") ~= nil),
+        "Greater Arcane Elixir (ID 17539) offered | Greater Arcane Elixir offered | true",
+        "with the elixir in your bags, its buff is still offered on the Buffs page by ID and by name")
+    Equal(Said("buff", "Greater Arcane Elixir") .. " | " .. List("buff") .. " | " .. tostring(ns.Spells:Resolve("Greater Arcane Elixir", "cd")),
+        "true Added Greater Arcane Elixir to Buffs. | Greater Arcane Elixir | item:13454",
+        "added by name it goes on as the buff; on the Cooldowns bar the name is still the item")
+    w:Select("cd")
+    Search("17539")
+    Equal(Rows("arcane elixir"), "NO MATCHES", "the Cooldowns page still doesn't offer the buff's ID")
+    NAMES[17539] = nil
     Equal(#printed, 0, "no errors")
 
     -- Stuck before: Energized by name and pinned on cooldown bars, beside a

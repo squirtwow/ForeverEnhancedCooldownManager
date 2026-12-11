@@ -1498,7 +1498,7 @@ do
     Equal(S[page.master.text].text, "Pulse an icon when a cooldown is ready", "no Needs testing: the user tested it in game")
     local widths = {}
     for _, slider in ipairs(page.sliders) do widths[#widths + 1] = S[slider.value].width end
-    Equal(table.concat(widths, " "), "28 28 36 36 36 36", "room for 160% and 2.5s beside each track")
+    Equal(table.concat(widths, " "), "28 28 36 36 36 36 36", "room for 160% and 2.5s beside each track (Grows to for each style)")
     Equal(page.edit.selected .. " | " .. Sliders(page), "quick | Size 272, Shows for 1.0s, See-through 80%, Grows to 135%",
         "Edit starts on Quick, at the approved defaults: Quick's size and time, then the look both styles share")
     Equal(tostring(S[page.slider.pulseLongSize].shown) .. " " .. tostring(S[page.slider.pulseLongTime].shown), "false false",
@@ -1529,7 +1529,7 @@ do
         local hint = Note(control)
         if type(hint) == "string" and #hint > 10 and hint:find("\226\128\148") == nil then plain = plain + 1 end
     end
-    Equal(plain .. "/" .. #controls, "22/22", "every control says what it does on hover, no dashes")
+    Equal(plain .. "/" .. #controls, "23/23", "every control says what it does on hover, no dashes")
     -- Sound on procs: off by default.
     Equal(tostring(ns.Get("pulseProcSound")) .. " " .. tostring(page.procSound.checked) .. " " .. S[page.procSound.text].text,
         "false false Sound on procs", "Sound on procs off by default")
@@ -1906,8 +1906,8 @@ do
     Equal(Now(P) .. " " .. S[frame].width .. " " .. (#sounds - heard), "Barkskin long 400 0",
         "Barkskin pulses Long: 400 big, with Long's sound (none yet)")
     Run(P, .1875)
-    Equal(string.format("%.3f %.0f", S[frame].alpha, S[frame.art].width), "0.331 412",
-        "fading in over Long's time: half way in after 0.19 s, growing as Quick's do")
+    Equal(string.format("%.3f %.0f", S[frame].alpha, S[frame.art].width), "0.331 420",
+        "fading in over Long's time: half way in after 0.19 s, growing by Long's own Grows to (135), not Quick's (120)")
     Run(P, 2.2)
     Equal(tostring(S[frame].shown), "true", "still there at 2.4 s")
     Run(P, .2)
@@ -1923,8 +1923,8 @@ do
     -- Edit: Long. The page shows and sets Long's own.
     page.edit.buttons[2]:Click()
     Equal(P.editing .. " " .. page.edit.selected .. " | " .. Sliders(page) .. " | " .. page.sound.selected .. " | "
-        .. S[page.previewButton.label].text, "long long | Size 400, Shows for 2.5s, See-through 30%, Grows to 120% | none | Preview Long",
-        "Edit: Long. Long's own size, time and sound, then the shared look")
+        .. S[page.previewButton.label].text, "long long | Size 400, Shows for 2.5s, See-through 30%, Grows to 135% | none | Preview Long",
+        "Edit: Long. Long's own size, time, sound and Grows to (Quick's is 120), then the shared look")
     page.slider.pulseLongSize:Choose(448)
     page.slider.pulseLongTime:Choose(40)
     page.sound.buttons[3]:Click()
@@ -2316,8 +2316,8 @@ do
     -- time (4 s and a rest a round: 4.9 s in is half way in again).
     page.edit.buttons[2]:Click()
     S[tray].scripts.OnUpdate(tray, 3.5475)
-    Equal(string.format("%.1f %.3f %.1f", S[page.spotBox].width, S[page.sample].alpha, S[page.sample].width), "38.5 0.331 41.2",
-        "with Long picked: Long's size on the small screen, and its time")
+    Equal(string.format("%.1f %.3f %.1f", S[page.spotBox].width, S[page.sample].alpha, S[page.sample].width), "38.5 0.331 42.0",
+        "with Long picked: Long's size on the small screen, its time and its own Grows to")
     page.edit.buttons[1]:Click()
     S[tray].scripts.OnUpdate(tray, 0)
     Equal(string.format("%.1f %.3f", S[page.spotBox].width, S[page.sample].alpha), "27.5 0.000", "Quick's again: resting at 4.9 s")
@@ -2407,7 +2407,8 @@ do
     -- over the track's start at the lowest value (the overlap the user saw),
     -- and each value clear of the thumb at the highest.
     local limits = { pulseSize = ns.PULSE_SIZE, pulseLongSize = ns.PULSE_LONG_SIZE, pulseTime = ns.PULSE_TIME,
-        pulseLongTime = ns.PULSE_LONG_TIME, pulseSeeThrough = ns.PULSE_SEE_THROUGH, pulseGrow = ns.PULSE_GROW }
+        pulseLongTime = ns.PULSE_LONG_TIME, pulseSeeThrough = ns.PULSE_SEE_THROUGH, pulseGrow = ns.PULSE_GROW,
+        pulseLongGrow = ns.PULSE_GROW }
     local tight = {}
     for _, slider in ipairs(page.sliders) do
         local track = S[slider.track].points
@@ -2597,6 +2598,13 @@ do
         .. " Long by either; the left-out items, forgotten")
     Equal(tostring(ForeverEnhancedCooldownManagerDB.pulseMin) .. " " .. tostring(ForeverEnhancedCooldownManagerDB.pulseAdd), "nil nil",
         "the first test build's Cooldowns from and spells added by name, forgotten")
+    -- Grows to was one setting for both styles (until 12 Dec 2026): Long starts from yours.
+    PulseGame()
+    local before = LoadAll({ pulseGrow = 150 })
+    Equal(before.Get("pulseGrow") .. " " .. before.Get("pulseLongGrow"), "150 150", "an older Grows to carries over to Long's own")
+    PulseGame()
+    local split = LoadAll({ pulseGrow = 150, pulseLongGrow = 110 })
+    Equal(split.Get("pulseGrow") .. " " .. split.Get("pulseLongGrow"), "150 110", "and Long's own, once set, is kept")
     Equal(bad.Pulse:StyleOf("Barkskin") .. " " .. bad.Pulse:StyleOf("Bash") .. " " .. bad.Pulse:StyleOf("Moonfire"), "long quick quick",
         "read as Long only when saved as Long")
 
@@ -3985,10 +3993,11 @@ end)()
         .. " | CENTER 0 -201.5 | retune refused no",
         "Long: saved by its key, the same slot at Long's size and time, its rings from the middle of the bigger icon, retuned with no refusal")
     lns.Set("pulseSeeThrough", 40)
-    lns.Set("pulseGrow", 150)
+    lns.Set("pulseGrow", 120) -- Quick's: not this Long proc's
+    lns.Set("pulseLongGrow", 150)
     P:Apply()
     Equal(Fades(group, icon), "0>0.55 @0 for 0.375, 0.55>0.55 @0.375 for 0.75, 0.55>0 @1.125 for 1.375, Scale grow 1>1.5 @0 for 2.5 OUT CENTER 0 0",
-        "See-through and Grows to: the fades reach the pulse's opacity, the grow its size")
+        "See-through and Long's Grows to: the fades reach the pulse's opacity, the grow Long's size (Quick's left alone)")
     Switch(RowFor(page, "proc:400589"), "quick")
 
     -- In a fight: nothing told the game until it ends.

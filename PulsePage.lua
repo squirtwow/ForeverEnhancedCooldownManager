@@ -113,7 +113,7 @@ local function BuildTray(window, page, inner)
         local total = P:Seconds(P.editing)
         local at = clock % (total + REST)
         local fade, grow = 0, 1
-        if at < total then fade, grow = P:Shape(at / total) end
+        if at < total then fade, grow = P:Shape(at / total, P.editing) end
         local alpha = fade * P:Opacity()
         spot:SetAlpha(alpha)
         sample:SetAlpha(alpha)
@@ -204,7 +204,7 @@ local function BuildOptions(window, page, inner)
     local function Percent(value) return value .. "%" end
 
     page.edit = Pills("Edit", ns.PULSE_STYLE_KEYS, ns.PULSE_STYLE_NAMES, PILLS, 0, -26, function(key) P.editing = key end,
-        "Quick and Long each have their own size, time and sound: pick which one to set below. Preview plays it.")
+        "Quick and Long each have their own size, time, sound and grow: pick which one to set. Preview plays it.")
     local big = " pulse is, in the game's units: 320 is about a third of your screen's height."
     Slider("Size", "pulseSize", ns.PULSE_SIZE, 16, 0, -48, "quick", "How big a Quick" .. big)
     Slider("Size", "pulseLongSize", ns.PULSE_LONG_SIZE, 16, 0, -48, "long", "How big a Long" .. big)
@@ -269,8 +269,10 @@ local function BuildOptions(window, page, inner)
 
     Slider("See-through", "pulseSeeThrough", ns.PULSE_SEE_THROUGH, 5, COLUMN, -26, nil,
         "How much of the game shows through the icon, in both styles. 0 is solid.", Percent)
-    Slider("Grows to", "pulseGrow", ns.PULSE_GROW, 5, COLUMN, -48, nil,
-        "How big it gets as it fades, as a share of its size, in both styles. 100 keeps it the same size.", Percent)
+    Slider("Grows to", "pulseGrow", ns.PULSE_GROW, 5, COLUMN, -48, "quick",
+        "How big a Quick pulse gets as it fades, as a share of its size. 100 keeps it the same size.", Percent)
+    Slider("Grows to", "pulseLongGrow", ns.PULSE_GROW, 5, COLUMN, -48, "long",
+        "How big a Long pulse gets as it fades, as a share of its size. 100 keeps it the same size.", Percent)
     page.border = Pills("Border", ns.PULSE_BORDER_KEYS, ns.PULSE_BORDER_NAMES, BORDER_PILLS, COLUMN, -70,
         function(key) ns.Set("pulseBorder", key) end, "A dark edge round the icon, in both styles: none, thin or thick.")
     local function Tick(label, key, x, y, note)
