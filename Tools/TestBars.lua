@@ -4413,6 +4413,20 @@ Equal(ns.Get("prdPower"), "purple", "a colour for the personal power bar")
 Equal(S[rows[2].chosen].text, "Purple", "and named")
 rows[2].swatches[5]:Click()
 Equal(ns.Get("prdPower"), "default", "clicking it again goes back to Blizzard's")
+-- A druid's cat form energy and bear form rage, under them (a player's idea).
+Equal(S[rows[3].name].text .. "," .. S[rows[4].name].text, "Cat form energy,Bear form rage", "a druid's two forms under them")
+rows[3].swatches[5]:Click()
+Equal(ns.Get("prdEnergyColour") .. " " .. ns.Get("prdPower") .. " " .. S[rows[3].chosen].text, "purple default Purple", "a colour for cat form energy only")
+rows[3].swatches[5]:Click()
+Equal(ns.Get("prdEnergyColour"), "default", "clicking it again goes back to Personal power's")
+do
+    local UnitClass0 = _G.UnitClass
+    _G.UnitClass = function() return "Warrior", "WARRIOR" end
+    w:Refresh()
+    Equal(tostring(S[rows[3]].shown), "false", "no other class gets the two rows")
+    _G.UnitClass = UnitClass0
+    w:Refresh()
+end
 w.repeatMana:Click()
 Equal(ns.Get("prdHideRepeat"), false, "the repeat mana bar can be kept")
 w.repeatMana:Click()
@@ -14675,6 +14689,17 @@ end)()
     Equal(B:CanAdd("buff", "6788"), false, "held over a bar: the same")
     Equal(ns.Spells:SelfDebuffMatch("weak") == note and ns.Spells:SelfDebuffMatch("we") == nil
         and ns.Spells:SelfDebuffMatch("moon") == nil, true, "typing: from three letters")
+    -- Arcane Blast's stacks (a player's 400573): by that ID on any bar, by the
+    -- spell's name only on the aura bars, as the spell goes on a cooldown bar.
+    local stacks = ns.Spells:SelfDebuffNote("400573")
+    Equal(stacks ~= nil and stacks:find("Show your debuffs on you", 1, true) ~= nil and #stacks <= 94, true, "400573 points to the tick, in one line")
+    local blast = {}
+    for _, bar in ipairs({ "buff", "debuff", "cd" }) do
+        blast[#blast + 1] = tostring(ns.Spells:SelfDebuffNote("Arcane Blast", bar) == stacks) .. tostring(select(2, B:Add(bar, "400573")) == stacks)
+    end
+    Equal(table.concat(blast, " "), "truetrue truetrue falsetrue", "its name points there on the Buffs and Debuffs bars, not on Cooldowns")
+    Equal(ns.Spells:SelfDebuffMatch("arcane", "debuff") == nil and ns.Spells:SelfDebuffMatch("arcane blast", "debuff") == stacks, true,
+        "typing: once it's the whole name")
     Equal(#printed, 0, "no errors from debuffs on you")
 end)()
 

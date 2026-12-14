@@ -7827,6 +7827,8 @@ do
     local game = C_Spell.GetSpellName
     C_Spell.GetSpellName = function(id)
         if id == 20007 then return "Holy Strength" end
+        if id == 2580 then return "Find Minerals" end
+        if id == 2383 then return "Find Herbs" end
         return game(id)
     end
     local ns = Load({ useBars = true, notesSeen = "dev", helpSeen = true })
@@ -7834,6 +7836,12 @@ do
     local brand = ns.Spells:Resolve("Demonic Brand", "debuff")
     Equal(tostring(holy) .. " " .. tostring(holyIDs and holyIDs[1]) .. " | " .. tostring(brand),
         "Holy Strength 20007 | Demonic Brand", "Holy Strength found by name by its buff's ID, and Demonic Brand by name too")
+    -- A profession's tracking (armrule, 14 Dec 2026): no class list has it.
+    local ore, oreIDs = ns.Spells:Resolve("find minerals", "buff")
+    local offered = {}
+    for _, found in ipairs(ns.Spells:Suggest("find", 24, "buff")) do offered[found.name] = true end
+    Equal(tostring(ore) .. " " .. tostring(oreIDs and oreIDs[1]) .. " " .. tostring(offered["Find Minerals"]) .. " " .. tostring(offered["Find Herbs"]) .. " "
+        .. tostring(ns.Bars:Add("buff", "Find Herbs")), "Find Minerals 2580 true true true", "Find Minerals and Find Herbs found by name")
     -- A warlock adding it on the Debuffs page by name: it goes on, and the bar
     -- watches the brand on the target (1293696), not just the talent.
     local class = _G.UnitClass

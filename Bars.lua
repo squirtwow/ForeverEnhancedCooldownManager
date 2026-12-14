@@ -698,22 +698,35 @@ function LIGHT.Points()
     return best
 end
 
--- Short of the combo points its look asks for (unknown counts as enough).
+-- Short of the combo points its look asks for, or past them when it asks
+-- for that many or fewer (unknown counts as right).
 function LIGHT.Few(look)
     if not (look and look.points) then return false end
     local have = LIGHT.Points()
-    return have ~= nil and have < look.points
+    if have == nil then return false end
+    if look.less then return have > look.points end
+    return have < look.points
 end
 
--- In full up to the percent, grey above it: one curve per percent.
-function LIGHT.Curve(at)
+-- In full up to the percent, grey above it: one curve per percent. clear:
+-- the mana shade's, nothing up to the percent and black above it.
+function LIGHT.Curve(at, clear)
     local curves = LIGHT.curves
+    if clear then
+        local key = "clear" .. at
+        if curves[key] then return curves[key] end
+        local curve = LIGHT.NewCurve()
+        if not curve then return nil end
+        curve:AddPoint(0, CreateColor(0, 0, 0, 0))
+        curve:AddPoint(at / 100, CreateColor(0, 0, 0, 0))
+        curve:AddPoint(at / 100 + .00001, CreateColor(0, 0, 0, LIGHT.UNLIT))
+        curve:AddPoint(1, CreateColor(0, 0, 0, LIGHT.UNLIT))
+        curves[key] = curve
+        return curve
+    end
     if curves[at] then return curves[at] end
-    local make = C_CurveUtil and C_CurveUtil.CreateColorCurve
-    local ok, curve = false, nil
-    if make then ok, curve = pcall(make) end
-    if not ok or not curve or type(CreateColor) ~= "function" then return nil end
-    if Enum and Enum.LuaCurveType then pcall(curve.SetType, curve, Enum.LuaCurveType.Linear) end
+    local curve = LIGHT.NewCurve()
+    if not curve then return nil end
     local grey, share = LIGHT.GREY, at / 100
     curve:AddPoint(0, CreateColor(1, 1, 1))
     curve:AddPoint(share, CreateColor(1, 1, 1))
@@ -723,15 +736,57 @@ function LIGHT.Curve(at)
     return curve
 end
 
+function LIGHT.NewCurve()
+    local make = C_CurveUtil and C_CurveUtil.CreateColorCurve
+    local ok, curve = false, nil
+    if make then ok, curve = pcall(make) end
+    if not ok or not curve or type(CreateColor) ~= "function" then return nil end
+    if Enum and Enum.LuaCurveType then pcall(curve.SetType, curve, Enum.LuaCurveType.Linear) end
+    return curve
+end
+
 -- The colour the game hands back goes on the icon as it is: never opened.
 function LIGHT.Lay(texture, result)
     texture:SetVertexColor(result:GetRGB())
 end
+function LIGHT.LayShade(texture, result)
+    texture:SetVertexColor(result:GetRGBA())
+end
 
--- Grey unless the unit's health is at or under the percent (no such unit: grey).
+-- Your mana's place on a curve, as the game hands it back (or nil).
+function LIGHT.Mana(curve)
+    if not (curve and UnitPowerPercent) then return nil end
+    local types = Enum and Enum.PowerType
+    local ok, got = pcall(UnitPowerPercent, "player", types and types.Mana or 0, false, curve)
+    return ok and got or nil
+end
+
+-- Mana under a percent beside Health under, which has the icon's own colour:
+-- a shade over it while your mana is above the percent.
+function LIGHT.ManaShade(icon, look)
+    local shade = icon.unmana
+    if not (look and look.mana and look.health) then
+        if shade then shade:Hide() end
+        return
+    end
+    if not shade then
+        shade = icon:CreateTexture(nil, "ARTWORK", nil, 6)
+        shade:SetAllPoints(icon.texture)
+        shade:SetColorTexture(1, 1, 1, 1)
+        icon.unmana = shade
+    end
+    shade:Show()
+    local result = LIGHT.Mana(LIGHT.Curve(look.mana, true))
+    if result == nil or not pcall(LIGHT.LayShade, shade, result) then shade:Hide() end
+end
+
+-- Grey unless the unit's health is at or under the percent (no such unit:
+-- grey), or, with no health asked for, your mana.
 function LIGHT.Health(icon, look)
-    local curve, result = LIGHT.Curve(look.healthAt or ns.LIGHT_HEALTH[3]), nil
-    if curve and UnitHealthPercent and UnitExists(look.health) then
+    local curve, result = LIGHT.Curve(look.health and (look.healthAt or ns.LIGHT_HEALTH[3]) or look.mana), nil
+    if not look.health then
+        result = LIGHT.Mana(curve)
+    elseif curve and UnitHealthPercent and UnitExists(look.health) then
         local ok, got = pcall(UnitHealthPercent, look.health, true, curve)
         if ok then result = got end
     end
@@ -776,12 +831,97 @@ end
 -- look says; neither while the bars are being arranged.
 function LIGHT.Apply(icon)
     local look = not (unlocked or editMode) and icon.look or nil
-    if look and look.health and icon.tint == TINT.ready then LIGHT.Health(icon, look) end
+    if look and (look.health or look.mana) and icon.tint == TINT.ready then LIGHT.Health(icon, look) end
+    LIGHT.ManaShade(icon, look)
     if look and look.interrupt then
         LIGHT.Cast(icon)
     elseif icon.unlit then
         icon.unlit:Hide()
     end
+end
+
+-- Lit only while your target is missing the buff (armrule's idea,
+-- CurseForge 100122705), for the buffs you put on others one by one. Each
+-- family by a spell ID for every name it goes by (a group version does the
+-- same job), from the game data. A paladin has one blessing at a time on
+-- each player: one of yours already there counts, whichever it is.
+LIGHT.FAMILIES = {
+    { 1459, 23028 }, -- Arcane Intellect, Arcane Brilliance
+    { 1243, 21562 }, -- Power Word: Fortitude, Prayer of Fortitude
+    { 14752, 27681 }, -- Divine Spirit, Prayer of Spirit
+    { 976, 27683 }, -- Shadow Protection, Prayer of Shadow Protection
+    { 1126, 21849 }, -- Mark of the Wild, Gift of the Wild
+    { 20217, 25898, blessing = true }, -- Blessing of Kings, and Greater
+    { 19740, 25782, blessing = true }, -- Blessing of Might, and Greater
+    { 19742, 25894, blessing = true }, -- Blessing of Wisdom, and Greater
+    { 467 }, -- Thorns
+    { 604 }, -- Dampen Magic
+    { 1008 }, -- Amplify Magic
+    { 6346 }, -- Fear Ward
+    { 5697 }, -- Unending Breath
+    { 131 }, -- Water Breathing
+    { 546 }, -- Water Walking
+    { 132, 2970, 11743 }, -- Detect Invisibility
+}
+
+function LIGHT.Name(id)
+    local ok, name = pcall(C_Spell.GetSpellName, id)
+    return ok and Open(name) and type(name) == "string" and name or nil
+end
+
+-- The buff's family, by the spell's name (any rank): { names, mine }, or nil.
+-- mine: every blessing's name, for a blessing. Read once the game has them all.
+function LIGHT.Family(id)
+    local name = id and LIGHT.Name(id)
+    if not name then return nil end
+    if LIGHT.byName then return LIGHT.byName[name] end
+    local found, blessings, whole = {}, {}, true
+    for _, ids in ipairs(LIGHT.FAMILIES) do
+        local family = { names = {}, mine = ids.blessing and blessings or nil }
+        for _, each in ipairs(ids) do
+            local called = LIGHT.Name(each)
+            if called then
+                family.names[called], found[called] = true, family
+                if ids.blessing then blessings[called] = true end
+            else
+                whole = false
+            end
+        end
+    end
+    if whole then LIGHT.byName = found end
+    return found[name]
+end
+
+-- Whether a spell is one its panel offers Target missing this buff for.
+function B:BuffsOthers(id)
+    return LIGHT.Family(id) ~= nil
+end
+
+-- Whether the icon shouldn't light: no friend targeted, one of a class not
+-- picked, one flagged for PvP, or one with the buff already. Never in a
+-- fight, when the game keeps your target's buffs to itself.
+function LIGHT.Off(icon)
+    local look = icon.look
+    if not (look and look.missing) or inCombat or not ns.BuffBar:Readable() then return false end
+    local family = LIGHT.Family(icon.spellID)
+    if not family then return false end
+    local there = UnitExists("target")
+    if Open(there) and not there then return true end
+    local friend = UnitCanAssist("player", "target")
+    if Open(friend) and not friend then return true end
+    local dead = UnitIsDeadOrGhost("target")
+    if Open(dead) and dead then return true end
+    if look.classes then
+        local person = UnitIsPlayer("target")
+        if Open(person) and not person then return true end
+        local _, class = UnitClass("target")
+        if Open(class) and class and not (" " .. look.classes .. " "):find(" " .. class .. " ", 1, true) then return true end
+    end
+    if look.noPvP then
+        local me, flagged = UnitIsUnit("target", "player"), UnitIsPVP("target")
+        if Open(me) and not me and Open(flagged) and flagged then return true end
+    end
+    return ns.BuffBar:TargetHas(family.names) or (family.mine ~= nil and ns.BuffBar:TargetHas(family.mine, true))
 end
 
 local function SpellState(icon, hasTarget, data)
@@ -810,8 +950,9 @@ local function SpellState(icon, hasTarget, data)
     local answered = Open(usable) and Open(noMana)
     local shortPower = Open(usable) and not usable and Open(noMana) and noMana == true
     if ns.Fill and ns.Fill:Icon(icon, shortPower, answered) and tint == TINT.mana then tint = TINT.ready end
-    -- Light up when: short of its combo points it counts as one you can't cast now.
-    local few = not (unlocked or editMode) and LIGHT.Few(icon.look)
+    -- Light up when: short of its combo points, or a buff your target isn't
+    -- missing, it counts as one you can't cast now.
+    local few = not (unlocked or editMode) and (LIGHT.Few(icon.look) or LIGHT.Off(icon))
     if few and tint == TINT.ready then tint = TINT.unusable end
     Tint(icon, tint)
     LIGHT.Apply(icon)
@@ -1617,6 +1758,7 @@ local function Layout(bar)
             icon.look = ns.SpellLook(name)
             -- (Light up when's shade off a spot now holding an item or a spell without it.)
             if icon.unlit and (ITEM_KINDS[entry.kind] or not (icon.look and icon.look.interrupt)) then icon.unlit:Hide() end
+            if icon.unmana and (ITEM_KINDS[entry.kind] or not (icon.look and icon.look.mana)) then icon.unmana:Hide() end
             icon.cooldown:SetCountdownFont(Style:Countdown(icon.face, icon.look))
             icon.cooldown:SetHideCountdownNumbers(not data.showTimer)
             icon.count:SetFontObject(Style:Count(icon.face))
@@ -2775,7 +2917,7 @@ end
 local function Vet(key, text)
     -- A debuff on you (Weakened Soul): no bar shows it by name, the Buffs
     -- or Debuffs bar's tick does.
-    local selfNote = ns.Spells:SelfDebuffNote(text)
+    local selfNote = ns.Spells:SelfDebuffNote(text, key)
     if selfNote then return false, selfNote end
     -- (With the bar: your pet's ability added before by none of the pet's
     -- IDs, Spell Lock by its silence, goes on a cooldown bar by the pet's
@@ -4303,6 +4445,8 @@ local function OnEvent(_, event, arg, ...)
         -- name the game keeps secret, light or put out Overpower: never rage.
         local power = ...
         if not Open(power) or power == "COMBO_POINTS" then tinting = true end
+        -- Your mana: the icons lighting up under a percent of it, next frame.
+        if LIGHT.heard.mana and Open(power) and power == "MANA" then LIGHT.due = true end
     elseif LIGHT.HEARD[event] then
         -- Health or your target's cast: the icons lighting up by them, next frame.
         LIGHT.due = true
@@ -4682,7 +4826,8 @@ end
 -- Your combo points are heard only while your bars are on, Lit in any stance
 -- is ticked and an Overpower icon shows on one: in a fight too, as that's
 -- when a target dodges. Otherwise nothing is heard and nothing done.
--- (Also while a spell shows that lights up at a number of them: Light up when.)
+-- (Also while a spell shows that lights up at a number of them, or by your
+-- mana, heard the same way: Light up when.)
 local function PointsShown()
     local stance = ns.Get("anyStance") == true
     for _, key in ipairs(ns.BAR_KEYS) do
@@ -4690,7 +4835,7 @@ local function PointsShown()
         if bar and bar.kind == "cooldown" then
             for i = 1, bar.count or 0 do
                 local icon = bar.icons[i]
-                if (stance and icon.anyStance) or (icon.look and icon.look.points) then return true end
+                if (stance and icon.anyStance) or (icon.look and (icon.look.points or icon.look.mana)) then return true end
             end
         end
     end
@@ -4730,6 +4875,27 @@ function LIGHT.Hear()
             pcall(driver.UnregisterEvent, driver, "UNIT_HEALTH")
         end
     end
+    heard.mana = listening and LIGHT.Shown("mana") or false -- (its event: HearPoints)
+    -- Your target's buffs and PvP flag, and a fight starting or ending, while
+    -- a buff lighting up by them shows: on a frame of its own, as the bars'
+    -- hears your own buffs.
+    local missing = listening and LIGHT.Shown("missing") or false
+    if missing ~= (heard.missing or false) then
+        heard.missing = missing
+        if missing and not LIGHT.ear then
+            LIGHT.ear = CreateFrame("Frame")
+            LIGHT.ear:SetScript("OnEvent", function() tinting = true end)
+        end
+        if missing then
+            pcall(LIGHT.ear.RegisterUnitEvent, LIGHT.ear, "UNIT_AURA", "target")
+            pcall(LIGHT.ear.RegisterUnitEvent, LIGHT.ear, "UNIT_FACTION", "target")
+            for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "ADDON_RESTRICTION_STATE_CHANGED" }) do
+                pcall(LIGHT.ear.RegisterEvent, LIGHT.ear, event)
+            end
+        else
+            LIGHT.ear:UnregisterAllEvents()
+        end
+    end
     local cast = listening and LIGHT.Shown("interrupt") or false
     if cast ~= (heard.cast or false) then
         heard.cast = cast
@@ -4751,7 +4917,7 @@ function LIGHT.Again()
             for i = 1, bar.count or 0 do
                 local icon = bar.icons[i]
                 local look = icon.look
-                if look and (look.health or look.interrupt) and icon.spellID and not ITEM_KINDS[icon.kind] then LIGHT.Apply(icon) end
+                if look and (look.health or look.interrupt or look.mana) and icon.spellID and not ITEM_KINDS[icon.kind] then LIGHT.Apply(icon) end
             end
         end
     end

@@ -1501,6 +1501,23 @@ local function Readable()
     end
     return true
 end
+function F:Readable() return Readable() end
+
+-- Whether a buff by one of these names is on your target, out of a fight
+-- (mine: cast by you), for Light up when's Target missing this buff (Bars.lua
+-- LIGHT.Off). One the game won't say counts as not there.
+function F:TargetHas(names, mine)
+    local auras = C_UnitAuras
+    local byIndex = type(auras) == "table" and auras.GetAuraDataByIndex
+    if type(byIndex) ~= "function" or not Readable() then return false end
+    for i = 1, 60 do
+        local ok, aura = pcall(byIndex, "target", i, mine and "HELPFUL|PLAYER" or "HELPFUL")
+        if not ok or not Open(aura) or aura == nil then return false end
+        local name = aura.name
+        if Open(name) and name and names[name] then return true end
+    end
+    return false
+end
 
 -- Whether any of an entry's spells is on you: true, false, or nil when the
 -- game won't say (a secret or unreadable answer). Only asks whether one is

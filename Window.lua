@@ -96,9 +96,12 @@ local function Swatch(parent, size, onClick)
     return swatch
 end
 
--- Your class icon on a texture; false where there's none to show.
-local function ClassArt(icon)
-    local _, class = UnitClass("player")
+-- Your class icon (or the class given's) on a texture; false where there's none to show.
+local function ClassArt(icon, class)
+    if not class then
+        local _
+        _, class = UnitClass("player")
+    end
     if not class then return false end
     local atlas, coords = "classicon-" .. class:lower(), CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
     if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
@@ -111,6 +114,8 @@ local function ClassArt(icon)
     end
     return true
 end
+
+ns.ClassArt = ClassArt -- (a buff's classes in its panel: BarPage.lua)
 
 -- Your class icon on the Class swatch, so it isn't taken for a second orange
 -- (or whichever colour your class shares).
@@ -664,7 +669,7 @@ local SAMPLE_BARS = {
     health = { setting = "prdHealth", colour = { 0, .8, 0 }, fill = 84, y = -8 },
     power = { setting = "prdPower", colour = { 0, 0, 1 }, fill = 78, y = -30 },
     extra = { setting = "prdPower", colour = { 0, 0, 1 }, fill = 52, y = -52, height = 14 },
-    energy = { colour = { 1, 1, 0 }, fill = 80, y = -70, height = 9 },
+    energy = { setting = "prdEnergyColour", colour = { 1, 1, 0 }, fill = 80, y = -70, height = 9 },
 }
 -- The bars in the panel's Bar picker, and the preview's height for 2, 3 or 4.
 local TEXT_BARS = { "health", "power", "extra", "energy" }
@@ -2510,11 +2515,13 @@ local function BuildLook(window, page, width)
     window.eachFix = fix
     local listWidth = inner - 30
     -- Pinned by two corners, again once the page shows (see the bar page).
+    -- foot: the room left under it, more while the reason sits there (Refresh).
     local scroll = T:Scroll(listPanel, listWidth)
+    local foot = 6
     local function Pin()
         scroll:ClearAllPoints()
         scroll:SetPoint("TOPLEFT", listPanel, "TOPLEFT", 8, -6)
-        scroll:SetPoint("BOTTOMRIGHT", listPanel, "BOTTOMRIGHT", -16, 6)
+        scroll:SetPoint("BOTTOMRIGHT", listPanel, "BOTTOMRIGHT", -16, foot)
         scroll:ScrollTo(scroll:GetVerticalScroll() or 0)
     end
     Pin()
@@ -2702,6 +2709,16 @@ local function BuildLook(window, page, width)
                 base = SAMPLE_BARS.power.colour }
         end
         local _, class = UnitClass("player")
+        -- A druid's power bar in cat and bear form, each with its own colour
+        -- if picked, else Personal power's (a player's idea, 14 Dec 2026).
+        if #entries > 0 and class == "DRUID" then
+            local key = ns.ColourKey("prdPower")
+            local power = key ~= "default" and ns.Style:BarColour(key) or nil
+            entries[3] = { setting = "prdEnergyColour", name = "Cat form energy", icon = "Interface\\Icons\\Ability_Druid_CatForm",
+                back = "your Personal power colour", base = power or SAMPLE_BARS.energy.colour }
+            entries[4] = { setting = "prdRageColour", name = "Bear form rage", icon = "Interface\\Icons\\Ability_Racial_BearForm",
+                back = "your Personal power colour", base = power or { 1, 0, 0 } }
+        end
         -- Combo points also with the display switched off, not loaded: they
         -- stay up in its spot then (Resource.lua).
         local comboUp = display or ns.Layout ~= nil and ns.Layout:DisplayOff()
@@ -2716,15 +2733,23 @@ local function BuildLook(window, page, width)
             for _, id in ipairs(spells) do entries[#entries + 1] = { spell = id } end
         end
         local top = 12 + personalRows * ROW
+        -- Over three rows (a druid's) leave the reason no room under them: it
+        -- sits at the box's foot then, and the rows scroll above it.
+        local low = why ~= nil and personalRows > 3
+        if foot ~= (low and 36 or 6) then
+            foot = low and 36 or 6
+            Pin()
+        end
         empty:ClearAllPoints()
-        empty:SetPoint("TOPLEFT", 12, -top)
+        if low then empty:SetPoint("BOTTOMLEFT", 12, 12) else empty:SetPoint("TOPLEFT", 12, -top) end
         empty:SetWidth(inner - 24 - (fixAction and FIX + 12 or 0))
         empty:SetText(why or "")
         empty:SetShown(why ~= nil)
         fix:SetLabel(fixLabel or "")
         fix.action, fix.about = fixAction, fixNote
         fix:ClearAllPoints()
-        fix:SetPoint("TOPRIGHT", -12, -(top - 4)) -- its middle on the reason's first line
+        -- Its middle on the reason's first line.
+        if low then fix:SetPoint("BOTTOMRIGHT", -12, 8) else fix:SetPoint("TOPRIGHT", -12, -(top - 4)) end
         fix:SetShown(fixAction ~= nil)
         for i, entry in ipairs(entries) do
             local row = Row(i)

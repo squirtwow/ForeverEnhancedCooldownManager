@@ -403,10 +403,11 @@ local function PanelLight(window, dialog, shade, Changed)
     local width = PANEL.width - 16 - PANEL.light
     light.points = T:Check(dialog, "Combo points", function(self)
         B:SetSpellLook(shade.name, "points", self:GetChecked() and (light.count.current or ns.LIGHT_POINTS[3]) or nil)
+        if self:GetChecked() and light.less.selected == "less" then B:SetSpellLook(shade.name, "less", true) end
         Changed()
     end)
-    window:Hint(light.points, "Lights up only at this many combo points or more. Below that it's grey, like a spell you can't cast.")
-    light.count = T:Slider(dialog, "", ns.LIGHT_POINTS, 1, width, function(value)
+    window:Hint(light.points, "Lights up only at this many combo points or more, or this many or less. Otherwise it's grey, like a spell you can't cast.")
+    light.count = T:Slider(dialog, "", ns.LIGHT_POINTS, 1, width - PANEL.unit - 6, function(value)
         if Look().points then
             B:SetSpellLook(shade.name, "points", value)
             Changed()
@@ -415,12 +416,21 @@ local function PanelLight(window, dialog, shade, Changed)
     local setCount = light.count.Set
     function light.count:Set(value)
         setCount(self, value)
-        self.value:SetText(value .. "+")
+        self.value:SetText(tostring(value))
     end
     window:Hint(light.count, function()
         if not light.points:GetChecked() then return "Tick Combo points first." end
-        return "How many combo points it needs to light up."
+        return "How many combo points it lights up at."
     end)
+    light.less = T:Segmented(dialog, { { key = "more", label = "Or more" }, { key = "less", label = "Or less" } }, PANEL.unit,
+        function(key)
+            light.less:SetSelected(key)
+            if Look().points then
+                B:SetSpellLook(shade.name, "less", key == "less" or nil)
+                Changed()
+            end
+        end)
+    window:Hint(light.less, "Or more for a finisher, like Eviscerate at 5. Or less for a builder, so it goes grey once you have enough.")
     light.health = T:Check(dialog, "Health under", function(self)
         B:SetSpellLook(shade.name, "health", self:GetChecked() and (light.unit.selected or "target") or nil)
         if self:GetChecked() and light.at.current then B:SetSpellLook(shade.name, "healthAt", light.at.current) end
@@ -452,11 +462,67 @@ local function PanelLight(window, dialog, shade, Changed)
             end
         end)
     window:Hint(light.unit, "Whose health: your target's or yours.")
+    light.mana = T:Check(dialog, "Mana under", function(self)
+        B:SetSpellLook(shade.name, "mana", self:GetChecked() and (light.manaAt.current or ns.LIGHT_MANA) or nil)
+        Changed()
+    end)
+    window:Hint(light.mana, "Grey until your mana is at or under this, like Evocation at 30%. Works in combat.")
+    light.manaAt = T:Slider(dialog, "", ns.LIGHT_HEALTH, 1, width, function(value)
+        if Look().mana then
+            B:SetSpellLook(shade.name, "mana", value)
+            Changed()
+        end
+    end, 0)
+    light.manaAt.value:SetWidth(36)
+    local setMana = light.manaAt.Set
+    function light.manaAt:Set(value)
+        setMana(self, value)
+        self.value:SetText(value .. "%")
+    end
+    window:Hint(light.manaAt, function()
+        if not light.mana:GetChecked() then return "Tick Mana under first." end
+        return "The mana it lights up at, or under."
+    end)
     light.cast = T:Check(dialog, "Target casting something I can interrupt", function(self)
         B:SetSpellLook(shade.name, "interrupt", self:GetChecked() and true or nil)
         Changed()
     end)
     window:Hint(light.cast, "Shaded until your target casts a spell you can interrupt.")
+    -- A buff you put on others (armrule's idea, CurseForge 100122705), then,
+    -- while it's ticked, not on a PvP flagged player, and which classes.
+    light.missing = T:Check(dialog, "Target missing this buff", function(self)
+        B:SetSpellLook(shade.name, "missing", self:GetChecked() and true or nil)
+        Changed()
+    end)
+    window:Hint(light.missing, "Grey until a friendly target is missing this buff. Out of combat only: in a fight the game hides their buffs.")
+    light.noPvP = T:Check(dialog, "Not if PvP flagged", function(self)
+        B:SetSpellLook(shade.name, "noPvP", self:GetChecked() and true or nil)
+        Changed()
+    end)
+    window:Hint(light.noPvP, "Stays grey for a player flagged for PvP, so buffing them doesn't flag you.")
+    light.classLabel = T:Text(dialog, "GameFontHighlight")
+    light.classLabel:SetText("Only for")
+    light.classes = {}
+    for i, class in ipairs(ns.LIGHT_CLASSES) do
+        local button = CreateFrame("Button", nil, dialog)
+        button:SetSize(20, 20)
+        button.class = class
+        button.art = button:CreateTexture(nil, "ARTWORK")
+        button.art:SetAllPoints()
+        ns.ClassArt(button.art, class)
+        button:SetScript("OnClick", function()
+            local picked = " " .. (Look().classes or "") .. " "
+            local at = picked:find(" " .. class .. " ", 1, true)
+            if at then picked = picked:sub(1, at) .. picked:sub(at + #class + 1) else picked = picked .. class end
+            B:SetSpellLook(shade.name, "classes", ns.LightClasses(picked))
+            Changed()
+        end)
+        window:Hint(button, function()
+            local called = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class] or class:sub(1, 1) .. class:sub(2):lower()
+            return called .. ": click the classes this buff is for. With none picked it's for every class."
+        end)
+        light.classes[i] = button
+    end
 
     -- Shown for a spell on a Cooldowns or Utility bar, set as its look is.
     function light:Refresh(bar, name)
@@ -469,29 +535,67 @@ local function PanelLight(window, dialog, shade, Changed)
         self.points:SetChecked(look.points ~= nil)
         self.count:Set(look.points or ns.LIGHT_POINTS[3])
         self.count:SetUsable(look.points ~= nil)
+        if look.points then self.less:SetSelected(look.less and "less" or "more") else self.less:SetSelected(self.less.selected or "more") end
+        self.less:SetUsable(look.points ~= nil)
+        -- (A warrior or rogue has no mana; one set already stays, so it can be unticked.)
+        self.magic = spell and ((class ~= "WARRIOR" and class ~= "ROGUE") or look.mana ~= nil)
+        self.mana:SetChecked(look.mana ~= nil)
+        self.manaAt:Set(look.mana or ns.LIGHT_MANA)
+        self.manaAt:SetUsable(look.mana ~= nil)
         self.health:SetChecked(look.health ~= nil)
         self.at:Set(look.healthAt or ns.LIGHT_HEALTH[3])
         self.at:SetUsable(look.health ~= nil)
         self.unit:SetSelected(look.health or self.unit.selected or "target")
         self.unit:SetUsable(look.health ~= nil)
         self.cast:SetChecked(look.interrupt == true)
+        self.buff = spell and (B:BuffsOthers(entry.spellID) or look.missing == true)
+        self.missing:SetChecked(look.missing == true)
+        self.noPvP:SetChecked(look.noPvP == true)
+        for _, button in ipairs(self.classes) do
+            local on = not look.classes or (" " .. look.classes .. " "):find(" " .. button.class .. " ", 1, true) ~= nil
+            button.art:SetDesaturated(not on)
+            button:SetAlpha(on and 1 or .35)
+        end
     end
     -- Its rows from row on, those it shows; how many.
     function light:Place(At, row)
         local used = 0
-        for _, part in ipairs({ self.points, self.count }) do part:SetShown(self.combo) end
+        for _, part in ipairs({ self.points, self.count, self.less }) do part:SetShown(self.combo) end
         for _, part in ipairs({ self.health, self.at, self.unit, self.cast }) do part:SetShown(self.on) end
+        for _, part in ipairs({ self.mana, self.manaAt }) do part:SetShown(self.magic) end
         if self.combo then
             At(self.points, 16, row, 2)
             At(self.count, PANEL.light, row)
+            At(self.less, PANEL.width - 16 - PANEL.unit, row)
             used = used + 1
         end
         if self.on then
             At(self.health, 16, row + used, 2)
             At(self.at, PANEL.light, row + used)
             At(self.unit, PANEL.width - 16 - PANEL.unit, row + used)
-            At(self.cast, 16, row + used + 1, 2)
-            used = used + 2
+            used = used + 1
+            if self.magic then
+                At(self.mana, 16, row + used, 2)
+                At(self.manaAt, PANEL.light, row + used)
+                used = used + 1
+            end
+            At(self.cast, 16, row + used, 2)
+            used = used + 1
+        end
+        local open = self.buff and self.missing:GetChecked() or false
+        self.missing:SetShown(self.buff)
+        self.noPvP:SetShown(open)
+        self.classLabel:SetShown(open)
+        for _, button in ipairs(self.classes) do button:SetShown(open) end
+        if self.buff then
+            At(self.missing, 16, row + used, 2)
+            used = used + 1
+        end
+        if open then
+            At(self.noPvP, 250, row + used - 1, 2)
+            At(self.classLabel, 16, row + used, 4)
+            for i, button in ipairs(self.classes) do At(button, PANEL.at + (i - 1) * 28, row + used, 1) end
+            used = used + 1
         end
         return used
     end
@@ -1772,7 +1876,7 @@ function ns.BuildBarPage(window, page, width)
         -- One added before the add box turned it away (Weakened Soul) says why it never shows.
         window:Hint(icon, function(self)
             if not self.name then return nil end
-            if ns.Spells:SelfDebuffNote(self.spellName or self.name) then
+            if ns.Spells:SelfDebuffNote(self.spellName or self.name, state.bar) then
                 -- This page's own tick, or where to find one (one line: 93 letters at most).
                 if SELF_TICK[ns.BAR_KIND[state.bar]] then
                     return self.name .. " can't show here. Tick \"" .. SELF_TICK[ns.BAR_KIND[state.bar]] .. "\" and drag it off the bar."
@@ -2312,7 +2416,7 @@ function ns.BuildBarPage(window, page, width)
     end)
     -- With a debuff on you typed in it (Weakened Soul), hovering it keeps that tip.
     window:Hint(search, function()
-        return ns.Spells:SelfDebuffMatch(state.search)
+        return ns.Spells:SelfDebuffMatch(state.search, state.bar)
             or "Find a spell by name or ID. Three letters or more also finds spells outside your spellbook."
     end)
     page.search = search
@@ -2661,6 +2765,7 @@ function ns.BuildBarPage(window, page, width)
                 if type(name) ~= "string" then name = ns.Spells:ItemBuffName(id) end
                 local pinned = type(name) == "string" and ns.Spells:Pin(id, state.bar)
                 if type(name) == "string" and not known[pinned or name] and not ns.Spells:AddNote(text, state.bar)
+                    and not ns.Spells:SelfDebuffNote(text, state.bar) -- (a debuff on you: the footer says where)
                     and B:WouldShow(state.bar, text) then
                     local label = name .. " (ID " .. id .. ")"
                     others[1] = { name = pinned and label or name, label = label, lookup = text,
@@ -2676,6 +2781,7 @@ function ns.BuildBarPage(window, page, width)
                 -- one of them only to turn it away.
                 for _, found in ipairs(ns.Spells:Suggest(text, 24, state.bar)) do
                     if #others < 8 and not known[found.name] and not ns.Spells:AddNote(found.name, state.bar)
+                        and not ns.Spells:SelfDebuffNote(found.name, state.bar)
                         and B:WouldShow(state.bar, found.name) then
                         others[#others + 1] = { name = found.name, label = found.name, lookup = found.name,
                             icon = found.icon or ((found.iconID or found.spellID) and C_Spell.GetSpellTexture(found.iconID or found.spellID)) }
@@ -2693,7 +2799,7 @@ function ns.BuildBarPage(window, page, width)
         end
         -- Typing a debuff on you (Weakened Soul): the footer says where it's
         -- shown, on every refresh, as a message lasts until the next one.
-        local selfNote = ns.Spells:SelfDebuffMatch(text)
+        local selfNote = ns.Spells:SelfDebuffMatch(text, state.bar)
         if selfNote then window:Say(selfNote) end
         if n == 0 then
             Header(selfNote and "A debuff on you: see below" or text ~= "" and "No matches"

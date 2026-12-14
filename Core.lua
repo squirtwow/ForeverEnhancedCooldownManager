@@ -90,6 +90,8 @@ ns.DEFAULTS = {
     prdHighFull = true, -- at full the bar shows its own colour again (Squirt, 10 Dec 2026: a full rogue stays yellow)
     prdHealth = "default", -- its bars' colours: Blizzard's, or a bar colour
     prdPower = "default",
+    prdEnergyColour = "default", -- a druid's power bar in cat form, or prdPower's colour (a player's idea)
+    prdRageColour = "default", -- and in bear form
     prdMatch = true, -- while a layout holds your bars, the display is as wide as your widest row
     prdOwnWidth = false, -- a width of your own for the display (a player's idea), while no layout matches it to your rows
     prdWidth = 200,
@@ -362,7 +364,7 @@ for _, key in ipairs(ns.DOT_COLOURS) do ns.DEFAULTS[key .. "Custom"] = "" end
 -- Debuffs bar's tick count keeps its own the same way (tickCustom).
 ns.CUSTOM = "custom"
 ns.CUSTOM_NAME = "Custom"
-ns.COLOUR_SETTINGS = { "barColour", "prdHealth", "prdPower", "prdComboColour", "castColour", "castTickColour",
+ns.COLOUR_SETTINGS = { "barColour", "prdHealth", "prdPower", "prdEnergyColour", "prdRageColour", "prdComboColour", "castColour", "castTickColour",
     "castLatencyColour", "swingColour", "pullColour", "warningColour", "emoteColour", "bossColour",
     "swipeColour", "countdownColour", "edgeColour" }
 for _, key in ipairs(ns.COLOUR_SETTINGS) do ns.DEFAULTS[key .. "Custom"] = "" end
@@ -410,8 +412,21 @@ ns.COUNTDOWN_SIZE = { 50, 150, 100 }
 -- Light up when (a spell's own, its panel): combo points and a health
 -- percent (min, max, first pick), and whose health.
 ns.LIGHT_POINTS = { 1, 5, 3 }
-ns.LIGHT_HEALTH = { 1, 99, 20 }
+ns.LIGHT_HEALTH = { 1, 99, 20 } -- (a mana percent's limits too)
+ns.LIGHT_MANA = 30 -- its first pick
 ns.LIGHT_UNITS = { target = "Target", player = "You" }
+ns.LIGHT_CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+-- The classes picked for a buff your target is missing, in that order with a
+-- space between ("MAGE PRIEST"); nil for every class (none picked, or all).
+function ns.LightClasses(text)
+    if type(text) ~= "string" then return nil end
+    local kept = {}
+    for _, class in ipairs(ns.LIGHT_CLASSES) do
+        if (" " .. text .. " "):find(" " .. class .. " ", 1, true) then kept[#kept + 1] = class end
+    end
+    if #kept == 0 or #kept == #ns.LIGHT_CLASSES then return nil end
+    return table.concat(kept, " ")
+end
 ns.TIME_STEP = { 1, 60 } -- Colour by time left's two times (a spell's own, below), in seconds left (min, max)
 ns.COUNTDOWN_DECIMALS = { 0, 10 } -- Icon details' Decimals: tenths under this many seconds (0: off)
 -- Cooldown pulse.
@@ -583,6 +598,7 @@ ns.ICON_DETAILS = { "swipeColour", "swipeSeeThrough", "countdownSize", "countdow
     "edgeColour", "iconStyle", "bigStacks", "timeAll", "timeAllFirst", "timeAllSecond", "timeAllAbove", "timeAllMiddle", "timeAllLast",
     "countdownDecimals" }
 local CHOICES = { accent = {}, barStyle = {}, barColour = {}, prdHealth = { default = true }, prdPower = { default = true },
+    prdEnergyColour = { default = true }, prdRageColour = { default = true },
     prdComboColour = { default = true }, castColour = { default = true }, swingColour = { default = true },
     iconBorder = { off = true, icon = true, bar = true }, iconShadow = { off = true, icon = true, bar = true },
     keybindPosition = {}, font = {}, barTexture = {}, readyGlow = {}, castTickColour = {}, castTickStyle = {},
@@ -600,6 +616,7 @@ for _, key in ipairs(ns.BAR_TEXTURE_KEYS) do CHOICES.barTexture[key] = true end
 for _, key in ipairs(ns.BAR_COLOUR_KEYS) do
     CHOICES.barColour[key], CHOICES.prdHealth[key], CHOICES.prdPower[key] = true, true, true
     CHOICES.prdComboColour[key], CHOICES.castColour[key], CHOICES.swingColour[key] = true, true, true
+    CHOICES.prdEnergyColour[key], CHOICES.prdRageColour[key] = true, true
 end
 -- Raid Timers' choices.
 for _, key in ipairs({ "pullColour", "bossColour", "warningColour", "emoteColour" }) do CHOICES[key] = { default = true } end
@@ -689,7 +706,7 @@ ns.RELOAD = {
 -- are ns.SHARE_PARTS, below), nor the window's own (its accent, size, lists,
 -- preview, grow arrows and the minimap button), nor the update notice.
 ns.SHARE_LOOK = { "barStyle", "barColour", "colourFade", "barTexture", "font", "iconBorder", "iconShadow", "barDarkness", "thickEdges", "readyGlow",
-    "keybindPosition", "keybindSize", "barScale", "prdHideRepeat", "prdHideSpent", "prdHealth", "prdPower", "prdMatch", "prdOwnWidth", "prdWidth",
+    "keybindPosition", "keybindSize", "barScale", "prdHideRepeat", "prdHideSpent", "prdHealth", "prdPower", "prdEnergyColour", "prdRageColour", "prdMatch", "prdOwnWidth", "prdWidth",
     "prdComboColour", "prdComboHeight", "prdComboAt", "prdComboColumn", "prdComboSide", "prdVertSide", "prdVertWidth", "prdVertHeight", "prdHideFlat", "prdHealthAt", "prdHealthCentre", "prdHealthLeft", "prdHealthRight", "prdPowerAt", "prdPowerCentre", "prdPowerLeft",
     "prdPowerRight", "prdExtraAt", "prdExtraCentre", "prdExtraLeft", "prdExtraRight", "prdEnergyAt", "prdEnergyCentre",
     "prdEnergyLeft", "prdEnergyRight", "prdHealthSize", "prdPowerSize", "prdExtraSize", "prdEnergySize",
@@ -1268,8 +1285,19 @@ function ns.CleanSpellLook(look)
     if not (type(at) == "number" and at == math.floor(at) and at >= under[1] and at <= under[2]) then at = nil end
     if health then at = at or under[3] else at = nil end
     local interrupt = look.interrupt == true or nil
-    if not (font or size or reagents or points or health or interrupt) then return nil end
-    return { font = font, size = size, reagents = reagents, points = points, health = health, healthAt = at, interrupt = interrupt }
+    -- (At that many combo points or fewer instead, and under a mana
+    -- percent: CurseForge 100113466.)
+    local less = points ~= nil and look.less == true or nil
+    local mana = look.mana
+    if not (type(mana) == "number" and mana == math.floor(mana) and mana >= under[1] and mana <= under[2]) then mana = nil end
+    -- A buff your target is missing (armrule, CurseForge 100122705): for the
+    -- classes picked, and not on one flagged for PvP.
+    local missing = look.missing == true or nil
+    local classes = missing and ns.LightClasses(look.classes) or nil
+    local noPvP = missing and look.noPvP == true or nil
+    if not (font or size or reagents or points or health or interrupt or mana or missing) then return nil end
+    return { font = font, size = size, reagents = reagents, points = points, less = less, health = health, healthAt = at,
+        interrupt = interrupt, mana = mana, missing = missing, classes = classes, noPvP = noPvP }
 end
 
 -- A profile's own looks: only entries on one of its lists (a form's too),
@@ -2143,7 +2171,8 @@ end
 -- Sets one field of an entry's look (one of LOOK_FIELDS; nil for the usual
 -- again), only for an entry on one of your lists. A look left with none
 -- goes. True when it changed.
-local LOOK_FIELDS = { "font", "size", "reagents", "points", "health", "healthAt", "interrupt" }
+local LOOK_FIELDS = { "font", "size", "reagents", "points", "less", "health", "healthAt", "interrupt", "mana",
+    "missing", "classes", "noPvP" }
 local IS_LOOK_FIELD = {}
 for _, field in ipairs(LOOK_FIELDS) do IS_LOOK_FIELD[field] = true end
 

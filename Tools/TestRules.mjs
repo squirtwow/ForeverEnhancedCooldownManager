@@ -642,7 +642,13 @@ test('your buffs are read only by Only show missing and Warn at, out of combat, 
   // (the game has no by-ID read for another unit): one ask, only from OnYou
   // and TimeLeft, which run only when readable, each answer through pcall
   // and Open(), and its spell ID Open() too.
-  assert.equal(count(buffs, /GetAuraDataByIndex/g), 1, "one ask: a Pet Buffs bar's pet");
+  // And your target's, by place too (Target missing this buff, 14 Dec 2026):
+  // only whether a buff by that name is there, only when readable.
+  assert.equal(count(buffs, /GetAuraDataByIndex/g), 2, "two asks: a Pet Buffs bar's pet, and TargetHas");
+  assert.match(buffs, /if type\(byIndex\) ~= "function" or not Readable\(\) then return false end/, 'TargetHas only when readable');
+  assert.match(buffs, /local ok, aura = pcall\(byIndex, "target", i, mine and "HELPFUL\|PLAYER" or "HELPFUL"\)\r?\n\s+if not ok or not Open\(aura\)/,
+    "your target's buffs through pcall and Open()");
+  assert.match(buffs, /local name = aura\.name\r?\n\s+if Open\(name\)/, 'its name Open() before use');
   assert.match(buffs, /local ok, aura = pcall\(byIndex, "pet", i, "HELPFUL"\)\r?\n\s+if not ok or not Open\(aura\) then\r?\n\s+unknown = true/,
     "your pet's buffs only, through pcall and Open()");
   assert.match(buffs, /local id = aura\.spellId\r?\n\s+if not Open\(id\) then unknown = true/, 'its spell ID Open() before use');

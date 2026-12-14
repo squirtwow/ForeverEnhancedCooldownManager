@@ -53,10 +53,27 @@ local function Inset(region, anchor, inset)
     region:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", -inset, inset)
 end
 
+-- The colour key for the power you have now: a druid's cat form energy and
+-- bear form rage can each have their own (a player's idea, 14 Dec 2026), and
+-- one left alone takes Personal power's, as does a power the game won't say.
+-- Druids only, as only they get the two rows (Window.lua).
+R.FORM_COLOURS = { ENERGY = "prdEnergyColour", RAGE = "prdRageColour" }
+function R:PowerKey()
+    local _, class = UnitClass("player")
+    if class == "DRUID" and type(UnitPowerType) == "function" then
+        local _, token = UnitPowerType("player")
+        local known = type(token) == "string" and not (issecretvalue and issecretvalue(token))
+        local setting = known and self.FORM_COLOURS[token]
+        local key = setting and ns.ColourKey(setting) or "default"
+        if key ~= "default" then return key end
+    end
+    return ns.ColourKey("prdPower")
+end
+
 -- The colour you picked for the bar, or nil on Blizzard's (state.blizzard,
--- the one Blizzard gave it).
+-- the one Blizzard gave it). The extra mana bar (not state.main) is always mana.
 local function Own(state)
-    local key = ns.ColourKey(state.setting)
+    local key = state.main and R:PowerKey() or ns.ColourKey(state.setting)
     if key ~= "default" then return Style:BarColour(key) end
 end
 
@@ -268,7 +285,7 @@ end
 local function Restyle(bar, setting, pieces, main)
     if not bar or bars[bar] then return end
     -- Blizzard's pieces start at full alpha, so nothing is set on them until Outline.
-    local state = { setting = setting, tracks = {}, pieces = Pieces(bar, pieces), alpha = 1,
+    local state = { setting = setting, main = main, tracks = {}, pieces = Pieces(bar, pieces), alpha = 1,
         flash = main and Spent(bar) or nil, glow = main and SpentGlow(bar) or nil, cost = main and CostPiece(bar) or nil }
     Fill(bar, state)
     -- Blizzard's art behind the bar becomes its track (Track colours it).
@@ -716,6 +733,8 @@ local function EnergyLook()
     if not energy then return end
     local info = type(PowerBarColor) == "table" and PowerBarColor.ENERGY
     local colour = type(info) == "table" and type(info.r) == "number" and { info.r, info.g, info.b } or ENERGY_YELLOW
+    local key = ns.ColourKey("prdEnergyColour") -- (yours for cat form energy, if you picked one)
+    if key ~= "default" then colour = Style:BarColour(key) end
     local texture = Style:BarTexture()
     local retexture = energy.texture ~= texture
     energy.texture = texture
@@ -1172,7 +1191,7 @@ R.VERT_EDGE = VERT_EDGE -- (for the tests)
 -- Blizzard gave the restyled bar, else your power's own (a word the game
 -- won't say: mana's).
 local function VertColour()
-    local key = ns.ColourKey("prdPower")
+    local key = R:PowerKey()
     if key ~= "default" then return Style:BarColour(key) end
     local frame = _G.PersonalResourceDisplayFrame
     local state = frame and bars[frame.PowerBar]

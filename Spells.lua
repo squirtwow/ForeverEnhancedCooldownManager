@@ -1387,13 +1387,21 @@ local function SelfNote(name)
     return name .. " can't go on a bar by name. Tick \"Show your debuffs on you\" on Buffs or Debuffs."
 end
 
+-- Arcane Blast's stacks are one too (a player's 400573, 14 Dec 2026; the game
+-- data marks it a debuff), but the spell itself goes on a cooldown bar by its
+-- name: so by the stacks' ID on any bar, by name only on the aura bars.
+local STACKS_ID, STACKS_SPELL = 400573, "arcane blast"
+local STACKS_NOTE = "Arcane Blast's stacks can't be added. Tick \"Show your debuffs on you\" on Buffs or Debuffs."
+
 -- Why typed text (a name or spell ID) or a bar entry's key can't go on a bar
--- because it's one of those debuffs, pointing to the tick that shows it, or nil.
-function S:SelfDebuffNote(text)
+-- (bar: its key) because it's one of those debuffs, pointing to the tick that
+-- shows it, or nil.
+function S:SelfDebuffNote(text, bar)
     if type(text) == "number" then text = tostring(text) end
     if type(text) ~= "string" then return nil end
     local trimmed = Base(text:match("^%s*(.-)%s*$"))
     local id, lower = tonumber(trimmed), trimmed:lower()
+    if id == STACKS_ID or (bar and ns.AURA_BARS[bar] and lower == STACKS_SPELL) then return STACKS_NOTE end
     for spellID, name in pairs(SELF_DEBUFFS) do
         if spellID == id or name:lower() == lower then return SelfNote(name) end
     end
@@ -1402,14 +1410,14 @@ end
 
 -- The same while typing in the add box: from three letters, any of those
 -- debuffs whose name holds the text, or nil.
-function S:SelfDebuffMatch(text)
+function S:SelfDebuffMatch(text, bar)
     if type(text) ~= "string" then return nil end
     local lower = text:lower():match("^%s*(.-)%s*$")
-    if #lower < 3 then return self:SelfDebuffNote(text) end
+    if #lower < 3 then return self:SelfDebuffNote(text, bar) end
     for _, name in pairs(SELF_DEBUFFS) do
         if name:lower():find(lower, 1, true) then return SelfNote(name) end
     end
-    return self:SelfDebuffNote(text)
+    return self:SelfDebuffNote(text, bar) -- (Arcane Blast whole: "arcane" finds plenty else)
 end
 
 -- Whether every one of these IDs is an aura no one learns as a spell
@@ -1436,7 +1444,10 @@ local auraNames, auraNamesFrom = nil, nil
 -- 27 Nov 2026). By the game's own name, so it's found in any language.
 -- (Demonic Brand needs nothing here: Ranks.lua already has it as a warlock
 -- debuff, the talent 1293695 with its brand 1293696.)
-local NAMED_AURAS = { 20007 }
+-- And Find Minerals and Find Herbs (armrule, CurseForge, 14 Dec 2026):
+-- learned with a profession, so no class's list has them, though each is a
+-- buff on you like any other.
+local NAMED_AURAS = { 20007, 2580, 2383 }
 local function AuraNames()
     if auraNames and auraNamesFrom == ns.AURA_FAMILIES then return auraNames end
     local found, ranks = {}, ns.RANKS or {}

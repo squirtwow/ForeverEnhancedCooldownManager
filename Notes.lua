@@ -10,6 +10,21 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.13.2",
+        sections = {
+            { "Added", {
+                "Druids can give cat energy and bear rage their own power bar colours.",
+                "Light up when: combo points can be \"or less\".",
+                "Light up when: your mana is under a %.",
+                "Light up when: a friendly target is missing your buff, for the classes you pick. Out of combat only.",
+                "Find Minerals and Find Herbs can be found by name on the Buffs page.",
+            } },
+            { "Changed", {
+                "Searching Arcane Blast's stacks (400573) now points to \"Show your debuffs on you\".",
+            } },
+        },
+    },
+    {
         version = "1.13.1",
         sections = {
             { "Added", {

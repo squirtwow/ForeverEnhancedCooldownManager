@@ -1396,6 +1396,53 @@ do
     ns.Set("barStyle", "outline")
     ns.Resource:Apply()
 end
+-- A druid's power bar with a colour of its own in cat and bear form (a
+-- player's idea): each left alone takes Personal power's, the bar changes as
+-- the form does, and no other class ever gets them.
+do
+    local UnitPowerType0, UnitClass0, style0 = _G.UnitPowerType, _G.UnitClass, ns.Get("barStyle")
+    local kind, token = 0, "MANA"
+    _G.UnitPowerType = function() return kind, token end
+    ns.Set("barStyle", "glass")
+    ns.Set("prdPower", "purple")
+    ns.Resource:Apply()
+    local function Form(newKind, newToken)
+        kind, token = newKind, newToken
+        -- (As Blizzard's UpdatePowerBar: the power's own colour first, every time.)
+        if token == "MANA" then prd.PowerBar:SetStatusBarColor(.1, .25, 1)
+        elseif token == "ENERGY" then prd.PowerBar:SetStatusBarColor(1, 1, 0)
+        else prd.PowerBar:SetStatusBarColor(1, 0, 0) end
+        prd:UpdatePowerBar()
+        local colour = S[prd.PowerBar].barColour
+        for _, key in ipairs({ "purple", "blue", "orange" }) do
+            local own = ns.Style.BAR_COLOURS[key]
+            if colour[1] == own[1] and colour[2] == own[2] and colour[3] == own[3] then return key end
+        end
+        return "the game's"
+    end
+    local function Forms() return Form(0, "MANA") .. " " .. Form(3, "ENERGY") .. " " .. Form(1, "RAGE") .. " " .. Form(0, "MANA") end
+    Equal(Forms(), "purple purple purple purple", "Personal power alone: the same colour in every form, as before")
+    ns.Set("prdEnergyColour", "orange")
+    Equal(Forms(), "purple orange purple purple", "cat form energy's own colour, only in cat form")
+    ns.Set("prdRageColour", "blue")
+    Equal(Forms(), "purple orange blue purple", "and bear form rage's")
+    ns.Set("prdPower", "default")
+    Equal(Forms(), "the game's orange blue the game's", "mana back on the game's own: the two forms keep theirs")
+    ns.Set("prdPower", "purple")
+    Form(3, "ENERGY")
+    token = SECRETS.string
+    ns.Resource:Apply()
+    Equal(tostring(ns.Resource:PowerKey()), "purple", "a power the game won't say takes Personal power's")
+    _G.UnitClass = function() return "Rogue", "ROGUE" end
+    Equal(Form(3, "ENERGY"), "purple", "a rogue's energy never takes the druid's colour")
+    _G.UnitClass = UnitClass0
+    ns.Set("prdEnergyColour", "default")
+    ns.Set("prdRageColour", "default")
+    _G.UnitPowerType = UnitPowerType0
+    ns.Set("barStyle", style0)
+    prd:UpdatePowerBar()
+    ns.Resource:Apply()
+end
 -- What a cast will cost, on a colour you picked for the bar: a lighter shade
 -- of it, as Blizzard's own cost colour is of its bar; set again each time
 -- Blizzard sets its own (as your power type changes); and on Blizzard's

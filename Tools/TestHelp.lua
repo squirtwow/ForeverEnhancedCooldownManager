@@ -1523,7 +1523,8 @@ function Fit.Rows(w)
             local l, t, r, b = Fit.Rect(row)
             if l < sl or r > sr then found[#found + 1] = ("row %d (%.1f to %.1f) wider than the list (%.1f to %.1f)"):format(i, l, r, sl, sr) end
             for _, under in ipairs({ { w.eachEmpty, "the list's note" }, { w.eachFix, "its button" } }) do
-                if under[1]:IsVisible() and not Fit.Clear(row, under[1]) then found[#found + 1] = ("row %d on %s"):format(i, under[2]) end
+                -- (A row past the list's view is cut off there, so it can't be on either.)
+                if under[1]:IsVisible() and not Fit.Clear(row, under[1]) and not Fit.Clear(scroll, under[1]) then found[#found + 1] = ("row %d on %s"):format(i, under[2]) end
             end
             local parts = { { row.icon, "icon" }, { row.name, "name " .. tostring(S[row.name].text) },
                 { row.chosen, "colour's name " .. tostring(S[row.chosen].text) }, { row.colour, "colour swatch" } }
@@ -3230,8 +3231,8 @@ end)()
         { "waiting for a reload", function() ns.loaded.skin = false end },
         { "Blizzard's Cooldown Manager off", function() cvarOn = false end },
     }
-    -- The display's rows over it: none, its two bars, and a druid's combo points.
-    local DISPLAY = { { "no display rows", false, false }, { "two display rows", true, false }, { "three display rows", true, true } }
+    -- The display's rows over it: none, its two bars with a druid's two forms, and combo points.
+    local DISPLAY = { { "no display rows", false, false }, { "four display rows", true, false }, { "five display rows", true, true } }
     local said, titles = {}, {}
     for _, reason in ipairs(REASONS) do
         for _, display in ipairs(DISPLAY) do
@@ -3249,18 +3250,18 @@ end)()
         end
     end
     Equal(table.concat(said, " || "), "0 rows | Once you set up Tracked Bars in Blizzard's Cooldown Settings, they're listed here to"
-        .. " colour. | no button || 2 rows | Once you set up Tracked Bars in Blizzard's Cooldown Settings, they're listed here to"
-        .. " colour. | no button || 3 rows | Once you set up Tracked Bars in Blizzard's Cooldown Settings, they're listed here to"
+        .. " colour. | no button || 4 rows | Once you set up Tracked Bars in Blizzard's Cooldown Settings, they're listed here to"
+        .. " colour. | no button || 5 rows | Once you set up Tracked Bars in Blizzard's Cooldown Settings, they're listed here to"
         .. " colour. | no button || "
-        .. "4 rows | no note | no button || 6 rows | no note | no button || 7 rows | no note | no button || "
+        .. "4 rows | no note | no button || 8 rows | no note | no button || 9 rows | no note | no button || "
         .. "0 rows | Apply this look to the Cooldown Manager and reload to colour your bars one by one. | Turn on || "
-        .. "2 rows | Apply this look to the Cooldown Manager and reload to colour your bars one by one. | Turn on || "
-        .. "3 rows | Apply this look to the Cooldown Manager and reload to colour your bars one by one. | Turn on || "
+        .. "4 rows | Apply this look to the Cooldown Manager and reload to colour your bars one by one. | Turn on || "
+        .. "5 rows | Apply this look to the Cooldown Manager and reload to colour your bars one by one. | Turn on || "
         .. "0 rows | Reload first, then colour your bars one by one here. | Reload || "
-        .. "2 rows | Reload first, then colour your bars one by one here. | Reload || "
-        .. "3 rows | Reload first, then colour your bars one by one here. | Reload || "
-        .. "0 rows | Blizzard's Cooldown Manager is off. | Turn on || 2 rows | Blizzard's Cooldown Manager is off. | Turn on || "
-        .. "3 rows | Blizzard's Cooldown Manager is off. | Turn on",
+        .. "4 rows | Reload first, then colour your bars one by one here. | Reload || "
+        .. "5 rows | Reload first, then colour your bars one by one here. | Reload || "
+        .. "0 rows | Blizzard's Cooldown Manager is off. | Turn on || 4 rows | Blizzard's Cooldown Manager is off. | Turn on || "
+        .. "5 rows | Blizzard's Cooldown Manager is off. | Turn on",
         "(each state's list: its rows, note and button, checked there)")
     local titleList = {}
     for key in pairs(titles) do titleList[#titleList + 1] = key end
@@ -3269,15 +3270,15 @@ end)()
         "(the title's row checked with Reload to apply while waiting for a reload, and the Cooldown Manager's warning while it's off)")
 
     -- The display ticked but switched off: the warning and its Turn on on
-    -- Each bar's row, over the list's three rows, its note and button.
+    -- Each bar's row, over the list's five rows, its note and button.
     cvarOn = true
     ns.Set("skin", false)
     ns.loaded.skin = false
     prdOn = false
     Check("the display off")
     Equal(tostring(w.personalOff:IsVisible()) .. " " .. tostring(w.turnOnPersonal:IsVisible()) .. " | " .. List(),
-        "true true | 3 rows | Apply this look to the Cooldown Manager and reload to colour your bars one by one. | Turn on",
-        "(the display off: its warning and Turn on, over three rows, the note and its button, checked there)")
+        "true true | 5 rows | Apply this look to the Cooldown Manager and reload to colour your bars one by one. | Turn on",
+        "(the display off: its warning and Turn on, over five rows, the note and its button, checked there)")
     prdOn = true
 
     -- Each choice, in that fullest list, with keybinds off and on and the display's text on.
@@ -4397,6 +4398,14 @@ end)()
         points = 3
         B:RefreshAll()
         Equal(Tint(), "1.00", "at 3 it lights up")
+        points = 4
+        light.less.buttons[2]:Click()
+        Equal(tostring(ns.SpellLook("Moonfire").less) .. " " .. Tint(), "true 0.40", "Or less: past 3 it's grey")
+        points = 2
+        B:RefreshAll()
+        Equal(Tint(), "1.00", "Or less: under 3 it lights up")
+        light.less.buttons[1]:Click()
+        Equal(tostring(ns.SpellLook("Moonfire").less) .. " " .. Tint(), "nil 0.40", "Or more again: 2 is short")
         light.points:Click()
         _G.UnitExists = function() return true end
         _G.C_CurveUtil, _G.UnitHealthPercent = nil, nil
@@ -4418,7 +4427,22 @@ end)()
         light.unit.buttons[2]:Click()
         Equal(tostring(ns.SpellLook("Moonfire").health) .. " " .. tostring(asked) .. " " .. Tint(), "player player 4 0.2 0.90",
             "You: your health, the game's colour from the curve put on the icon as it is")
+        -- Mana under: with a health one too, a shade of its own over the icon; alone, the icon's colour.
+        local mana
+        local wasPower = _G.UnitPowerPercent
+        _G.UnitPowerPercent = function(unit, power, _, curve)
+            mana = unit .. " " .. power .. " " .. curve.points[2].x
+            return { GetRGB = function() return .8, .8, .8 end, GetRGBA = function() return 0, 0, 0, .65 end }
+        end
+        light.mana:Click()
+        Equal(tostring(ns.SpellLook("Moonfire").mana) .. " " .. tostring(mana) .. " " .. tostring(icon.unmana:IsShown()) .. " " .. Tint(),
+            "30 player 0 0.3 true 0.90", "Mana under: 30% to start, shaded by the game's answer, the health colour kept")
         light.health:Click()
+        Equal(tostring(icon.unmana:IsShown()) .. " " .. Tint(), "false 0.80", "health unticked: mana colours the icon itself")
+        light.mana:Click()
+        Equal(tostring(ns.SpellLook("Moonfire")) .. " " .. Tint(), "nil 1.00", "both unticked: in full")
+        _G.UnitPowerPercent = wasPower
+        light.unit.buttons[1]:Click()
         Equal(tostring(ns.SpellLook("Moonfire")) .. " " .. Tint(), "nil 1.00", "unticked: nothing kept, in full again")
         local casting
         _G.UnitCastingInfo = function() if casting then return table.unpack(casting) end end
@@ -4435,6 +4459,102 @@ end)()
         light.cast:Click()
         Equal(tostring(ns.SpellLook("Moonfire")) .. " " .. tostring(icon.unlit:IsShown()), "nil false", "unticked: the shade gone")
         for key, value in pairs(was) do _G[key] = value end
+        B:RefreshAll()
+        -- Target missing this buff (a player's idea): Thorns on Utility.
+        Equal(tostring(light.missing:IsVisible()), "false", "Moonfire goes on enemies: no Target missing this buff")
+        B:Assign("Thorns", "util")
+        local thorns
+        for _, each in ipairs(B:Get("util").icons) do if each.look ~= nil or each.spellID == 467 or each.spellID == 782 then thorns = thorns or each end end
+        local globals = { "UnitExists", "UnitCanAssist", "UnitIsDeadOrGhost", "UnitIsPlayer", "UnitClass", "UnitIsUnit", "UnitIsPVP", "C_UnitAuras", "C_Secrets" }
+        local before = {}
+        for _, key in ipairs(globals) do before[key] = _G[key] end
+        local there, friend, person, class, flagged, auras, filters = true, true, true, "MAGE", false, {}, {}
+        _G.UnitExists = function() return there end
+        _G.UnitCanAssist = function() return friend end
+        _G.UnitIsDeadOrGhost = function() return false end
+        _G.UnitIsPlayer = function() return person end
+        _G.UnitClass = function(unit) if unit == "target" then return class, class end return "Druid", "DRUID" end
+        _G.UnitIsUnit = function() return false end
+        _G.UnitIsPVP = function() return flagged end
+        _G.C_UnitAuras = setmetatable({ GetAuraDataByIndex = function(_, index, filter)
+            filters[filter] = true
+            return auras[index] and { name = auras[index] } or nil
+        end }, { __index = before.C_UnitAuras })
+        _G.C_Secrets = nil
+        local called = _G.C_Spell.GetSpellName
+        _G.C_Spell.GetSpellName = function(id) return (id == 467 or id == 782) and "Thorns" or called(id) end
+        w:Select("util")
+        panel:Open("util", "Thorns")
+        local function Lit()
+            B:RefreshAll()
+            local t = S[thorns.texture].tint
+            return t and t[1] == 1 and "lit" or "grey"
+        end
+        Equal(tostring(light.missing:IsVisible()) .. " " .. tostring(light.classes[1]:IsVisible()) .. " " .. Lit(), "true false lit",
+            "a buff for others: its tick, its classes hidden till it's ticked")
+        light.missing:Click()
+        Equal(tostring(ns.SpellLook("Thorns").missing) .. " " .. tostring(light.classes[1]:IsVisible()) .. " " .. Lit(), "true true lit",
+            "ticked: lit for a friend without it")
+        Check(panel, "Utility, with Target missing this buff open")
+        local seen = {}
+        auras = { "Rejuvenation", "Thorns" }
+        seen[1] = Lit()
+        auras, there = {}, false
+        seen[2] = Lit()
+        there, friend = true, false
+        seen[3] = Lit()
+        friend = true
+        seen[4] = Lit()
+        Equal(table.concat(seen, " "), "grey grey grey lit", "grey once they have it, with no target, or an enemy")
+        light.classes[1]:Click()
+        light.classes[2]:Click()
+        seen = { ns.SpellLook("Thorns").classes, Lit() }
+        class = "PALADIN"
+        seen[3] = Lit()
+        person = false
+        seen[4] = Lit()
+        person = true
+        light.classes[1]:Click()
+        seen[5] = ns.SpellLook("Thorns").classes
+        light.classes[2]:Click()
+        seen[6] = tostring(ns.SpellLook("Thorns").classes)
+        Equal(table.concat(seen, " "), "WARRIOR PALADIN grey lit grey PALADIN nil", "only the classes picked, and players; none picked is every class")
+        flagged = true
+        seen = { Lit() }
+        light.noPvP:Click()
+        seen[2] = Lit()
+        flagged = false
+        seen[3] = Lit()
+        Equal(table.concat(seen, " "), "lit grey lit", "Not if PvP flagged: grey on a flagged player")
+        light.noPvP:Click()
+        -- A paladin's one blessing each: someone else's Might leaves Kings to
+        -- give, your own there means they have yours.
+        local thornsName = _G.C_Spell.GetSpellName
+        _G.C_Spell.GetSpellName = function(id)
+            if id == thorns.spellID and id ~= 467 then id = 20217 end -- (467 is Thorns itself in the families)
+            return ({ [20217] = "Blessing of Kings", [19740] = "Blessing of Might" })[id]
+        end
+        local byIndex, mine = _G.C_UnitAuras.GetAuraDataByIndex, false
+        _G.C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
+            if filter == "HELPFUL|PLAYER" and not mine then return nil end
+            return byIndex(unit, index, filter)
+        end
+        auras = { "Blessing of Might" }
+        seen = { Lit() }
+        mine = true
+        seen[2] = Lit()
+        mine, auras = false, { "Blessing of Kings" }
+        seen[3] = Lit()
+        Equal(table.concat(seen, " "), "lit grey grey", "Kings: lit beside another paladin's Might, grey with a blessing of yours or anyone's Kings")
+        _G.C_Spell.GetSpellName, _G.C_UnitAuras.GetAuraDataByIndex = thornsName, byIndex
+        light.missing:Click()
+        auras = { "Thorns" }
+        Equal(tostring(ns.SpellLook("Thorns")) .. " " .. Lit(), "nil lit", "unticked: nothing kept, lit as before")
+        for _, key in ipairs(globals) do _G[key] = before[key] end
+        _G.C_Spell.GetSpellName = called
+        B:Assign("Thorns", nil)
+        w:Select("cd")
+        panel:Open("cd", "Moonfire")
         B:RefreshAll()
     end
     -- Each choice says what it does; none marked experimental.
