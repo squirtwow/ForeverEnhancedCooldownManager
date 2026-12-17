@@ -859,9 +859,8 @@ test('Ranks.lua keeps build 71309\'s changes', () => {
 // Build 71346 gave the rogue's Boot Knife passive (1329286) a buff of its own
 // (1329285), and its data now carries the 4 Dec cooldowns (Volley 30 sec,
 // Lightning Mastery 2 min) the generator had set by hand.
-test('Ranks.lua matches build 71346', () => {
+test('Ranks.lua keeps build 71346\'s changes', () => {
   const data = readFileSync(new URL('Ranks.lua', root), 'utf8');
-  assert.match(data, /for build 1\.60\.1\.71346\./, 'generated from build 71346');
   const buffs = data.match(/^ns\.PASSIVE_BUFFS = \{\r?\n([\s\S]*?)^\}/m);
   assert.ok(buffs && buffs[1].includes(' [1329286]={1329285},'), 'Boot Knife leads to its buff');
   const only = data.match(/^ns\.AURA_ONLY = \{\r?\n([\s\S]*?)^\}/m);
@@ -871,4 +870,25 @@ test('Ranks.lua matches build 71346', () => {
   }
   const generator = readFileSync(new URL('Tools/GenerateRanks.mjs', root), 'utf8');
   assert.equal(generator.includes('HOTFIX_COOLDOWNS'), false, 'no cooldowns set by hand');
+});
+
+// Build 71427 moved Explosive Trap's fire off the trap's effect (13812, 14314,
+// 14315) onto spells of its own no one learns (1334727, 1334724, 1334709), and
+// added an Enrage buff (1311115) to the warrior's Enrage talent (12317). The
+// trap still leaves a hunter's debuff (the Layout page's search offers it) and
+// leads to every rank's fire.
+test('Ranks.lua matches build 71427', () => {
+  const data = readFileSync(new URL('Ranks.lua', root), 'utf8');
+  assert.match(data, /for build 1\.60\.1\.71427\./, 'generated from build 71427');
+  const hunter = data.match(/^ HUNTER=\{(.*)\},$/m);
+  assert.ok(hunter && hunter[1].split(',').includes('"Explosive Trap"'), 'Explosive Trap is still a hunter debuff');
+  const auras = data.match(/^ns\.SPELL_AURAS = \{\r?\n([\s\S]*?)^\}/m);
+  assert.ok(auras, 'ns.SPELL_AURAS is in the generated data');
+  for (const id of [13812, 13813, 14314, 14315, 14316, 14317]) {
+    assert.ok(auras[1].includes(` [${id}]={1334709,1334724,1334727},`), `${id} leads to every rank's fire`);
+  }
+  const only = data.match(/^ns\.AURA_ONLY = \{\r?\n([\s\S]*?)^\}/m);
+  for (const id of [1334709, 1334724, 1334727, 1311115]) assert.ok(only && only[1].includes(` [${id}]=true,`), `${id}: an aura no one learns`);
+  const enrage = data.match(/^ \[12317\]=\{([\d,]+)\},$/m);
+  assert.ok(enrage && enrage[1].split(',').includes('1311115'), 'Enrage leads to the new 1311115');
 });

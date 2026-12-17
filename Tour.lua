@@ -831,9 +831,20 @@ local HELP = {
         page = "cast",
         when = function() return ns.BuildCastBarPage ~= nil end,
         title = "Height and parts",
-        text = "How tall both bars are, and whether the icon, the name and the time left show on them. The preview changes as you pick.",
+        text = "How tall both bars are, their Gap from your resource display (0 for none), and whether the icon, the name and the"
+            .. " time left show on them. The preview changes as you pick.",
         target = function(w) return w.pages.cast.parts end,
         side = "right",
+    },
+    -- The Layout page: your cast bar's row, while it has one (it's on and
+    -- hangs off the display).
+    {
+        page = "layout",
+        title = "Your cast bar's row",
+        text = "While your cast bar or swing timer is on, it has a row here. Hover it: its arrows move it up or down among"
+            .. " your rows, past the display too.",
+        target = function(w) return w.pages.layout.castRow end,
+        side = "below",
     },
     -- The Totems page (TotemsPage.lua, shamans only): on, the range warning, moving it.
     {

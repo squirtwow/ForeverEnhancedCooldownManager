@@ -8474,6 +8474,44 @@ L:Swap("buff", -1)
 Equal(ns.LayoutData().left .. " " .. ns.LayoutData().above[1] .. " " .. ns.BarData("buff").perRow, "cd buff 8",
     "a bar beside the display swaps with the row above, taking its shape")
 
+-- A row of your own pick for the display to match (a player's idea): its
+-- bar's row, wherever that is; your widest while that bar has none.
+do
+    local function Rows()
+        local names = {}
+        for _, row in ipairs(L:MatchRows()) do names[#names + 1] = table.concat(row.line, "+") .. " " .. row.width end
+        return table.concat(names, ", ")
+    end
+    L:Apply("pyramid")
+    Equal(Rows(), "cd 216, util 180, buff 144", "the rows to pick from, top to bottom: empty ones aren't offered")
+    Equal(ns.Get("prdMatchRow") .. " " .. tostring(L:MatchRow()) .. string.format(" %g", S[prd].width), "widest nil 216", "your widest at first")
+    ns.Set("prdMatchRow", "util")
+    L:Stack()
+    Equal(string.format("%g %g", S[prd].width, S[prd.PowerBar].width), "180 180", "Utility picked: as wide as its row, though Cooldowns is wider")
+    L:SetAcross("util", 4)
+    Equal(S[prd].width, 4 * 36, "it follows that row as it changes")
+    L:Swap("util", -1)
+    Equal(string.format("%g %g", L:MatchRow().width, S[prd].width), string.format("%g %g", L:RowsWidth(), L:RowsWidth()), "and the bar, when it changes rows")
+    L:TakeOut("util")
+    Equal(tostring(L:MatchRow()) .. " " .. tostring(S[prd].width == L:WidestRow()) .. " " .. ns.Get("prdMatchRow"), "nil true util",
+        "taken out: your widest row, the pick kept")
+    L:PutBack("util")
+    Equal(tostring(S[prd].width == L:MatchRow().width), "true", "put back: its row again")
+    ns.Set("prdMatchRow", "buff3")
+    Equal(tostring(L:MatchRow()) .. " " .. tostring(L:RowsWidth() == L:WidestRow()), "nil true", "a bar you don't have: your widest")
+    ns.Set("prdMatchRow", "widest")
+    Equal(tostring(ns.Valid("prdMatchRow", "totems")) .. " " .. tostring(ns.Valid("prdMatchRow", "debuff2")) .. " "
+        .. tostring(ns.Valid("prdMatchRow", "soup")), "true true false", "only a row there can be")
+    local went = {}
+    for i = 1, #L:MatchRows() + 1 do
+        L:NextMatchRow()
+        went[i] = ns.Get("prdMatchRow")
+    end
+    Equal(went[#went] .. " " .. #went .. " " .. tostring(went[1] == L:MatchRows()[1].line[1]), "widest 4 true", "each click the next, then round again")
+    L:Apply("sides")
+    L:Swap("buff", -1)
+end
+
 -- Match off: Blizzard's width.
 ns.Set("prdMatch", false)
 L:Stack()
@@ -8892,13 +8930,13 @@ do
         return text
     end
     Equal(tostring(own:GetChecked()) .. " " .. tostring(S[slider].shown) .. " | " .. S[own.text].text .. " | " .. Hover(own),
-        "false false | Own display width | Off, the display keeps Edit Mode's Bar Width. On, it's as wide as you pick. Match the resource"
+        "false false | Own display width | Off, the display keeps Edit Mode's Bar Width. On, it's as wide as you pick. Match the"
         .. " display to my rows still wins while your bars are stacked.", "off by default, its slider hidden, and what it does")
-    Equal(Hover(lp.match), "While your bars are stacked, the display is as wide as your widest row. Off, it keeps Edit Mode's Bar Width,"
-        .. " or your own width above.", "Match's hover names your own width")
+    Equal(Hover(lp.match), "While your bars are stacked, the display is as wide as your widest row, or the row you pick beside this."
+        .. " Off, it keeps Edit Mode's Bar Width, or your own width above.", "Match's hover names your own width")
     own:Click()
     Equal(tostring(ns.Get("prdOwnWidth")) .. " " .. tostring(S[slider].shown) .. " " .. tostring(slider.usable) .. " " .. S[slider.value].text
-        .. string.format(" %g", S[prd].width) .. " | " .. Hover(slider), "true true false 200 216 | Match the resource display to my rows"
+        .. string.format(" %g", S[prd].width) .. " | " .. Hover(slider), "true true false 200 216 | Match the display to my rows"
         .. " sets the width while your bars are stacked. Untick it to use yours.", "ticked: the slider shows, greyed while Match is in charge")
     lp.match:Click()
     Equal(tostring(slider.usable) .. string.format(" %g", S[prd].width) .. " | " .. Hover(slider), "true 200 | How wide the display's bars"
@@ -10953,6 +10991,433 @@ end)()
     C:Apply()
     Equal(Reach(cb.decor.shadow[1]), 1, "with no border, its shadow's darkest ring sits under its own 1px edge, as a row's sits on its icons")
     Equal(#printed, 0, "no errors from its shadow")
+    _G.PlayerCastingBarFrame = nil
+    Display()
+end)()
+
+-- Gap: how far the cast bar sits from the display (a player's idea, 15 Dec 2026) -------------------
+-- On the Cast bar page beside Icon: 4 by default, where it has always sat,
+-- 0 to 20. Under the display or over it, the rows make room or close up as
+-- it changes. At 0 its 1px edge goes on the restyle's edge round the
+-- display, one line between them, or just outside the display's bars
+-- without the restyle. Its shadow's side towards the display stays off the
+-- display's bars, the ends of each ring stopping short of them too. The
+-- weaving bar keeps its own 4 under the cast bar. The Layout page draws it
+-- touching. Shared with the look, kept within its limits.
+
+;(function()
+    local function Y(frame) return S[frame].points[1][5] end
+    local function Moved(frame, from) return string.format("%g", Y(frame) - from) end
+    -- The shadow's side facing the display (top: the bar's under it), ring
+    -- by ring, shown or not; and how far each ring's ends reach past the
+    -- bar's edge that way (its left strip's corner on that side).
+    local function Facing(frame, top)
+        local shown, reach = {}, {}
+        for i, ring in ipairs(frame.decor.shadow) do
+            shown[i] = tostring(S[ring[top and 1 or 2]].shown == true)
+            local p = S[ring[3]].points[top and 1 or 2]
+            reach[i] = string.format("%g", top and p[5] or -p[5])
+        end
+        return table.concat(shown, " ") .. " | " .. table.concat(reach, " ")
+    end
+    local ALL_ROUND = "true true true true | 0 1 2 3"
+    Environment()
+    Display()
+    prdOn = true
+    _G.PlayerCastingBarFrame = Blizzard(New("Frame"), "PlayerCastingBarFrame")
+    ns = Load({ useBars = true, castBar = true, iconBorder = "off", iconShadow = "bar" })
+    local B, L, C = ns.Bars, ns.Layout, ns.CastBar
+    local cb = C.row
+    B:Assign("Moonfire", "cd")
+    B:Assign("Attack", "util")
+    L:Apply("pyramid")
+    local layout = ns.LayoutData()
+    local up, down = B:Get(layout.above[#layout.above]), B:Get(layout.below[1])
+    local shown = L:Display()
+    local top, bottom = shown.y + shown.height / 2, shown.y - shown.height / 2
+    local upY, downY = Y(up), Y(down)
+    local function Under(gap) return string.format("TOP %g %g", shown.x, bottom - gap) end
+    Equal(ns.Get("castGap") .. " " .. table.concat(ns.CAST_GAP, " ") .. " " .. At(cb), "4 0 20 4 " .. Under(4),
+        "4 by default, 0 to 20: just where it has always sat")
+    Equal(Facing(cb, true), ALL_ROUND, "its shadow all the way round at the usual gap")
+    SlashCmdList.FECM("")
+    local w = FECMFrame
+    w:Select("cast")
+    local cp = w.pages.cast
+    Equal(S[cp.gap.label].text .. " " .. tostring(S[cp.gap.value].text) .. " | " .. tostring(cp.gap.hint), "Gap 4 | The space between"
+        .. " your cast bar and your resource display, under it or over it. 0 puts them right together.",
+        "on the Cast bar page, with its note")
+    -- 0: right against the display, the rows below closing up.
+    cp.gap:Choose(0)
+    Equal(ns.Get("castGap") .. " " .. At(cb) .. " " .. Moved(down, downY), "0 " .. Under(0) .. " 4",
+        "0: its edge on the display's, the rows below 4 closer")
+    Equal(Facing(cb, true) .. " / " .. Facing(cb, false), "true false false false | 0 1 1 1 / " .. ALL_ROUND,
+        "its shadow kept off the display: on that side only the ring under its own edge, the ends stopping there; all round below")
+    -- Wider: further off, the rows below going down with it.
+    cp.gap:Choose(10)
+    Equal(At(cb) .. " " .. Moved(down, downY) .. " | " .. Facing(cb, true), Under(10) .. " -6 | " .. ALL_ROUND,
+        "10: further off, the rows below further down, its shadow all round")
+    -- Over the display: the same, the rows above making room.
+    ns.Set("castAbove", true)
+    cp.gap:Choose(0)
+    Equal(At(cb) .. " " .. Moved(up, upY), string.format("BOTTOM %g %g", shown.x, top) .. " 18",
+        "over the display at 0: on its top edge, the rows above going up just its height")
+    Equal(Facing(cb, false) .. " / " .. Facing(cb, true), "true false false false | 0 1 1 1 / " .. ALL_ROUND,
+        "its shadow kept off the display under it now")
+    w:Select("layout")
+    local strip = w.pages.layout.castStrip
+    local p = S[strip].points[1]
+    Equal(p[1] .. " " .. p[3] .. " " .. p[5], "BOTTOM TOP 0", "the Layout page draws it touching the display")
+    w:Select("cast")
+    ns.Set("castAbove", false)
+    cp.gap:Choose(4)
+    Equal(At(cb) .. " " .. Moved(up, upY) .. " " .. Moved(down, downY) .. " | " .. Facing(cb, true), Under(4) .. " 0 0 | " .. ALL_ROUND,
+        "back to 4: everything where it was")
+    w:Select("layout")
+    p = S[strip].points[1]
+    Equal(p[1] .. " " .. tostring(p[5] < 0), "TOP true", "and the Layout page draws it apart again")
+    w:Hide()
+    -- With the display switched off there's nothing to keep clear of: it
+    -- sits where the display was, as before, its shadow all round.
+    ns.Set("castGap", 0)
+    prdOn = false
+    L:Stack()
+    Equal(At(cb) .. " | " .. Facing(cb, true), "TOP 0 -90 | " .. ALL_ROUND, "display off: where it was, its shadow all round")
+    prdOn = true
+    L:Stack()
+    -- Melee weaving: its own bar still 4 under the cast bar, its shadow all
+    -- round; in the cast bar's spot while that's off, kept off the display.
+    ns.Set("swingTimer", true)
+    ns.Set("swingBoth", true)
+    C:Apply()
+    local weave = C.weave
+    Equal(At(cb) .. " " .. S[weave].points[1][1] .. " " .. S[weave].points[1][5] .. " | " .. Facing(weave, true),
+        Under(0) .. " TOPLEFT -4 | " .. ALL_ROUND, "the weaving bar 4 under the cast bar as before, its shadow all round")
+    ns.Set("castBar", false)
+    C:Apply()
+    Equal(Facing(weave, true), "true false false false | 0 1 1 1", "in the cast bar's spot: its shadow kept off the display too")
+    ns.Set("castBar", true)
+    ns.Set("swingTimer", false)
+    ns.Set("swingBoth", false)
+    C:Apply()
+    -- Within its limits, and shared with the look.
+    local sharedGap = false
+    for _, key in ipairs(ns.SHARE_LOOK) do sharedGap = sharedGap or key == "castGap" end
+    Equal(tostring(ns.Valid("castGap", 21)) .. " " .. tostring(ns.Valid("castGap", -1)) .. " " .. tostring(ns.Valid("castGap", 0))
+        .. " " .. tostring(sharedGap), "false false true true", "0 to 20 only, and shared with the look")
+    Equal(#printed, 0, "no errors with a gap")
+
+    -- Without the restyle: at 0 its edge sits just outside the display's
+    -- bars, never on them, and its shadow (past its edge) stays off them.
+    Environment()
+    Display()
+    _G.PlayerCastingBarFrame = Blizzard(New("Frame"), "PlayerCastingBarFrame")
+    ns = Load({ useBars = true, prdSkin = false, castBar = true, castGap = 0, iconBorder = "bar", iconShadow = "bar" })
+    B, L, C = ns.Bars, ns.Layout, ns.CastBar
+    B:Assign("Moonfire", "cd")
+    L:Apply("pyramid")
+    shown = L:Display()
+    Equal(tostring(shown.edge) .. " " .. At(C.row) .. " | " .. Facing(C.row, true), string.format("0 TOP %g %g", shown.x,
+        shown.y - shown.height / 2 - 1) .. " | false false false false | 1 1 1 1",
+        "no restyle at 0: its edge just under the display's bars, none of its shadow on them")
+    Equal(#printed, 0, "no errors without the restyle")
+    _G.PlayerCastingBarFrame = nil
+    Display()
+end)()
+
+-- The cast bar's row in your layout (a player's idea, 15 Dec 2026) ---------------------------------
+-- While it's on and hangs off the display, the cast bar (or the swing timer)
+-- is a row of your layout: its arrows on the Layout page move it up or down
+-- among your rows like any row, and the display's arrows move the display
+-- past it. Right against the display it keeps its Gap from it; further out
+-- it has Row spacing on both sides. Its side is Above the resource display's:
+-- the arrows taking it past the display tick or untick that, and that tick
+-- puts it right against the display again. Nothing is kept for it while it's
+-- right against the display, so a layout from before has it where it was.
+-- Dragged anywhere, at Blizzard's spot or off, it has no row but keeps its
+-- spot; with no layout it hangs off the display as ever. Never beside the
+-- display, never sharing a row, never a row for the display to match. Kept
+-- over a reload and in My layouts; moved out of a fight only.
+
+;(function()
+    Environment()
+    Display()
+    prdOn = true
+    _G.PlayerCastingBarFrame = Blizzard(New("Frame"), "PlayerCastingBarFrame")
+    ns = Load({ useBars = true, prdSkin = false, castBar = true })
+    local CAST = ns.CAST_ROW
+    local B, L, C = ns.Bars, ns.Layout, ns.CastBar
+    local cb = C.row
+    B:Assign("Moonfire", "cd")
+    B:Assign("Attack", "util")
+    L:Apply("pyramid")
+    local function Rows() return table.concat(L:Rows(), ",") end
+    local function Lists()
+        local layout = ns.LayoutData()
+        return table.concat(layout.above, ",") .. "|" .. table.concat(layout.below, ",")
+    end
+    local function Where() return At(cb) .. " " .. tostring(ns.Get("castAbove")) end
+    -- The display runs from -80 to -100 here; the cast bar is 18 tall, 4 from it.
+    Equal(tostring(CAST) .. " " .. L:Name(CAST) .. " | " .. Rows() .. " | " .. Lists() .. " | " .. Where() .. " " .. At(B:Get("util")),
+        "cast Cast bar | cd,cast,util,buff,debuff | cd|util,buff,debuff | TOP 0 -104 false TOP 0 -122",
+        "a row of your layout, right under the display where it always was, with nothing kept for it there")
+
+    -- Down one: under Utility, its spot kept in the layout.
+    local ok, message = L:Swap(CAST, 1)
+    Equal(tostring(ok) .. " " .. message .. " | " .. Rows() .. " | " .. Lists() .. " | " .. At(B:Get("util")) .. " " .. Where(),
+        "true Cast bar and Utility swapped rows. | cd,util,cast,buff,debuff | cd|util,cast,buff,debuff | TOP 0 -100 TOP 0 -136 false",
+        "down one: Utility right under the display, the cast bar under it")
+    -- Away from the display: Row spacing on both sides, its Gap not used, its
+    -- shadow all round even at 0.
+    L:SetGap(6)
+    Equal(At(B:Get("util")) .. " " .. At(cb) .. " " .. At(B:Get("buff")), "TOP 0 -106 TOP 0 -148 TOP 0 -172",
+        "Row spacing between it and the rows on each side")
+    L:SetGap(0)
+    ns.Set("castGap", 0)
+    L:Stack()
+    Equal(At(cb) .. " " .. tostring(cb.decor.flat), "TOP 0 -136 nil", "its Gap only counts right against the display")
+    ns.Set("castGap", 4)
+    L:Stack()
+    -- Back up: right under the display, nothing kept for it again.
+    ok, message = L:Swap(CAST, -1)
+    Equal(message .. " | " .. Lists() .. " | " .. Where(), "Cast bar and Utility swapped rows. | cd|util,buff,debuff | TOP 0 -104 false",
+        "back up: right under the display, nothing kept")
+
+    -- Up past the display, swapping with Cooldowns as any row would: Above
+    -- the resource display ticked for it.
+    ok, message = L:Swap(CAST, -1)
+    Equal(message .. " | " .. Rows() .. " | " .. Lists() .. " | " .. Where() .. " " .. At(B:Get("cd")),
+        "Cast bar and Cooldowns swapped rows. | cast,cd,util,buff,debuff | |cd,util,buff,debuff | BOTTOM 0 -76 true TOP 0 -100",
+        "up past the display: just over it, its Gap from it, Above the resource display ticked")
+    L:Swap(CAST, 1)
+    Equal(Lists() .. " | " .. Where(), "cd|util,buff,debuff | TOP 0 -104 false", "and back")
+
+    -- The display's own arrows move it past the cast bar, which changes sides.
+    L:MoveDisplay(1)
+    Equal(Lists() .. " | " .. Where() .. " " .. At(B:Get("cd")) .. " " .. At(B:Get("util")),
+        "cd|util,buff,debuff | BOTTOM 0 -76 true BOTTOM 0 -58 TOP 0 -100", "the display down past it: the cast bar over the display now")
+    L:MoveDisplay(-1)
+    Equal(Lists() .. " | " .. Where(), "cd|util,buff,debuff | TOP 0 -104 false", "and back up past it")
+
+    -- Above the resource display (Cast bar page) puts it right against the
+    -- display on that side, wherever it was.
+    L:Swap(CAST, 1)
+    SlashCmdList.FECM("")
+    local w = FECMFrame
+    w:Select("cast")
+    local cp = w.pages.cast
+    cp.above:Click()
+    Equal(Lists() .. " | " .. Where(), "cd|util,buff,debuff | BOTTOM 0 -76 true", "ticked: right over the display")
+    cp.above:Click()
+    Equal(Lists() .. " | " .. Where(), "cd|util,buff,debuff | TOP 0 -104 false", "unticked: right under it")
+    Equal(tostring(cp.above.hint):find("Layout page", 1, true) ~= nil, true, "its note points to the Layout page for the rest")
+    w:Hide()
+
+    -- An empty row between it and the display takes no room: right against
+    -- the display again, its Gap from it.
+    ns.LayoutData().below = { "buff", CAST, "util", "debuff" }
+    L:Stack()
+    Equal(At(cb) .. " " .. At(B:Get("util")), "TOP 0 -104 TOP 0 -122", "an empty row between them: its Gap from the display")
+    L:Apply("pyramid")
+
+    -- Dragged anywhere, at Blizzard's spot, or off: no row, its spot kept.
+    L:Swap(CAST, 1)
+    C:SetFree(true)
+    C:Apply()
+    Equal(Rows() .. " | " .. Lists() .. " | " .. At(B:Get("util")) .. " " .. tostring(L:CanSwap(CAST, 1)), "cd,util,buff,debuff | cd|util,cast,buff,debuff"
+        .. " | TOP 0 -100 false", "dragged anywhere: no row, its spot kept")
+    C:SetFree(false)
+    C:SetNative(true)
+    C:Apply()
+    Equal(Rows() .. " | " .. Lists(), "cd,util,buff,debuff | cd|util,cast,buff,debuff", "at Blizzard's spot: the same")
+    C:SetNative(false)
+    ns.Set("castBar", false)
+    C:Apply()
+    Equal(Rows() .. " | " .. Lists(), "cd,util,buff,debuff | cd|util,cast,buff,debuff", "off: the same")
+    ns.Set("swingTimer", true)
+    C:Apply()
+    Equal(Rows() .. " | " .. L:Name(CAST) .. " | " .. At(cb) .. " | " .. select(2, L:CanPair("buff")),
+        "cd,util,cast,buff,debuff | Swing timer | TOP 0 -136 | The swing timer keeps its row to itself.",
+        "the swing timer alone takes the row, in its spot, and keeps it to itself")
+    ns.Set("castBar", true)
+    ns.Set("swingTimer", false)
+    C:Apply()
+    Equal(Where() .. " | " .. select(2, L:CanPair("buff")), "TOP 0 -136 false | The cast bar keeps its row to itself.", "on again: back in its spot")
+
+    -- No layout: it hangs off the display as ever; lined up, back in its spot.
+    L:TurnOff()
+    Equal(Where(), "TOP 0 -104 false", "the layout off: right under the display")
+    L:LineUp()
+    Equal(Where(), "TOP 0 -136 false", "lined up again: back under Utility")
+
+    -- Never a row for the display to match, nor beside it.
+    local offered = {}
+    for _, row in ipairs(L:MatchRows()) do offered[#offered + 1] = table.concat(row.line, "+") end
+    Equal(table.concat(offered, ",") .. " " .. string.format("%g", L:WidestRow()), "cd,util 216", "never a row for the display to match")
+    L:Apply("sides")
+    Equal(Rows() .. " | " .. tostring(ns.LayoutData().left) .. " " .. tostring(ns.LayoutData().right),
+        "cd,buff,debuff,cast,util | buff debuff", "Sides: under the display, after the bars beside it")
+    ok, message = L:Swap(CAST, -1)
+    Equal(message .. " | " .. Rows() .. " | " .. Where() .. " | " .. tostring(ns.LayoutData().left) .. " " .. tostring(ns.LayoutData().right),
+        "Cast bar moved up past the display. | cd,cast,buff,debuff,util | BOTTOM 0 -76 true | buff debuff",
+        "next to a bar beside the display: past the display instead, those staying")
+    L:Swap(CAST, 1)
+    Equal(Where(), "TOP 0 -104 false", "and back down past it")
+    L:Apply("pyramid")
+
+    -- Kept once, above or below only: never beside the display or sharing a row.
+    local layout = ns.LayoutData()
+    layout.above, layout.below, layout.left = { CAST, "cd", CAST }, { "util", CAST }, CAST
+    layout.beside = { cd = true }
+    layout = ns.LayoutData()
+    Equal(Lists() .. " " .. tostring(layout.left) .. " " .. tostring(next(layout.beside)), "cast,cd|util,buff,debuff nil nil",
+        "kept once, above or below only, never beside the display or sharing a row")
+    L:Apply("pyramid")
+
+    -- Kept over a reload.
+    L:Swap(CAST, 1)
+    local saved = ForeverEnhancedCooldownManagerDB
+    Environment(true)
+    Display()
+    prdOn = true
+    _G.PlayerCastingBarFrame = Blizzard(New("Frame"), "PlayerCastingBarFrame")
+    ns = Load(saved)
+    B, L, C = ns.Bars, ns.Layout, ns.CastBar
+    cb = C.row
+    L:Stack()
+    Equal(Lists() .. " | " .. Where(), "cd|util,cast,buff,debuff | TOP 0 -136 false", "kept over a reload")
+
+    -- My layouts: its row where it was, and its side.
+    L:Save("Casting")
+    L:Swap(CAST, -1)
+    L:UseSaved("Casting")
+    Equal(Lists() .. " | " .. Where(), "cd|util,cast,buff,debuff | TOP 0 -136 false", "set up again: back under Utility")
+    L:Swap(CAST, -1)
+    L:Swap(CAST, -1)
+    L:Save("Over")
+    ns.Set("castAbove", false)
+    L:CastHome()
+    L:Stack()
+    Equal(Where(), "TOP 0 -104 false", "Above unticked: under the display")
+    L:UseSaved("Over")
+    Equal(Lists() .. " | " .. Where(), "|cd,util,buff,debuff | BOTTOM 0 -76 true", "set up again: over the display, Above ticked again")
+    ok, message = L:Undo()
+    Equal(tostring(ok) .. " " .. message .. " | " .. Lists() .. " | " .. Where(), "true Put back as it was. | |cd,util,buff,debuff | TOP 0 -104 false",
+        "Undo: Above unticked again, under the display as before")
+    L:UseSaved("Over")
+
+    -- A bar sharing a row takes the other bar with it past the cast bar's
+    -- row, either way: the row stays shared.
+    ns.Set("castAbove", false)
+    L:CastHome()
+    L:Apply("pyramid")
+    L:Pair("buff")
+    ok, message = L:Swap("util", -1)
+    Equal(message .. " | " .. Lists() .. " | " .. tostring((L:Partner("buff"))) .. " | " .. Where(),
+        "Utility and Cast bar swapped rows. | cd|util,buff,cast,debuff | util | TOP 0 -136 false", "up past it: still sharing")
+    ok, message = L:Swap("buff", 1)
+    Equal(message .. " | " .. Lists() .. " | " .. tostring((L:Partner("buff"))) .. " | " .. Where(),
+        "Buffs and Cast bar swapped rows. | cd|util,buff,debuff | util | TOP 0 -104 false", "and down past it again: still sharing")
+    ns.Set("castAbove", true)
+    L:CastHome()
+    L:Apply("pyramid")
+    layout = ns.LayoutData()
+    layout.above, layout.below = { "buff", "cd" }, { "util", "debuff" }
+    layout.beside = { cd = true }
+    L:Stack()
+    ok, message = L:Swap("cd", 1)
+    Equal(message .. " | " .. Lists() .. " | " .. tostring((L:Partner("cd"))) .. " | " .. tostring(ns.Get("castAbove")),
+        "Cooldowns and Cast bar swapped rows. | cast,buff,cd|util,debuff | buff | true", "over the display too")
+    L:UseSaved("Over")
+
+    -- Moved out of a fight only.
+    lockdown = true
+    Equal(select(2, L:Swap(CAST, 1)) .. " " .. select(2, L:MoveDisplay(1)), "Finish combat first. Finish combat first.", "never in a fight")
+    lockdown = false
+    L:Swap(CAST, 1)
+    Equal(Where(), "TOP 0 -104 false", "after it, it moves")
+    Equal(#printed, 0, "no errors with the cast bar's row")
+    _G.PlayerCastingBarFrame = nil
+    Display()
+end)()
+
+-- The cast bar's row on the Layout page --------------------------------------------------------------
+-- Drawn with its arrows, like the Totems bar's: right against the display it
+-- hangs off it (its Gap from it); further out it's a row of its own. Hovered,
+-- its arrows show, each saying what it does; the display's arrows name it.
+-- Not drawn while it has no row. The page's ? walks through it while it shows.
+
+;(function()
+    Environment()
+    Display()
+    prdOn = true
+    _G.PlayerCastingBarFrame = Blizzard(New("Frame"), "PlayerCastingBarFrame")
+    ns = Load({ useBars = true, prdSkin = false, castBar = true })
+    local B, L, C = ns.Bars, ns.Layout, ns.CastBar
+    B:Assign("Moonfire", "cd")
+    B:Assign("Attack", "util")
+    L:Apply("pyramid")
+    SlashCmdList.FECM("")
+    local w = FECMFrame
+    w:Select("layout")
+    local lp = w.pages.layout
+    local row, strip = lp.castRow, lp.castStrip
+    local function Note(control) return type(control.hint) == "function" and control.hint(control) or tostring(control.hint) end
+    local function Y(frame) return S[frame].points[1][5] end
+    Equal(tostring(row ~= nil) .. " " .. tostring(row and S[row].shown) .. " " .. tostring(S[strip].shown) .. " " .. S[strip].points[1][1]
+        .. " " .. S[strip].points[1][3] .. " " .. tostring(S[strip].points[1][2] == lp.display),
+        "true true true TOP BOTTOM true", "drawn right under the display, hanging off it")
+    Equal(Note(row), "Your cast bar. The arrows move it up or down among your rows, past the display too. The Cast bar page has the rest.",
+        "it says what it is and what the arrows do")
+    Equal(Note(row.up) .. " | " .. Note(row.down), "Move Cast bar up the stack, past the display, swapping places with Cooldowns."
+        .. " | Move Cast bar down the stack, swapping places with Utility.", "each arrow says where it goes")
+    Equal(Note(lp.display.down), "Move your resource display down the stack, past Cast bar.", "the display's arrow names it")
+    Equal(S[row.buttons].shown, false, "its arrows out of the way")
+    S[row].mouseOver = true
+    S[row].scripts.OnEnter(row)
+    Equal(S[row.buttons].shown, true, "hovered: its arrows show")
+    S[row].mouseOver = nil
+    S[row].scripts.OnLeave(row)
+    -- An icon held over it and let go: it takes no spells, so the icon stays on its bar.
+    local held = lp.rows.util.tiles[1]
+    S[held].scripts.OnDragStart(held)
+    S[row].mouseOver = true
+    S[lp.ghost].scripts.OnUpdate(lp.ghost)
+    local footer = S[w.note].text .. " " .. tostring(S[lp.ghost.texture].desaturated) .. " " .. tostring(S[lp.mark].shown == true)
+    S[held].scripts.OnDragStop(held)
+    S[row].mouseOver = nil
+    Equal(footer .. " | " .. table.concat(ns.BarData("util").spells, ","), "The cast bar takes no spells. Let go to leave Attack"
+        .. " where it is. true false | Attack", "an icon let go over it: greyed, nothing outlined, and it stays on Utility")
+    row.down:Click()
+    Equal(table.concat(ns.LayoutData().below, ",") .. " | " .. S[w.note].text, "util,cast,buff,debuff | Cast bar and Utility swapped rows.",
+        "its down arrow: under Utility")
+    Equal(S[strip].points[1][1] .. " " .. tostring(S[strip].points[1][2] == row) .. " " .. tostring(Y(row) < Y(lp.rows.util))
+        .. " " .. tostring(Y(lp.rows.util) < Y(lp.display)), "CENTER true true true", "drawn as a row of its own, under Utility's")
+    Equal(Note(row.up), "Move Cast bar up the stack, swapping places with Utility.", "its up arrow now")
+    row.up:Click()
+    row.up:Click()
+    Equal(tostring(ns.Get("castAbove")) .. " " .. S[strip].points[1][1] .. " " .. S[strip].points[1][3] .. " " .. tostring(Y(row) > Y(lp.display)),
+        "true BOTTOM TOP true", "up past the display: drawn just over it")
+    -- The page's ? has a step for it while it shows.
+    local function Titles()
+        ns.Tour:StartPage("layout")
+        local titles = {}
+        for _, step in ipairs(ns.Tour:Page("layout")) do titles[#titles + 1] = tostring(step.title) end
+        if FECMTour and FECMTour.skip then FECMTour.skip:Click() end
+        return table.concat(titles, ", ")
+    end
+    Equal(tostring(Titles():find("Your cast bar's row", 1, true) ~= nil), "true", "the page's walkthrough has a step for it")
+    -- No row: not drawn, and no step.
+    C:SetFree(true)
+    C:Apply()
+    w:Refresh()
+    Equal(tostring(S[row].shown) .. " " .. tostring(S[strip].shown) .. " " .. tostring(Titles():find("Your cast bar's row", 1, true) ~= nil),
+        "false false false", "dragged anywhere: not drawn, no step for it")
+    C:SetFree(false)
+    C:Apply()
+    Equal(lp.drawError, nil, "the page drew without errors")
+    w:Hide()
+    Equal(#printed, 0, "no errors drawing the cast bar's row")
     _G.PlayerCastingBarFrame = nil
     Display()
 end)()

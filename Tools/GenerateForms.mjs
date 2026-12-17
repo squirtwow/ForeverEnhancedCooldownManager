@@ -28,15 +28,16 @@
 //   row: Tiger's Fury, Cat Form's) needs that form, and one that can't be
 //   cast with a form's aura on you (Penance, Shadowform's) not in that form.
 //
-// Reads Blizzard's own game tables for build 1.60.1.71346 (wago.tools db2
+// Reads Blizzard's own game tables for build 1.60.1.71427 (wago.tools db2
 // exports of SpellName, Spell, SpellMisc, SpellShapeshift,
 // SpellShapeshiftForm, SpellAuraRestrictions, SpellEffect, SkillLine,
 // SkillLineAbility and TraitDefinition). No addon code or data is an input.
 //
 //   node Tools/GenerateForms.mjs [cache folder] [--out file]
 //
-// The cache folder (C:\AddonDev\_ForeverData\changes-2026-12-09\wago-71346
-// when none is given; 71309's is C:\AddonDev\_ForeverData\changes-2026-12-05\wago-71309,
+// The cache folder (C:\AddonDev\_ForeverData\changes-2026-12-15\wago-71427
+// when none is given; 71346's is C:\AddonDev\_ForeverData\changes-2026-12-09\wago-71346,
+// 71309's is C:\AddonDev\_ForeverData\changes-2026-12-05\wago-71309,
 // 71139's is C:\AddonDev\_ForeverData\changes-2026-11-26\wago-71139,
 // 71091's is C:\AddonDev\_ForeverData\changes-2026-11-25\wago-71091,
 // 70938's is C:\AddonDev\_ForeverData\changes-2026-11-13\wago-70938
@@ -52,9 +53,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
-const BUILD = '1.60.1.71346';
+const BUILD = '1.60.1.71427';
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-export const DEFAULT_CACHE = join(root, '..', '_ForeverData', 'changes-2026-12-09', 'wago-71346');
+export const DEFAULT_CACHE = join(root, '..', '_ForeverData', 'changes-2026-12-15', 'wago-71427');
 const args = process.argv.slice(2);
 let out = join(root, 'Forms.lua'), cache = DEFAULT_CACHE;
 for (let i = 0; i < args.length; i++) {

@@ -1,12 +1,13 @@
 -- Your own cast bar, under Blizzard's Personal Resource Display: a row of
 -- your stack (Cooldowns, the display, the cast bar, then Utility and the
--- rest), in the Tracked Bars design and a colour of your choice, with the
--- spell's icon, name and time left. Blizzard's own cast bar is made
--- invisible while it's on, never moved, so Edit Mode still has it. Off (the
--- default) it takes no room and the rows close up, so another addon's cast
--- bar works as before. On, it keeps its room between casts, since the Buffs
--- and Debuffs bars under it can't move in a fight. Should the game ever keep
--- a cast's times secret, Blizzard's own bar shows that cast instead.
+-- rest; its arrows on the Layout page move it: Layout.lua), in the Tracked
+-- Bars design and a colour of your choice, with the spell's icon, name and
+-- time left. Blizzard's own cast bar is made invisible while it's on, never
+-- moved, so Edit Mode still has it. Off (the default) it takes no room and
+-- the rows close up, so another addon's cast bar works as before. On, it
+-- keeps its room between casts, since the Buffs and Debuffs bars under it
+-- can't move in a fight. Should the game ever keep a cast's times secret,
+-- Blizzard's own bar shows that cast instead.
 --
 -- A swing timer can share the spot (also off by default): Auto Shot for
 -- hunters, the main hand for everyone, from the game's PLAYER_SWING. A cast
@@ -21,7 +22,7 @@ local Style = ns.Style
 local GOLD, GREEN, RED = { 1, .7, 0 }, { 0, .8, 0 }, { .85, .15, .1 } -- casting, channelling, broken off
 local SILVER = { .66, .68, .72 } -- the swing timer's own colour
 local HOLD, FADE = .4, .3 -- a finished or broken cast, or a swing run out, stays up this long, then fades
-local PAD = 4 -- under the display: the gap Blizzard leaves between its own bars
+local PAD = 4 -- the gap Blizzard leaves between its own bars: the weaving bar's from the cast bar (the display's is Gap, ns.CAST_GAP)
 local EDGE = 1 -- the bar's own edge, just outside it and its icon
 local ALONE = { x = 0, y = -150, width = 200, height = 0, edge = 0 } -- with no display to go under
 local MAIN_HAND, RANGED = 16, 18 -- equipment slots
@@ -1095,12 +1096,31 @@ local function PlaceWeave()
     end
 end
 
--- How much further up the rows above the display start: the bar's room while
--- it goes over the display (Cast bar page, off by default), otherwise none.
-function C:RoomAbove(display)
-    local height = self:Room()
-    if not (height and ns.Get("castAbove")) then return 0 end
-    return height + (display.height > 0 and PAD or 0)
+-- How far from the display it hangs, under it or over it: Gap on the Cast
+-- bar page (a player's idea, 15 Dec 2026), 4 as it always was. At 0 its own
+-- 1px edge goes on the restyle's edge round the display, one line between
+-- them, or just outside the display's bars without the restyle. None while
+-- the display takes no room.
+local function Gap(display)
+    if not (display.height > 0) then return 0 end
+    return math.max(ns.Get("castGap"), EDGE - (display.edge or 0))
+end
+
+-- A bar's shadow kept off the display's bars (Style:ShowDecor's flat side):
+-- side "TOP" under the display, "BOTTOM" over it, room the space from its
+-- edge to the display's bars; nil all round. Once it's been fitted the
+-- shadow changes at once; before, its first fit does it.
+local function Flat(frame, side, room)
+    local decor = frame.decor
+    if decor.flat == side and decor.cap == room then return end
+    decor.flat, decor.cap = side, room
+    if frame.fit.shadow ~= nil then Style:ShowDecor(decor, false, frame.fit.shadow ~= "off") end
+end
+
+-- And for a layout's stack (Layout.lua L:Stack), with its row right
+-- against the display.
+function C:Gap(display)
+    return Gap(display)
 end
 
 -- Where Blizzard's own cast bar is, from the middle of the screen. Only read,
@@ -1127,45 +1147,81 @@ local function NativeSpot()
     return nativeX or ns.Get("castX"), nativeY or ns.Get("castY")
 end
 
+-- How wide the bar is under or over the display. Its own edges, round its
+-- icon too, go on the restyle's, so the whole bar is exactly as wide as the
+-- display you see, at any Size and while it's switched off (its width still
+-- takes them in). Without the restyle they sit where its edges would, just
+-- outside the display's bars, like the combo points'. A width of your own:
+-- the whole bar you see, still centred on the display.
+local function Width(display)
+    local width = display.width
+    if (display.edge or 0) > 0 then width = width - 2 * EDGE end
+    if ns.Get("castOwnWidth") then width = ns.Get("castWidth") - 2 * EDGE end
+    return width >= 40 and width or ALONE.width
+end
+
+-- Its shadow kept off the display's bars while it's right against the
+-- display (touching) at a Gap under the usual 4 (and the weaving bar's, in
+-- its spot while the cast bar is off); at 4 and wider, or apart from the
+-- display, it goes all round as it always has. up: over the display.
+local function Shade(display, up, touching)
+    if not (row and weave) then return end
+    local close = touching and display.height > 0 and ns.Get("castGap") < ns.CAST_GAP[3]
+    local side = close and (up and "BOTTOM" or "TOP") or nil
+    local room = close and Gap(display) + (display.edge or 0) or nil
+    Flat(row, side, room)
+    local alone = not ns.Get("castBar")
+    Flat(weave, alone and side or nil, alone and room or nil)
+end
+
+-- A row of a layout's stack (Layout.lua L:Stack): its edge nearest the
+-- display at y, from the middle of the screen (up: over the display, its
+-- foot at y), centred on the display, as wide as it. touching: right against
+-- the display, with no row between them. Its room, or nil while it has no
+-- row (off, dragged anywhere or at Blizzard's spot).
+function C:PlaceAt(display, up, y, touching)
+    local height = self:Room()
+    if not height then return nil end
+    -- Being dragged, it's left to the mouse till it's let go.
+    if row and not row.dragging then
+        row:ClearAllPoints()
+        row:SetPoint(up and "BOTTOM" or "TOP", UIParent, "CENTER", display.x, y)
+        row:SetWidth(Width(display))
+    end
+    PlaceWeave()
+    Shade(display, up, touching)
+    return height
+end
+
 -- Puts the bar under the display (and its combo points), or over it if that's
 -- chosen, as wide as it, and gives back where the next row starts: under the
 -- bar, or under the display while the bar is off or over it. With the display
 -- switched off it sits where that was, under the combo points if they stay up
 -- there (the display's height is their room then: Layout.lua L:Display).
+-- Dragged anywhere or at Blizzard's spot, it goes there instead.
 function C:Under(display)
     local bottom = display.y - display.height / 2
     local height = self:Room()
     local free, native = ns.Get("castFree"), ns.Get("castNative")
     if not (height or free or native) then return bottom end
-    local pad = display.height > 0 and PAD or 0
-    -- The bar's own edges, round its icon too, go on the restyle's, so the
-    -- whole bar is exactly as wide as the display you see, at any Size and
-    -- while it's switched off (its width still takes them in). Without the
-    -- restyle they sit where its edges would, just outside the display's
-    -- bars, like the combo points'.
-    local width = display.width
-    if (display.edge or 0) > 0 then width = width - 2 * EDGE end
-    -- A width of your own: the whole bar you see, still centred on the display.
-    if ns.Get("castOwnWidth") then width = ns.Get("castWidth") - 2 * EDGE end
-    local above = ns.Get("castAbove")
-    -- Being dragged, it's left to the mouse till it's let go.
+    if not (free or native) then
+        local pad, above = Gap(display), ns.Get("castAbove")
+        self:PlaceAt(display, above, above and display.y + display.height / 2 + pad or bottom - pad, true)
+        return above and bottom or bottom - pad - height
+    end
     if row and not row.dragging then
         row:ClearAllPoints()
         if native then
             local x, y = NativeSpot()
             row:SetPoint("CENTER", UIParent, "CENTER", x, y)
-        elseif free then
-            row:SetPoint("CENTER", UIParent, "CENTER", ns.Get("castX"), ns.Get("castY"))
-        elseif above then
-            row:SetPoint("BOTTOM", UIParent, "CENTER", display.x, display.y + display.height / 2 + pad)
         else
-            row:SetPoint("TOP", UIParent, "CENTER", display.x, bottom - pad)
+            row:SetPoint("CENTER", UIParent, "CENTER", ns.Get("castX"), ns.Get("castY"))
         end
-        row:SetWidth(width >= 40 and width or ALONE.width)
+        row:SetWidth(Width(display))
     end
     PlaceWeave()
-    if above or free or native then return bottom end
-    return bottom - pad - height
+    Shade(display, false, false)
+    return bottom
 end
 
 -- Without a layout: under the display on its own, or where it would be.

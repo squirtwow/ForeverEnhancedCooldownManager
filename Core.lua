@@ -93,6 +93,7 @@ ns.DEFAULTS = {
     prdEnergyColour = "default", -- a druid's power bar in cat form, or prdPower's colour (a player's idea)
     prdRageColour = "default", -- and in bear form
     prdMatch = true, -- while a layout holds your bars, the display is as wide as your widest row
+    prdMatchRow = "widest", -- or as wide as one row you pick (a player's idea): a bar's key, the row it's on
     prdOwnWidth = false, -- a width of your own for the display (a player's idea), while no layout matches it to your rows
     prdWidth = 200,
     prdCombo = false, -- the addon's own combo points under the display
@@ -143,6 +144,7 @@ ns.DEFAULTS = {
     castOwnWidth = false, -- a width of your own for it, instead of the display's
     castWidth = 200,
     castAbove = false, -- over the display instead of under it
+    castGap = 4, -- how far from the display, under it or over it: 4 as it always was, 0 for none (a player's idea)
     castFree = false, -- dragged anywhere, instead of hanging off the display
     castNative = false, -- where Blizzard's own cast bar is, instead of hanging off the display
     castX = 0, -- where it was dragged to, its middle from the middle of the screen
@@ -385,6 +387,7 @@ ns.KEYBIND_POSITION_NAMES = { BOTTOM = "Bottom", TOPLEFT = "Top left", TOP = "To
 ns.CAST_HEIGHT = { 10, 32, 18 }
 ns.CAST_TEXT_SIZE = { 60, 160, 100 } -- percent of the size the Height gives the text
 ns.CAST_WIDTH = { 100, 500, 200 } -- the whole bar you see, edges and icon included
+ns.CAST_GAP = { 0, 20, 4 } -- between it and the display: 0 puts them together, as far as Row spacing goes
 ns.PRD_WIDTH = { 100, 400, 200 } -- the display's bars, in the same units as your icons
 ns.COMBO_HEIGHT = { 0, 30, 0 } -- the combo points' height: 0 as tall as your power bar
 ns.COMBO_HEIGHT_LOW = 3 -- the Height slider's low end; a saved 1 or 2 counts as 0
@@ -455,7 +458,11 @@ ns.TOTEM_PLACE = { -4000, 4000, 0 }
 -- below the display like a bar's, once ticked on its page. Not a bar: never
 -- in ns.BAR_KEYS or ns.BAR_NAMES.
 ns.TOTEM_ROW = "totems"
-local NUMBERS = { castHeight = ns.CAST_HEIGHT, castTextSize = ns.CAST_TEXT_SIZE, castWidth = ns.CAST_WIDTH, castX = ns.CAST_SPOT, castY = ns.CAST_SPOT,castTickWidth = ns.CAST_TICK_WIDTH, minimapAngle = ns.MINIMAP_ANGLE, keybindSize = ns.KEYBIND_SIZE,
+-- Your cast bar's row in a layout (a player's idea, 15 Dec 2026), moved up
+-- and down on the Layout page like a bar's (Layout.lua). Kept in the lists
+-- only while it's somewhere other than right against the display; not a bar.
+ns.CAST_ROW = "cast"
+local NUMBERS = { castHeight = ns.CAST_HEIGHT, castTextSize = ns.CAST_TEXT_SIZE, castWidth = ns.CAST_WIDTH, castGap = ns.CAST_GAP, castX = ns.CAST_SPOT, castY = ns.CAST_SPOT,castTickWidth = ns.CAST_TICK_WIDTH, minimapAngle = ns.MINIMAP_ANGLE, keybindSize = ns.KEYBIND_SIZE,
     barScale = ns.BAR_SCALE, windowScale = ns.WINDOW_SCALE, barDarkness = ns.BAR_DARKNESS, pullBarSize = ns.RAID_SIZE, pullNumberSize = ns.RAID_SIZE,
     warningSize = ns.RAID_SIZE, emoteSize = ns.RAID_SIZE, raidSize = ns.RAID_SIZE_ALL, pulseSize = ns.PULSE_SIZE, pulseTime = ns.PULSE_TIME,
     pulseLongSize = ns.PULSE_LONG_SIZE, pulseLongTime = ns.PULSE_LONG_TIME,
@@ -706,12 +713,12 @@ ns.RELOAD = {
 -- are ns.SHARE_PARTS, below), nor the window's own (its accent, size, lists,
 -- preview, grow arrows and the minimap button), nor the update notice.
 ns.SHARE_LOOK = { "barStyle", "barColour", "colourFade", "barTexture", "font", "iconBorder", "iconShadow", "barDarkness", "thickEdges", "readyGlow",
-    "keybindPosition", "keybindSize", "barScale", "prdHideRepeat", "prdHideSpent", "prdHealth", "prdPower", "prdEnergyColour", "prdRageColour", "prdMatch", "prdOwnWidth", "prdWidth",
+    "keybindPosition", "keybindSize", "barScale", "prdHideRepeat", "prdHideSpent", "prdHealth", "prdPower", "prdEnergyColour", "prdRageColour", "prdMatch", "prdMatchRow", "prdOwnWidth", "prdWidth",
     "prdComboColour", "prdComboHeight", "prdComboAt", "prdComboColumn", "prdComboSide", "prdVertSide", "prdVertWidth", "prdVertHeight", "prdHideFlat", "prdHealthAt", "prdHealthCentre", "prdHealthLeft", "prdHealthRight", "prdPowerAt", "prdPowerCentre", "prdPowerLeft",
     "prdPowerRight", "prdExtraAt", "prdExtraCentre", "prdExtraLeft", "prdExtraRight", "prdEnergyAt", "prdEnergyCentre",
     "prdEnergyLeft", "prdEnergyRight", "prdHealthSize", "prdPowerSize", "prdExtraSize", "prdEnergySize",
     "prdTextNumbers", "prdTextSize", "prdTextFont",
-    "castColour", "castHeight", "castTextSize", "castOwnWidth", "castWidth", "castAbove", "castFree", "castNative", "castX", "castY", "castIcon", "castName", "castTime", "castTickColour", "castTickStyle", "castTickWidth", "castTimeFormat",
+    "castColour", "castHeight", "castTextSize", "castOwnWidth", "castWidth", "castAbove", "castGap", "castFree", "castNative", "castX", "castY", "castIcon", "castName", "castTime", "castTickColour", "castTickStyle", "castTickWidth", "castTimeFormat",
     "castLatencyColour", "castLatencyText", "castTickSound", "swingColour", "swingAlways",
     "swipeColour", "swipeSeeThrough", "countdownSize", "countdownColour", "countdownSpot", "countdownFormat", "countdownOutline", "swipeEdge", "edgeColour",
     "timeAll", "timeAllFirst", "timeAllSecond", "timeAllAbove", "timeAllMiddle", "timeAllLast", "countdownDecimals",
@@ -887,6 +894,9 @@ ns.OUT_OF_COMBAT_NAMES = { show = "Show", fade = "Fade", hide = "Hide" }
 -- The display's own width and the combo points' height and spot (players' ideas; Resource.lua).
 NUMBERS.prdWidth, NUMBERS.prdComboHeight = ns.PRD_WIDTH, ns.COMBO_HEIGHT
 CHOICES.prdComboAt = { below = true, above = true }
+-- The row the display matches: your widest, or the one a bar is on.
+CHOICES.prdMatchRow = { widest = true, [ns.TOTEM_ROW] = true }
+for _, key in ipairs(ns.ALL_BAR_KEYS) do CHOICES.prdMatchRow[key] = true end
 -- The vertical power bar and combo points (a player's idea).
 NUMBERS.prdVertWidth, NUMBERS.prdVertHeight = ns.VERT_WIDTH, ns.VERT_HEIGHT
 -- The power bar's highlight (a player's idea, 9 Dec 2026; ResourceExtras.lua):
@@ -4203,7 +4213,9 @@ end
 -- Which bars sit above it and below it (each top to bottom) and beside it,
 -- each bar once, and whether the layout holds them now. Repaired in place.
 -- The Totems bar's row (ns.TOTEM_ROW) is kept once, above or below, never
--- beside it, and only there when ticked on its page: never added here.
+-- beside it, and only there when ticked on its page: never added here. Your
+-- cast bar's (ns.CAST_ROW) the same, only while it's moved away from the
+-- display (Layout.lua); neither shares a row.
 function ns.LayoutData()
     if not db then return nil end
     if type(db.layout) ~= "table" then db.layout = {} end
@@ -4232,7 +4244,7 @@ function ns.LayoutData()
     end
     local seen = {}
     local function Take(key, row)
-        if (ns.BAR_NAMES[key] or row and key == ns.TOTEM_ROW) and not seen[key] then
+        if (ns.BAR_NAMES[key] or row and (key == ns.TOTEM_ROW or key == ns.CAST_ROW)) and not seen[key] then
             seen[key] = true
             return key
         end
@@ -4250,14 +4262,15 @@ function ns.LayoutData()
         if not seen[key] then layout.below[#layout.below + 1] = Take(key) end
     end
     -- Bars sharing the row of the bar before them (a player's idea): two to
-    -- a row at most, above or below the display, never with the Totems bar's.
+    -- a row at most, above or below the display, never with the Totems bar's
+    -- or the cast bar's.
     if type(layout.beside) ~= "table" then layout.beside = {} end
     local beside, shares = layout.beside, {}
     for _, place in ipairs({ "above", "below" }) do
         local list = layout[place]
         for i = 2, #list do
             local key, before = list[i], list[i - 1]
-            if beside[key] == true and not shares[before] and key ~= ns.TOTEM_ROW and before ~= ns.TOTEM_ROW then
+            if beside[key] == true and not shares[before] and ns.BAR_NAMES[key] and ns.BAR_NAMES[before] then
                 shares[key] = true
             end
         end

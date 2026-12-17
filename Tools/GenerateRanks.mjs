@@ -12,7 +12,7 @@
 // one learns as a spell, which no one sees on a cooldown bar.
 // And the buff each consumable puts on you, by name, so an elixir, a flask or
 // a world buff scroll can be added by name as a spell can.
-// Reads Blizzard's own game tables for build 1.60.1.71346 (wago.tools db2
+// Reads Blizzard's own game tables for build 1.60.1.71427 (wago.tools db2
 // exports of SpellName, Spell, SpellEffect, SpellMisc, SpellDuration,
 // SpellCategories, SkillLineAbility, ChrRaces, SpellAuraRestrictions,
 // SpellPower, SpellCooldowns, TraitDefinition, Item, ItemSparse, ItemEffect
@@ -25,7 +25,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
-const BUILD = '1.60.1.71346';
+const BUILD = '1.60.1.71427';
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const cache = process.argv[2];
 assert(cache, 'Pass a cache directory');
@@ -400,6 +400,11 @@ const lines = [...groups.keys()].sort().map(name => {
 // Attributes_0 0x4000000, SPELL_ATTR0_AURA_IS_DEBUFF: Mind Vision). And a
 // racial that puts an aura on an enemy (a tauren's War Stomp) goes in every
 // class's list: the search leaves it off for other races (ns.SPELL_RACES).
+// And (build 71427) a spell that sets off a debuff of its own name
+// (SpellEffect 64 TRIGGER_SPELL): that build moved Explosive Trap's fire
+// off the trap's effect (13812, 14314, 14315) onto spells of its own that
+// no one learns (1334727, 1334724, 1334709). Of its own name only: Charge
+// sets off Charge Stun, which is in the list by its own name.
 const CLASSES = { 1: 'WARRIOR', 2: 'PALADIN', 4: 'HUNTER', 8: 'ROGUE', 16: 'PRIEST', 64: 'SHAMAN',
     128: 'MAGE', 256: 'WARLOCK', 1024: 'DRUID' };
 const AURA_EFFECTS = new Set([6, 129]);
@@ -414,7 +419,7 @@ for (const row of await table('SpellMisc')) {
     if (!kept || (+row.DifficultyID === 0 && +kept.DifficultyID !== 0)) misc.set(id, row);
 }
 const flags = id => (misc.has(id) ? +misc.get(id).Attributes_0 >>> 0 : 0);
-const debuffIDs = new Set();
+const debuffIDs = new Set(), setsOff = new Map();
 for (const row of await table('SpellEffect')) {
     const effect = +row.Effect, targets = [+row.ImplicitTarget_0, +row.ImplicitTarget_1];
     if ((AURA_EFFECTS.has(effect) && targets.some(target => ENEMY_TARGETS.has(target)))
@@ -422,11 +427,17 @@ for (const row of await table('SpellEffect')) {
         || (effect === 6 && targets.includes(ANY_TARGET) && (flags(+row.SpellID) & AURA_IS_DEBUFF) !== 0)) {
         debuffIDs.add(+row.SpellID);
     }
+    if (effect === 64 && +row.EffectTriggerSpell) {
+        if (!setsOff.has(+row.SpellID)) setsOff.set(+row.SpellID, new Set());
+        setsOff.get(+row.SpellID).add(+row.EffectTriggerSpell);
+    }
 }
+const leavesDebuff = id => debuffIDs.has(id)
+    || [...(setsOff.get(id) || [])].some(other => names.get(other) === names.get(id) && debuffIDs.has(other));
 const debuffs = new Map(Object.values(CLASSES).map(token => [token, new Set()]));
 for (const row of abilities) {
     const name = names.get(+row.Spell);
-    if (!groups.has(name) || !debuffIDs.has(+row.Spell)) continue;
+    if (!groups.has(name) || !leavesDebuff(+row.Spell)) continue;
     for (const [bit, token] of Object.entries(CLASSES)) {
         if (+row.ClassMask & +bit) debuffs.get(token).add(name);
     }

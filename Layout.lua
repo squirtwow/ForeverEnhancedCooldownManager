@@ -11,7 +11,8 @@
 -- by side (layout.beside), and a layout of your own can be saved by name.
 -- The stack can also have a spot of its own, moved by a handle (Move the
 -- stack on its own), and rows showing nothing can close up out of a fight
--- (Close up empty rows).
+-- (Close up empty rows). Your cast bar is a row too while it's on (CAST,
+-- below), right against the display unless moved.
 local _, ns = ...
 
 local L = {}
@@ -74,6 +75,54 @@ local function Copy(list)
     for i, value in ipairs(list) do copy[i] = value end
     return copy
 end
+
+local function IndexOf(list, value)
+    for i, item in ipairs(list) do
+        if item == value then return i end
+    end
+end
+
+-- Your cast bar's row (a player's idea, 15 Dec 2026: "moved up and down
+-- like all the other parts"). While the cast bar or swing timer is on and
+-- hangs off the display (not dragged anywhere or at Blizzard's spot:
+-- CastBar.lua C:Room), it's a row of the stack, moved by its arrows on the
+-- Layout page like the Totems bar's, never beside the display or sharing a
+-- row. Its side is Above the resource display's (Cast bar page), which the
+-- arrows tick or untick as it goes past the display. Its spot on that side
+-- is kept in the layout's lists (ns.CAST_ROW) only while it's away from the
+-- display: kept nowhere, or on the other side (the tick changed since), it's
+-- right against the display, so a layout from before has it where it was.
+-- Right against it, it's its Gap from it; further out, Row spacing.
+local CAST = ns.CAST_ROW
+
+-- A row kept to itself: the Totems bar's or the cast bar's.
+local function Alone(key)
+    return key == ns.TOTEM_ROW or key == CAST
+end
+
+local function CastSide()
+    return ns.Get("castAbove") and "above" or "below"
+end
+
+-- A place's rows as stacked (above or below the display, each top to
+-- bottom): the cast bar's in its spot on its side, or right against the
+-- display there; never on the other side.
+local function List(layout, place)
+    local list = layout[place]
+    local at = IndexOf(list, CAST)
+    local mine = place == CastSide()
+    if mine == (at ~= nil) then return list end
+    local copy = Copy(list)
+    if at then
+        table.remove(copy, at)
+    elseif place == "above" then
+        copy[#copy + 1] = CAST
+    else
+        table.insert(copy, 1, CAST)
+    end
+    return copy
+end
+L.List = List -- and for the Layout page's notes
 
 -- Whether a layout holds your bars now.
 function L:Active()
@@ -208,22 +257,26 @@ end
 -- Whether a bar is in the layout now: not taken out, and one you have (an
 -- extra bar keeps its row while another profile is on, or it's removed).
 -- The Totems bar's row: while that bar is on and yours (a shaman's); else it
--- takes no room, but stays saved.
+-- takes no room, but stays saved. The cast bar's: while it takes room by the
+-- display (on, and not dragged anywhere or at Blizzard's spot).
 local function In(layout, key)
     if key == ns.TOTEM_ROW then return ns.Get("totemBar") == true and ns.Totems ~= nil and ns.Totems:ForMe() end
+    if key == CAST then return ns.CastBar ~= nil and ns.CastBar:Room() ~= nil end
     return key ~= nil and not layout.hidden[key] and ns.HasBar(key)
 end
 L.In = In -- and for the Layout page's drawing
 
--- A row's name: its bar's, or the Totems bar's.
+-- A row's name: its bar's, the Totems bar's, or the cast bar's (the swing
+-- timer's while that's on alone).
 function L:Name(key)
+    if key == CAST then return ns.Get("castBar") and "Cast bar" or "Swing timer" end
     return key == ns.TOTEM_ROW and "Totems" or ns.BAR_NAMES[key]
 end
 
 -- The bars in a place (above or below the display) that are in the layout.
 local function Placed(layout, place)
     local keys = {}
-    for _, key in ipairs(layout[place]) do
+    for _, key in ipairs(List(layout, place)) do
         if In(layout, key) then keys[#keys + 1] = key end
     end
     return keys
@@ -234,7 +287,7 @@ end
 -- before it in the list; while that one's taken out, it has the row alone.
 local function Lines(layout, place)
     local lines, before = {}, nil
-    for _, key in ipairs(layout[place]) do
+    for _, key in ipairs(List(layout, place)) do
         if In(layout, key) then
             local line = lines[#lines]
             if layout.beside[key] and line and line[1] == before then
@@ -273,38 +326,85 @@ local function TotemsWidth()
     return across * ns.IconSize(data) + (across - 1) * data.spacing
 end
 
--- Your widest row above or below the display, with every tile filled. A bar
--- with no spells on it adds nothing (a new, empty Buffs 2 doesn't stretch the
--- display to its 20 across); the Totems bar always has its four.
+-- How wide a row is (one bar, or two side by side), with every tile filled.
+-- A bar with no spells on it adds nothing (a new, empty Buffs 2 doesn't
+-- stretch the display to its 20 across); the Totems bar always has its four.
+-- Nil for a row with nothing on it, and for the cast bar's (it takes the
+-- display's width, so the display never matches it).
+local function RowWidth(layout, line)
+    local wide
+    for _, key in ipairs(line) do
+        local data, own = not Alone(key) and ns.BarData(key), nil
+        if key == ns.TOTEM_ROW then
+            own = TotemsWidth()
+        elseif data and type(data.spells) == "table" and #data.spells > 0 then
+            own = data.perRow * ns.IconSize(data) + (data.perRow - 1) * data.spacing
+        end
+        if own then wide = wide and wide + L.Between(layout) + own or own end
+    end
+    return wide
+end
+
+-- Your widest row above or below the display.
 function L:WidestRow()
     local layout, widest = ns.LayoutData(), 0
     for _, place in ipairs({ "above", "below" }) do
         for _, line in ipairs(Lines(layout, place)) do
-            local wide
-            for _, key in ipairs(line) do
-                local data, own = key ~= ns.TOTEM_ROW and ns.BarData(key), nil
-                if not data then
-                    own = TotemsWidth()
-                elseif type(data.spells) == "table" and #data.spells > 0 then
-                    own = data.perRow * ns.IconSize(data) + (data.perRow - 1) * data.spacing
-                end
-                if own then wide = wide and wide + L.Between(layout) + own or own end
-            end
-            widest = math.max(widest, wide or 0)
+            widest = math.max(widest, RowWidth(layout, line) or 0)
         end
     end
     return widest > 0 and widest or nil
 end
 
+-- The rows the display can match (a player's idea), top to bottom as you see
+-- them: each its bars and how wide it is. An empty one isn't offered.
+function L:MatchRows()
+    local layout, rows = ns.LayoutData(), {}
+    local function Offer(line)
+        local wide = RowWidth(layout, line)
+        if wide then rows[#rows + 1] = { line = line, width = wide } end
+    end
+    local above = Lines(layout, "above") -- (the nearest the display first)
+    for i = #above, 1, -1 do Offer(above[i]) end
+    for _, line in ipairs(Lines(layout, "below")) do Offer(line) end
+    return rows
+end
+
+-- The row picked for it: the one its bar is on now, and its place among
+-- them. Nil for your widest row, or while that bar has no row (taken out,
+-- beside the display, empty), when your widest is used until it's back.
+function L:MatchRow()
+    local picked = ns.Get("prdMatchRow")
+    if picked == "widest" then return nil end
+    for i, row in ipairs(self:MatchRows()) do
+        if row.line[1] == picked or row.line[2] == picked then return row, i end
+    end
+    return nil
+end
+
+-- The next one: your widest row, then each from the top, and round again.
+function L:NextMatchRow()
+    local _, at = self:MatchRow()
+    local row = self:MatchRows()[(at or 0) + 1]
+    ns.Set("prdMatchRow", row and row.line[1] or "widest")
+end
+
+-- As wide as the row picked, or your widest.
+function L:RowsWidth()
+    local row = self:MatchRow()
+    return row and row.width or self:WidestRow()
+end
+
 -- How wide the display should be, or nil while it keeps Blizzard's width.
 function L:MatchWidth()
     if not (self:Active() and ns.Get("prdMatch")) then return nil end
-    return self:WidestRow()
+    return self:RowsWidth()
 end
 
 -- Puts the bars in place: rows above the display from the nearest upwards,
--- your cast bar under it while that's on, rows below from the nearest
--- downwards, and the ones beside it level with its middle, touching unless
+-- rows below from the nearest downwards (your cast bar's among them while
+-- it's on: just its Gap from the display with no row between them taking
+-- room), and the ones beside it level with its middle, touching unless
 -- you've asked for space between them. A bar with nothing on it takes no
 -- room, unless the bars are unlocked. The Buffs and Debuffs bars catch up
 -- after a fight. Without a layout, only the cast bar is put under the display,
@@ -404,7 +504,7 @@ local handle
 local function Stacked()
     local set = {}
     for _, key in ipairs(L:Rows()) do
-        local bar = key ~= ns.TOTEM_ROW and ns.Bars:Get(key)
+        local bar = not Alone(key) and ns.Bars:Get(key)
         if bar then set[bar] = true end
     end
     if L.totemsPlaced and ns.Totems and ns.Totems.bar then set[ns.Totems.bar] = true end
@@ -508,7 +608,7 @@ local function Closing(layout)
     local set, names = {}, {}
     for _, place in ipairs({ "above", "below" }) do
         for _, key in ipairs(layout[place]) do
-            if key ~= ns.TOTEM_ROW and In(layout, key) and ns.Bars:Empty(key) then
+            if not Alone(key) and In(layout, key) and ns.Bars:Empty(key) then
                 set[key] = true
                 names[#names + 1] = key
             end
@@ -605,10 +705,7 @@ function L:Stack()
         if not ns.Totems:PlaceAt(point, display.x, point == "BOTTOM" and y + names or y) then self.pending = true end
         return bar:GetHeight() + names
     end
-    local y = display.y + display.height / 2 + gap
-    if ns.CastBar then y = y + ns.CastBar:RoomAbove(display) end
     local span = Span(display, gap)
-    span.top = y - gap
     -- A row, its edge nearest the display at `at`: its room, if it has any,
     -- with how wide it is taken into the edges. Two bars sharing it grow away
     -- from the room between them, the pair centred; one with nothing on it
@@ -660,25 +757,34 @@ function L:Stack()
         span = kept
         return nil
     end
-    local above = Lines(layout, "above")
-    for i = #above, 1, -1 do
-        local room = Row(above[i], "BOTTOM", "up", y)
-        if room then
-            span.top = y + room
-            y = y + room + gap
+    -- Each side's rows from the display outwards (up: the rows above it),
+    -- Row spacing from it and between them; your cast bar's right against
+    -- the display (no row nearer it taking room) its Gap from it instead
+    -- (CastBar.lua), its shadow kept off the display.
+    local top, foot = display.y + display.height / 2, display.y - display.height / 2
+    local function Side(lines, up)
+        local sign, edge = up and 1 or -1, up and top or foot
+        local y, touching = edge + sign * gap, true
+        for i = up and #lines or 1, up and 1 or #lines, up and -1 or 1 do
+            local line, room = lines[i], nil
+            if line[1] == CAST then
+                if touching then y = edge + sign * ns.CastBar:Gap(display) end
+                room = ns.CastBar:PlaceAt(display, up, y, touching)
+            else
+                room = Row(line, up and "BOTTOM" or "TOP", up and "up" or "down", y)
+            end
+            if room then
+                if up then span.top = y + room else span.bottom = y - room end
+                y = y + sign * (room + gap)
+                touching = false
+            end
         end
     end
-    local bottom = display.y - display.height / 2
-    if ns.CastBar then bottom = ns.CastBar:Under(display) end
-    span.bottom = bottom
-    y = bottom - gap
-    for _, line in ipairs(Lines(layout, "below")) do
-        local room = Row(line, "TOP", "down", y)
-        if room then
-            span.bottom = y - room
-            y = y - room - gap
-        end
-    end
+    Side(Lines(layout, "above"), true)
+    Side(Lines(layout, "below"), false)
+    -- Dragged anywhere or at Blizzard's spot, your cast bar has a place of
+    -- its own instead (CastBar.lua).
+    if ns.CastBar and not In(layout, CAST) then ns.CastBar:Under(display) end
     for _, side in ipairs({ "left", "right" }) do
         local key = layout[side]
         if In(layout, key) then
@@ -707,9 +813,10 @@ local function BarsNow()
     return bars
 end
 
--- Everything a layout changes, for Undo.
+-- Everything a layout changes, for Undo (Above the resource display too: a
+-- layout of your own sets it for its cast bar's row).
 local function Snapshot()
-    local copy = { bars = BarsNow(), useBars = ns.Get("useBars") }
+    local copy = { bars = BarsNow(), useBars = ns.Get("useBars"), castAbove = ns.GetSaved("castAbove") }
     local layout = ns.LayoutData()
     local hidden, beside = {}, {}
     for key in pairs(layout.hidden) do hidden[key] = true end
@@ -769,6 +876,7 @@ function L:Undo()
     -- These can be empty, which the copy leaves out.
     layout.left, layout.right, layout.base = copy.layout.left, copy.layout.right, copy.layout.base
     layout.preset = copy.layout.preset
+    if ns.GetSaved("castAbove") ~= copy.castAbove then ns.Set("castAbove", copy.castAbove) end
     local note = ns.Get("useBars") ~= copy.useBars and ns.SetBars(copy.useBars) or nil
     ns.Bars:Rebuild()
     if ns.Resource then ns.Resource:Match() end
@@ -811,6 +919,38 @@ local function Edited()
     layout.on, layout.preset = true, nil
     L.moved = nil
     return layout
+end
+
+-- Before the rows change: your cast bar's row written into the lists where
+-- it's stacked now, so it moves like any row. Only while it has a row.
+local function Settle(layout)
+    if not In(layout, CAST) then return end
+    layout.above, layout.below = Copy(List(layout, "above")), Copy(List(layout, "below"))
+end
+
+-- After: Above the resource display ticked or not for the side its row is on
+-- (while it has a row, or always for a layout of your own set up again), and
+-- nothing kept for it while it's right against the display, where it goes
+-- without, or on the other side.
+local function Kept(layout, always)
+    local above, below = IndexOf(layout.above, CAST), IndexOf(layout.below, CAST)
+    if not (above or below) then return end
+    local up = above ~= nil
+    if (always or In(layout, CAST)) and ns.GetSaved("castAbove") ~= up then ns.Set("castAbove", up) end
+    local side = CastSide()
+    if above and (side ~= "above" or above == #layout.above) then table.remove(layout.above, above) end
+    if below and (side ~= "below" or below == 1) then table.remove(layout.below, below) end
+end
+
+-- Above the resource display ticked or not on the Cast bar page: your cast
+-- bar's row goes right against the display on that side.
+function L:CastHome()
+    local layout = ns.LayoutData()
+    if not layout then return end
+    for _, place in ipairs({ "above", "below" }) do
+        local at = IndexOf(layout[place], CAST)
+        if at then table.remove(layout[place], at) end
+    end
 end
 
 -- The space between rows, and between the rows and the display.
@@ -882,36 +1022,39 @@ function L:Rows()
     return rows
 end
 
-local function IndexOf(list, value)
-    for i, item in ipairs(list) do
-        if item == value then return i end
-    end
-end
-
 function L:CanSwap(key, delta)
     local rows = self:Rows()
     local at = IndexOf(rows, key)
     return at ~= nil and rows[at + delta] ~= nil
 end
 
--- Whether swapping these two rows moves the Totems bar's past the display
--- instead: it never goes beside it, so with a row beside the display it
--- goes past it (and past the rows beside it), which stay. With two bars
--- sharing the row on the display's other side, it goes past it too.
+-- The row kept to itself (the Totems bar's or the cast bar's) of two being
+-- swapped, and the other; nil for two bars.
+local function Lone(key, other)
+    if Alone(key) then return key, other end
+    if Alone(other) then return other, key end
+end
+
+-- Whether swapping these two rows moves the Totems bar's (or the cast
+-- bar's) past the display instead: it never goes beside it, so with a row
+-- beside the display it goes past it (and past the rows beside it), which
+-- stay. With two bars sharing the row on the display's other side, it goes
+-- past it too. Two rows kept to themselves just trade places.
 function L:Hops(key, other)
-    if key ~= ns.TOTEM_ROW and other ~= ns.TOTEM_ROW then return false end
-    local layout, bar = ns.LayoutData(), key == ns.TOTEM_ROW and other or key
+    local lone, bar = Lone(key, other)
+    if not lone or Alone(bar) then return false end
+    local layout = ns.LayoutData()
     if layout.left == bar or layout.right == bar then return true end
-    return self:Partner(bar) ~= nil
-        and (IndexOf(layout.above, bar) ~= nil) ~= (IndexOf(layout.above, ns.TOTEM_ROW) ~= nil)
+    local above = List(layout, "above")
+    return self:Partner(bar) ~= nil and (IndexOf(above, bar) ~= nil) ~= (IndexOf(above, lone) ~= nil)
 end
 
 -- What swapping two bars' rows does to how many fit across each: rows keep
 -- their width, so each bar takes the other's. Said before the swap (ahead)
 -- or after it; nothing when they're the same, or for the Totems bar's row
--- (its icons across are its own, set on its page).
+-- (its icons across are its own, set on its page) or the cast bar's.
 function L:Widths(key, other, ahead)
-    if key == ns.TOTEM_ROW or other == ns.TOTEM_ROW then return "" end
+    if Alone(key) or Alone(other) then return "" end
     local mine, theirs = ns.BarData(key).perRow, ns.BarData(other).perRow
     if mine == theirs then return "" end
     if ahead then mine, theirs = theirs, mine end
@@ -921,22 +1064,26 @@ end
 
 -- Swaps a bar with the row above or below it. The rows keep how many fit
 -- across, so a preset's shape stays with the bars in a new order; each bar
--- keeps its own icon size. The Totems bar's row trades places only, or goes
--- past the display (Hops). True, and what changed.
+-- keeps its own icon size. The Totems bar's row and the cast bar's trade
+-- places only, or go past the display (Hops); the cast bar's going past it
+-- ticks or unticks Above the resource display (Kept). True, and what changed.
 function L:Swap(key, delta)
     if InCombatLockdown() then return false, "Finish combat first." end
     if not self:CanSwap(key, delta) then return false end
     local layout = Edited()
+    Settle(layout)
     local rows = self:Rows()
     local other = rows[IndexOf(rows, key) + delta]
     if self:Hops(key, other) then
-        local from = IndexOf(layout.above, ns.TOTEM_ROW) and "above" or "below"
-        table.remove(layout[from], IndexOf(layout[from], ns.TOTEM_ROW))
-        if from == "above" then table.insert(layout.below, 1, ns.TOTEM_ROW) else layout.above[#layout.above + 1] = ns.TOTEM_ROW end
+        local lone = Lone(key, other)
+        local from = IndexOf(layout.above, lone) and "above" or "below"
+        table.remove(layout[from], IndexOf(layout[from], lone))
+        if from == "above" then table.insert(layout.below, 1, lone) else layout.above[#layout.above + 1] = lone end
+        Kept(layout)
         self:Stack()
-        return true, "Totems moved " .. (from == "above" and "down" or "up") .. " past the display."
+        return true, self:Name(lone) .. " moved " .. (from == "above" and "down" or "up") .. " past the display."
     end
-    local partner = self:Partner(other)
+    local partner, mine = self:Partner(other), self:Partner(key)
     local function Switch(a, b)
         local function Trade(value)
             if value == a then return b elseif value == b then return a end
@@ -948,14 +1095,17 @@ function L:Swap(key, delta)
         layout.left, layout.right = Trade(layout.left), Trade(layout.right)
     end
     Switch(key, other)
-    if key ~= ns.TOTEM_ROW and other ~= ns.TOTEM_ROW then
+    if not (Alone(key) or Alone(other)) then
         local a, b, beside = ns.BarData(key), ns.BarData(other), layout.beside
         a.perRow, b.perRow = b.perRow, a.perRow
         -- A shared row stays shared, by the bars on it now.
         beside[key], beside[other] = beside[other], beside[key]
-    elseif key == ns.TOTEM_ROW and partner then
+    elseif Alone(key) and partner then
         Switch(key, partner) -- past both bars of a shared row
+    elseif Alone(other) and mine then
+        Switch(other, mine) -- a shared row's bar takes both past it
     end
+    Kept(layout)
     ns.Bars:Rebuild()
     return true, self:Name(key) .. " and " .. self:Name(other) .. (partner == key and " swapped places." or " swapped rows.")
         .. self:Widths(key, other)
@@ -978,6 +1128,7 @@ function L:CanPair(key)
         return false, self:Name(key) .. " is the first row " .. place .. " the display: no row over it to share."
     end
     if before[1] == ns.TOTEM_ROW then return false, "The Totems bar keeps its row to itself." end
+    if before[1] == CAST then return false, "The " .. self:Name(CAST):lower() .. " keeps its row to itself." end
     if before[2] then return false, "The row over it already has two bars." end
     return true, before[1]
 end
@@ -1024,6 +1175,8 @@ function L:Save(name)
     end
     local layout = ns.CopyLayout(ns.LayoutData())
     layout.display = nil -- where the display was last seen isn't part of it
+    -- Your cast bar's row where it is now, so its side comes back with it.
+    layout.above, layout.below = Copy(List(layout, "above")), Copy(List(layout, "below"))
     list[at or #list + 1] = { name = name, bars = BarsNow(), layout = layout }
     return true, name .. " is saved."
 end
@@ -1045,6 +1198,9 @@ function L:UseSaved(name)
     for field in pairs(layout) do layout[field] = nil end
     for field, value in pairs(copy) do layout[field] = value end
     ns.LayoutData()
+    -- Your cast bar's row back where it was saved, its side too (one saved
+    -- before it had a row: where it is now).
+    Kept(layout, true)
     local note = not ns.Bars:Enabled() and ns.SetBars(true) or nil
     ns.Bars:Rebuild()
     return true, note or (saved.name .. " is set up.")
@@ -1097,10 +1253,12 @@ end
 
 -- Moves the display up or down past one row, which changes sides of it
 -- (taken-out rows on the way go with it, and an extra bar's you don't have).
+-- Past your cast bar's, that ticks or unticks Above the resource display.
 function L:MoveDisplay(delta)
     if InCombatLockdown() then return false, "Finish combat first." end
     if not self:CanMoveDisplay(delta) then return false end
     local layout = Edited()
+    Settle(layout)
     local moved
     local function Move()
         if delta < 0 then
@@ -1115,6 +1273,7 @@ function L:MoveDisplay(delta)
     -- A bar sharing that row goes with it.
     local after = layout.below[1]
     if delta < 0 and layout.beside[moved] or delta > 0 and after and layout.beside[after] then Move() end
+    Kept(layout)
     self:Stack()
     return true
 end

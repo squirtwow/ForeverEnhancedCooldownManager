@@ -670,11 +670,13 @@ local function Setup(g, Skip, swap, version)
             Skip()
         end
     end
-    -- Rows: bars, and the Totems bar's (Layout.lua shows it only for a shaman with it on).
+    -- Rows: bars, and the Totems bar's (Layout.lua shows it only for a shaman
+    -- with it on), and the cast bar's while it's away from the display (its
+    -- side is the look's Above the resource display).
     for _, place in ipairs({ "above", "below" }) do
         local rows = {}
         for _, key in ipairs(Table(saved[place])) do
-            if BarKey(key) or key == ns.TOTEM_ROW then rows[#rows + 1] = key else Skip() end
+            if BarKey(key) or key == ns.TOTEM_ROW or key == ns.CAST_ROW then rows[#rows + 1] = key else Skip() end
         end
         layout[place] = rows
     end
@@ -1141,7 +1143,9 @@ local function SetupNow()
     for _, field in ipairs(LAYOUT_FIELDS) do
         if saved[field] ~= LAYOUT_DEFAULTS[field] then layout[field] = saved[field] end
     end
-    layout.above, layout.below = Entries(saved.above), Entries(saved.below) -- (the Totems bar's row too; its settings are in the look)
+    -- (The Totems bar's row too, and the cast bar's while it's away from the
+    -- display; their settings are in the look.)
+    layout.above, layout.below = Entries(saved.above), Entries(saved.below)
     for key in pairs(saved.hidden) do layout.hidden[key] = true end
     if next(saved.beside) then
         layout.beside = {}

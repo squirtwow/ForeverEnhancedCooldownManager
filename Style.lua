@@ -281,8 +281,12 @@ local function Ring(owner, layer, sublevel, alpha)
     return ring
 end
 
--- Puts a ring round region, `out` pixels outside its edge.
-local function Place(ring, region, out)
+-- Puts a ring round region, `out` pixels outside its edge. With a flat side
+-- ("TOP" or "BOTTOM", S:ShowDecor), its two ends reach no further past that
+-- edge than cap.
+local function Place(ring, region, out, flat, cap)
+    local up = flat == "TOP" and math.min(out, cap) or out
+    local down = flat == "BOTTOM" and math.min(out, cap) or out
     local top, bottom, left, right = ring[1], ring[2], ring[3], ring[4]
     top:ClearAllPoints()
     top:SetPoint("BOTTOMLEFT", region, "TOPLEFT", -(out + 1), out)
@@ -293,17 +297,20 @@ local function Place(ring, region, out)
     bottom:SetPoint("TOPRIGHT", region, "BOTTOMRIGHT", out + 1, -out)
     bottom:SetHeight(1)
     left:ClearAllPoints()
-    left:SetPoint("TOPRIGHT", region, "TOPLEFT", -out, out)
-    left:SetPoint("BOTTOMRIGHT", region, "BOTTOMLEFT", -out, -out)
+    left:SetPoint("TOPRIGHT", region, "TOPLEFT", -out, up)
+    left:SetPoint("BOTTOMRIGHT", region, "BOTTOMLEFT", -out, -down)
     left:SetWidth(1)
     right:ClearAllPoints()
-    right:SetPoint("TOPLEFT", region, "TOPRIGHT", out, out)
-    right:SetPoint("BOTTOMLEFT", region, "BOTTOMRIGHT", out, -out)
+    right:SetPoint("TOPLEFT", region, "TOPRIGHT", out, up)
+    right:SetPoint("BOTTOMLEFT", region, "BOTTOMRIGHT", out, -down)
     right:SetWidth(1)
 end
 
-local function Show(ring, shown)
-    for _, strip in ipairs(ring) do strip:SetShown(shown) end
+-- Shows or hides a ring's four sides, but for a flat side's when it would
+-- reach past cap (a ring `out` pixels out).
+local function Show(ring, shown, out, flat, cap)
+    local skip = flat and out + 1 > cap and (flat == "TOP" and 1 or 2) or nil
+    for i, strip in ipairs(ring) do strip:SetShown(shown and i ~= skip) end
 end
 
 -- The rings themselves, on the decor's owner, all hidden.
@@ -339,7 +346,10 @@ end
 -- border when both show. Only what changed is set: the rings are placed
 -- again when where they go changes (and not while both are off), and shown
 -- or hidden when that changes. Blizzard's rows ask on every relayout, your
--- cast bar on every cast.
+-- cast bar on every cast. A flat side (decor.flat "TOP" or "BOTTOM", only
+-- room for decor.cap pixels there: your cast bar close to the display,
+-- CastBar.lua) keeps the shadow's rings off what's there: a ring that won't
+-- fit loses that side, and every ring's ends stop at the cap.
 function S:ShowDecor(decor, border, shadow)
     if not decor then return end
     border, shadow = border and true or false, shadow and true or false
@@ -347,20 +357,25 @@ function S:ShowDecor(decor, border, shadow)
         if not (border or shadow) then return end
         Rings(decor)
     end
-    local region, inset = decor.region, decor.inset
-    if (border or shadow) and (decor.placed ~= region or decor.placedInset ~= inset or decor.placedBorder ~= border) then
-        decor.placed, decor.placedInset, decor.placedBorder = region, inset, border
-        local start = -inset
+    local region, inset, flat, cap = decor.region, decor.inset, decor.flat, decor.cap
+    local start = -inset
+    local first = start + (border and 1 or 0) -- the shadow's first ring
+    local reshow = false
+    if (border or shadow) and (decor.placed ~= region or decor.placedInset ~= inset or decor.placedBorder ~= border
+        or decor.placedFlat ~= flat or decor.placedCap ~= cap) then
+        -- A flat side, or one just gone: which sides show may change too.
+        reshow = flat ~= nil or decor.placedFlat ~= nil
+        decor.placed, decor.placedInset, decor.placedBorder, decor.placedFlat, decor.placedCap = region, inset, border, flat, cap
         Place(decor.border, region, start)
-        for i, ring in ipairs(decor.shadow) do Place(ring, region, start + (border and 1 or 0) + i - 1) end
+        for i, ring in ipairs(decor.shadow) do Place(ring, region, first + i - 1, flat, cap) end
     end
     if decor.borderShown ~= border then
         decor.borderShown = border
         Show(decor.border, border)
     end
-    if decor.shadowShown ~= shadow then
+    if decor.shadowShown ~= shadow or reshow then
         decor.shadowShown = shadow
-        for _, ring in ipairs(decor.shadow) do Show(ring, shadow) end
+        for i, ring in ipairs(decor.shadow) do Show(ring, shadow, first + i - 1, flat, cap) end
     end
 end
 

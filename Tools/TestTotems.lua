@@ -2468,7 +2468,7 @@ end)()
     Equal(Rows() .. " | " .. At(M.bar) .. " | " .. At(B:Get("cd")), "totems|cd,util,buff,debuff | BOTTOM 0 -136 | TOP 0 -150",
         "past Cooldowns, above the display: it sits on its names, growing up")
 
-    -- Its width counts for your widest row (Match the resource display to my rows).
+    -- Its width counts for your widest row (Match the display to my rows).
     local before = L:WidestRow()
     ns.Set("totemSize", 64)
     M:Apply()

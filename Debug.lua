@@ -181,7 +181,8 @@ function ns.DebugReport()
     local power = _G.PersonalResourceDisplayFrame and _G.PersonalResourceDisplayFrame.PowerBar
     local read, width = false, nil
     if power then read, width = pcall(power.GetWidth, power) end
-    Add(("Resource display: match %s (in charge %s), own width %s %s, width now %s, pending %s"):format(tostring(ns.Get("prdMatch")),
+    Add(("Resource display: match %s (in charge %s), own width %s %s, width now %s, pending %s"):format(
+        tostring(ns.Get("prdMatch")) .. " " .. tostring(ns.Get("prdMatchRow")),
         tostring(ns.Layout ~= nil and ns.Layout:MatchWidth() ~= nil), tostring(ns.Get("prdOwnWidth")), tostring(ns.Get("prdWidth")),
         read and Say(width) or "none", tostring(ns.Resource ~= nil and ns.Resource.pendingMatch == true)))
     if ns.Style then Fonts(Add) end

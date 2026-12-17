@@ -1542,9 +1542,25 @@ end)()
     Equal(table.concat(hidden, ", "), "Show spell names, Swap with my form, Swap with my form, Swap with my form, Tick count,"
         .. " Start at 1, On the edge, Tick count size, Tick count colour, Target out of range, Target out of range, In a form, In a form, In a form, In a form,"
         .. " Highlight power levels, Highlight power glow, Undo,"
-        .. " Move a bar by numbers, Display width, Always show, Melee weaving, Cast bar width, Tick mark colour, Tick mark style, Tick mark width,"
-        .. " Show ms, Latency colour, Swap to my next ammo",
+        .. " Move a bar by numbers, Move the cast bar among my rows, Display width, Always show, Melee weaving, Cast bar width,"
+        .. " Tick mark colour, Tick mark style, Tick mark width, Show ms, Latency colour, Swap to my next ammo",
         "the settings that only show once something else is on, or for some classes")
+    -- The cast bar's row on the Layout page (15 Dec 2026): found by its
+    -- words, and lit while the cast bar is on; off, the footer says when it shows.
+    do
+        local found = Search:Find("move cast bar", w)[1]
+        ns.Set("castBar", true)
+        ns.CastBar:Apply()
+        local ok, target = Search:Go(w, found)
+        local lit = tostring(ok) .. " " .. tostring(target == w.pages.layout.castRow) .. " " .. tostring(target:IsVisible()) .. " "
+            .. tostring(S[w.searchFlash].points[1][2] == target)
+        ns.Set("castBar", false)
+        ns.CastBar:Apply()
+        w:Refresh()
+        Search:Go(w, found)
+        Equal(found.name .. " | " .. lit .. " | " .. tostring(w.said), "Move the cast bar among my rows | true true true true | Your cast bar"
+            .. " has a row here while it's on and not dragged anywhere or at Blizzard's spot.", "the cast bar's row: lit while it has one, else why not")
+    end
     -- One in a spell's box: the bar's page, its icons lit, the box not
     -- opened, and the footer says to click an icon.
     w.spellPanel:Hide()

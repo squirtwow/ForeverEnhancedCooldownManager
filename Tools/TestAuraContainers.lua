@@ -2507,8 +2507,9 @@ end)()
     Equal(tostring(data.RANKS["Explosive Trap Effect"]) .. " " .. tostring(data.SPELL_CLASSES["Explosive Trap Effect"]) .. " | "
         .. Joined(data.RANKS["Explosive Trap"]) .. " " .. tostring(data.SPELL_CLASSES["Explosive Trap"]) .. " | "
         .. Joined(links[13813]) .. " " .. Joined(links[14317]),
-        "nil nil | 13812,13813,14314,14316,14315,14317 HUNTER | 13812,14314,14315 13812,14314,14315",
-        "build 70707 renamed Explosive Trap Effect: its fire is Explosive Trap's now, and each trap leads to every rank's fire")
+        "nil nil | 13812,13813,14314,14316,14315,14317 HUNTER | 1334709,1334724,1334727 1334709,1334724,1334727",
+        "build 70707 renamed Explosive Trap Effect: its fire is Explosive Trap's now, and each trap leads to every rank's fire"
+        .. " (build 71427 gave the fire new spells, 1334709, 1334724 and 1334727)")
 
     local NAMES = { [2818] = "Deadly Poison", [13218] = "Wound Poison", [13224] = "Wound Poison", [29131] = "Bloodrage",
         [1259691] = "Energized", [1270842] = "Energized", [1259688] = "Elemental Blessing", [1270893] = "Elemental Blessing",

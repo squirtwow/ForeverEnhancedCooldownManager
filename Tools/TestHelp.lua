@@ -1903,7 +1903,7 @@ end)()
 -- level with Unlock bars; under the box, four rows: Own display width and
 -- Display width (a player's idea; the slider only while the tick is on),
 -- Show grow arrows and All bars, Show the Personal Resource Display and Row
--- spacing, Match the resource display and Icon spacing. All bars' longer
+-- spacing, Match the display to my rows and Icon spacing. All bars' longer
 -- label has room before its track, which lines up with the other sliders'.
 -- The title row's words stay clear of Undo and Reset, whatever it says.
 
@@ -1918,6 +1918,28 @@ end)()
     Equal(Fit.Problems(page), "", "at the start: every label clear of the next control, all inside the page")
     Equal(tostring(page.ownWidth:IsVisible()) .. " " .. tostring(page.ownWidth:GetChecked()) .. " " .. S[page.ownWidth.text].text .. " "
         .. tostring(page.displayWidth:IsVisible()), "true false Own display width false", "Own display width off, its slider hidden")
+    -- The row the display matches (a player's idea): beside Match, while ticked.
+    do
+        local spell = next(ns.BarData("cd").spells) and "cd" or nil
+        Equal(tostring(page.matchRow:IsVisible()) .. " " .. S[page.matchRow.label].text .. " | " .. page.matchRow.hint(page.matchRow),
+            "true Widest row | The display is as wide as your widest row. Click for the next one.", "Match's row: your widest at first")
+        local wide = {}
+        for _, name in ipairs({ "Widest row", "Totems" }) do wide[#wide + 1] = name end
+        for _, key in ipairs(ns.ALL_BAR_KEYS) do wide[#wide + 1] = ns.BAR_NAMES[key] end
+        for _, name in ipairs(wide) do
+            if Fit.Wide(name, S[page.matchRow.label].template) + 8 > S[page.matchRow].width then Equal(name, "", "fits its button") end
+        end
+        Equal(tostring(Fit.Clear(page.matchRow, page.match) and Fit.Clear(page.matchRow, page.iconSpacing) and Fit.Clear(page.matchRow, page.shown)),
+            "true", "clear of Match, Icon spacing and the tick above")
+        if spell then
+            page.matchRow:Click()
+            Equal(ns.Get("prdMatchRow") ~= "widest" and Fit.Problems(page), "", "clicked: a row of its own")
+            ns.Set("prdMatchRow", "widest")
+        end
+        page.match:Click()
+        Equal(tostring(page.matchRow:IsVisible()), "false", "Match off: no row to pick")
+        page.match:Click()
+    end
     page.ownWidth:Click()
     Equal(tostring(page.displayWidth:IsVisible()) .. " " .. S[page.displayWidth.label].text .. " " .. tostring(S[page.displayWidth.value].text)
         .. " | " .. Fit.Problems(page), "true Display width 200 | ", "ticked: the slider shows at 200, everything still clear")
@@ -2052,6 +2074,46 @@ end)()
         .. "Your rows stay where you put the stack. | "
         .. "You moved a bar, so they're no longer stacked. | Your bars stay where you put them. | Your bars are off.",
         "every state's words, each clear of Undo, Reset and Turn on")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- The cast bar's row on the Layout page: clear of everything ---------------------------------------
+-- (A player's idea, 15 Dec 2026.) Right under the display and right over it,
+-- with bars beside the display and without, and as a row of its own further
+-- out: its name, its arrows (clicked, so they stay up) and its strip clear
+-- of the rows, the display and each other, all inside the box.
+
+;(function()
+    local ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true, castBar = true,
+        bars = { cd = { spells = { "Moonfire", "Wrath" } }, util = { spells = { "Moonfire" } } } })
+    for _, timer in ipairs(timers) do timer() end
+    SlashCmdList.FECM("")
+    local w = FECMFrame
+    w:Select("layout")
+    local page, L, CAST = w.pages.layout, ns.Layout, ns.CAST_ROW
+    page.cards[1]:Click()
+    local said = {}
+    local function Check(label)
+        page.castRow:Click()
+        local problems = Fit.Problems(page, { { page.box, "the box" } })
+        local shown = tostring(page.castRow:IsVisible()) .. " " .. tostring(page.castRow.up:IsVisible())
+        said[#said + 1] = label .. ": " .. shown .. (problems ~= "" and (" " .. problems) or "")
+    end
+    Check("under the display")
+    L:Swap(CAST, 1)
+    Check("under Utility")
+    L:Swap(CAST, -1)
+    L:Swap(CAST, -1)
+    Check("over the display")
+    L:Apply("sides")
+    Check("Sides, under the display")
+    L:Swap(CAST, -1)
+    Check("Sides, over the display")
+    L:Swap(CAST, -1)
+    Check("Sides, over Cooldowns")
+    Equal(table.concat(said, " | "), "under the display: true true | under Utility: true true | over the display: true true"
+        .. " | Sides, under the display: true true | Sides, over the display: true true | Sides, over Cooldowns: true true",
+        "drawn with its arrows up, clear of everything, in every place it can be")
     Equal(#printed, 0, "no errors")
 end)()
 

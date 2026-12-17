@@ -145,11 +145,17 @@ function ns.BuildCastBarPage(window, page, width)
     window:Hint(barWidth, "How wide your cast bar and swing timer are, icon included. They stay centred on your resource display.")
     page.ownWidth, page.barWidth = ownWidth, barWidth
 
-    -- Over the display instead of under it, in the free space under Own width.
-    local above = Tick("Above the resource display", "castAbove", -54,
-        "Your cast bar and swing timer go just over your resource display instead of under it, and in a layout the rows above go over them.")
-    above:ClearAllPoints()
+    -- Over the display instead of under it, in the free space under Own width:
+    -- right against it on that side, wherever its arrows on the Layout page
+    -- had put it among your rows (Layout.lua).
+    local above = T:Check(options, "Above the resource display", function(self)
+        ns.Set("castAbove", self:GetChecked())
+        if ns.Layout then ns.Layout:CastHome() end
+        Changed()
+    end)
     above:SetPoint("TOPLEFT", 300, -54)
+    window:Hint(above, "Your cast bar and swing timer go just over your resource display instead of under it."
+        .. " On the Layout page, their row's arrows move them among your rows.")
     page.above = above
 
     -- Off the display altogether: the blue box drags it, under Above.
@@ -218,6 +224,15 @@ function ns.BuildCastBarPage(window, page, width)
     page.height = height
 
     local icon = Tick("Icon", "castIcon", -146, "The spell's icon at the left end, or your weapon's for the swing timer.")
+    -- How far from the display, beside Icon (a player's idea, 15 Dec 2026):
+    -- 4 where it's always been, 0 right against it.
+    local gap = T:Slider(options, "Gap", ns.CAST_GAP, 1, 180, function(value)
+        ns.Set("castGap", value)
+        Changed()
+    end, 80)
+    gap:SetPoint("TOPLEFT", 100, -146)
+    window:Hint(gap, "The space between your cast bar and your resource display, under it or over it. 0 puts them right together.")
+    page.gap = gap
     local name = Tick("Name", "castName", -168, "The spell's name on the bar, or Main hand, Auto Shot or Ranged for the swing timer.")
     local timer = Tick("Time left", "castTime", -190, "Seconds left, at the right end.")
     -- The right-hand column: crafting beside the height, then the tick marks
@@ -383,7 +398,8 @@ function ns.BuildCastBarPage(window, page, width)
     textSize:SetPoint("TOPLEFT", 100, -168)
     window:Hint(textSize, "How big the name and time are on your cast bar and swing timer. 100% is the size the Height gives them.")
     page.textSize = textSize
-    -- The height and the three ticks under it as one part, for the walkthrough.
+    -- The height and the three ticks under it (Gap, Text size and the time's
+    -- choice beside them) as one part, for the walkthrough.
     local parts = CreateFrame("Frame", nil, options)
     parts:SetPoint("TOPLEFT", 0, -114)
     parts:SetSize(280, 190 + 20 - 114)
@@ -460,6 +476,7 @@ function ns.BuildCastBarPage(window, page, width)
         marks:SetChecked(ns.Get("castTicks"))
         sound.name:SetText(ns.PULSE_SOUND_NAMES[ns.Get("castTickSound")] or ns.PULSE_SOUND_NAMES.none)
         height:Set(ns.Get("castHeight"))
+        gap:Set(ns.Get("castGap"))
         textSize:Set(ns.Get("castTextSize"))
         Paint(colour, chosen, "castColour", "Blizzard's gold")
         Paint(swingColour, swingChosen, "swingColour", "Silver")

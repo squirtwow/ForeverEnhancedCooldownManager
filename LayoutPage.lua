@@ -8,7 +8,8 @@
 -- display). All bars sizes every bar together, Show grow arrows marks
 -- which way each grows while you arrange them, and Own display width gives
 -- the display a width of your own. A shaman's Totems bar shows as a row too,
--- once stacked from its page, with just the arrows.
+-- once stacked from its page, with just the arrows, and so does your cast
+-- bar while it's on (hanging off the display while it's right against it).
 local _, ns = ...
 local T = ns.Theme
 
@@ -696,7 +697,7 @@ function ns.BuildLayoutPage(window, page, width, height)
     local function RowPlace(key)
         local layout = ns.LayoutData()
         if layout.left == key then return "left" elseif layout.right == key then return "right" end
-        for _, above in ipairs(layout.above) do
+        for _, above in ipairs(L.List(layout, "above")) do
             if above == key then return "above" end
         end
         return "below"
@@ -719,9 +720,11 @@ function ns.BuildLayoutPage(window, page, width, height)
             return "Move " .. name .. (delta < 0 and " left" or " right") .. ", swapping places with " .. L:Name(other) .. "."
                 .. L:Widths(key, other, true)
         end
-        -- The Totems bar's row goes past the display, never beside it (L:Hops).
+        -- The Totems bar's row and the cast bar's go past the display, never
+        -- beside it (L:Hops).
         if L:Hops(key, other) then
-            return "Move Totems " .. ((key == ns.TOTEM_ROW) == (delta < 0) and "up" or "down") .. " the stack, past the display."
+            local lone = (key == ns.TOTEM_ROW or key == ns.CAST_ROW) and key or other
+            return "Move " .. L:Name(lone) .. " " .. ((lone == key) == (delta < 0) and "up" or "down") .. " the stack, past the display."
         end
         local from, to = RowPlace(key), RowPlace(other)
         local how = from == to and " the stack"
@@ -747,7 +750,7 @@ function ns.BuildLayoutPage(window, page, width, height)
     -- The row the display's arrow moves it past: the nearest one in the layout.
     local function DisplayNote(delta)
         local layout = ns.LayoutData()
-        local list = delta < 0 and layout.above or layout.below
+        local list = L.List(layout, delta < 0 and "above" or "below") -- (your cast bar's row in it)
         local first, last, step = 1, #list, 1
         if delta < 0 then first, last, step = #list, 1, -1 end
         for i = first, last, step do
@@ -768,8 +771,8 @@ function ns.BuildLayoutPage(window, page, width, height)
 
     -- An icon being dragged follows the cursor: onto another icon the two
     -- swap places (in its row or another), onto another row it moves there,
-    -- onto the Totems bar's it stays where it was (that takes no spells),
-    -- anywhere else it comes off its bar.
+    -- onto the Totems bar's or the cast bar's it stays where it was (they
+    -- take no spells), anywhere else it comes off its bar.
     local ghost = CreateFrame("Frame", nil, page)
     ghost:SetSize(24, 24)
     ghost:SetFrameLevel(page:GetFrameLevel() + 40)
@@ -807,6 +810,8 @@ function ns.BuildLayoutPage(window, page, width, height)
             if row:IsShown() and row:IsMouseOver() then return key end
         end
         if totemRow and totemRow:IsShown() and totemRow:IsMouseOver() then return ns.TOTEM_ROW end
+        local cast = page.castRow -- (made further down)
+        if cast and cast:IsShown() and cast:IsMouseOver() then return ns.CAST_ROW end
     end
     -- While an icon is held: what it would swap with or move to outlined,
     -- the footer saying what letting go does, and the icon greyed where
@@ -832,8 +837,9 @@ function ns.BuildLayoutPage(window, page, width, height)
             end
         elseif target == held.bar then
             text = "Let go to leave " .. name .. " where it is."
-        elseif target == ns.TOTEM_ROW then
-            refused, text = true, "The Totems bar takes no spells. Let go to leave " .. name .. " where it is."
+        elseif target == ns.TOTEM_ROW or target == ns.CAST_ROW then
+            refused, text = true, (target == ns.TOTEM_ROW and "The Totems bar" or "The " .. L:Name(target):lower())
+                .. " takes no spells. Let go to leave " .. name .. " where it is."
         elseif target then
             text, around = "Let go to move " .. name .. " to " .. ns.BAR_NAMES[target] .. ".", rows[target].strip
         else
@@ -868,7 +874,7 @@ function ns.BuildLayoutPage(window, page, width, height)
         if onto and onto.name ~= from.name then
             -- Onto another icon: the two swap places, on one bar or two.
             Done(B:Trade(from.bar, from.name, target, onto.name))
-        elseif target == from.bar or target == ns.TOTEM_ROW then
+        elseif target == from.bar or target == ns.TOTEM_ROW or target == ns.CAST_ROW then
             window:Refresh()
         elseif target then
             Done(B:Transfer(from.bar, target, from.name))
@@ -1088,8 +1094,42 @@ function ns.BuildLayoutPage(window, page, width, height)
     display.down = Button(Arrow(display.buttons, false), 22, function() Done(L:MoveDisplay(1)) end,
         function() return DisplayNote(1) end)
     page.display = display
-    -- Your cast bar, drawn under the display while it's on.
-    local castStrip = box:CreateTexture(nil, "ARTWORK")
+    -- Your cast bar's row while it has one (Layout.lua): a strip in its
+    -- colour, with arrows like the Totems bar's row. Right against the
+    -- display it hangs off it, its Gap from it; further out it's a row of its
+    -- own, its name on the left. Moved out of a fight (L:Swap).
+    local CAST = ns.CAST_ROW
+    local castRow = CreateFrame("Button", nil, box)
+    castRow:SetSize(100, 10) -- placed and sized on every refresh
+    castRow.key = CAST
+    castRow.hover = castRow:CreateTexture(nil, "BACKGROUND")
+    castRow.hover:SetPoint("TOPLEFT", -3, 3)
+    castRow.hover:SetPoint("BOTTOMRIGHT", 3, -3)
+    castRow.hover:SetColorTexture(1, 1, 1, .05)
+    castRow.name = T:Text(castRow, "GameFontHighlightSmall")
+    castRow.name:SetPoint("LEFT", 10, 0)
+    castRow.across = T:Text(castRow, "GameFontHighlightSmall", T.MUTED) -- (nothing across: left empty)
+    castRow.across:SetPoint("LEFT", castRow.name, "RIGHT", 5, 0)
+    castRow:SetScript("OnEnter", function(self) ShowButtons(self) end)
+    castRow:SetScript("OnLeave", function(self) ShowButtons(self) end)
+    castRow:SetScript("OnClick", function(self)
+        selected = self.key
+        window:Refresh()
+    end)
+    window:Hint(castRow, function()
+        return "Your " .. L:Name(CAST):lower() .. ". The arrows move it up or down among your rows, past the display too."
+            .. " The Cast bar page has the rest."
+    end)
+    do
+        local Arrows = Buttons(castRow, 40, 8)
+        castRow.up = Arrows(Arrow(castRow.buttons, true), 0, function() Done(L:Swap(CAST, -1)) end,
+            function() return MoveNote(CAST, -1) end)
+        castRow.down = Arrows(Arrow(castRow.buttons, false), 22, function() Done(L:Swap(CAST, 1)) end,
+            function() return MoveNote(CAST, 1) end)
+    end
+    castRow:Hide()
+    page.castRow = castRow
+    local castStrip = castRow:CreateTexture(nil, "ARTWORK")
     castStrip:Hide()
     page.castStrip = castStrip
 
@@ -1275,6 +1315,15 @@ function ns.BuildLayoutPage(window, page, width, height)
         local function In(key) return L.In(layout, key) end
         local above, below, sides = L.Lines(layout, "above"), L.Lines(layout, "below"), {}
         for _, side in ipairs({ "left", "right" }) do if In(layout[side]) then sides[side] = layout[side] end end
+        -- Your cast bar's row: the nearest line on its side is right against
+        -- the display, drawn hanging off it (its Gap from it, as on screen);
+        -- anywhere else it's a line of its own.
+        local castRoom = In(CAST) and ns.CastBar:Room() or nil
+        local castOver = castRoom ~= nil and #above > 0 and above[#above][1] == CAST
+        local castUnder = castRoom ~= nil and #below > 0 and below[1][1] == CAST
+        if castOver then table.remove(above) end
+        if castUnder then table.remove(below, 1) end
+        local castNear = castOver or castUnder
         -- The Totems bar's row goes by its own choices: its four spots, as
         -- many across as its page says, in lines.
         local totems = ns.Totems and ns.Totems:Data()
@@ -1286,24 +1335,29 @@ function ns.BuildLayoutPage(window, page, width, height)
         -- And how tall (Icon height): the rows as tall as the bars' icons.
         local function High(key) return ns.IconHeight(Data(key), Size(key)) end
         local function Real(key) return Across(key) * Size(key) + (Across(key) - 1) * Data(key).spacing end
-        -- A row's lines of icons, all of them: one, but for the Totems bar's.
-        local function Tall(key) return Lines(key) * High(key) + (Lines(key) - 1) * Data(key).spacing end
-        -- A line's bars together.
+        -- A row's lines of icons, all of them: one, but for the Totems bar's;
+        -- the cast bar's room for its row.
+        local function Tall(key)
+            if key == CAST then return castRoom end
+            return Lines(key) * High(key) + (Lines(key) - 1) * Data(key).spacing
+        end
+        -- A line's bars together (the cast bar's goes by the display's width).
         local between = L.Between(layout)
-        local function Wide(line) return Real(line[1]) + (line[2] and between + Real(line[2]) or 0) end
+        local function Wide(line)
+            if line[1] == CAST then return 0 end
+            return Real(line[1]) + (line[2] and between + Real(line[2]) or 0)
+        end
         local function Most(line, of) return line[2] and math.max(of(line[1]), of(line[2])) or of(line[1]) end
-        -- The display: as wide as the widest row when it's to match, or
+        -- The display: as wide as the row it's to match, or
         -- your own width, so it's right before the game has resized it;
         -- otherwise as it is now.
-        local displayReal = ns.Get("prdMatch") and L:WidestRow() or ns.Get("prdOwnWidth") and ns.Get("prdWidth") or nil
+        local displayReal = ns.Get("prdMatch") and L:RowsWidth() or ns.Get("prdOwnWidth") and ns.Get("prdWidth") or nil
         if not displayReal then
             local shown = L:Display()
             displayReal = shown and shown.width or 200
         end
         local shown = L:Display()
         local displayTall = shown and shown.height or 20
-        -- The cast bar hangs under the display; the rows below go under both.
-        local castRoom = ns.CastBar and ns.CastBar:Room()
         -- One scale for everything, so the rows keep their proportions and
         -- sit together as they will on screen, with your row spacing. It
         -- fits across the box, and down it too, for big icons.
@@ -1311,10 +1365,14 @@ function ns.BuildLayoutPage(window, page, width, height)
         for _, list in ipairs({ above, below }) do
             for _, row in ipairs(list) do widest = math.max(widest, Wide(row)) end
         end
+        -- (A cast bar of your own width wider still: room for its name and arrows too.)
+        if castRoom and ns.Get("castOwnWidth") then widest = math.max(widest, ns.Get("castWidth")) end
         for _, key in pairs(sides) do middle = middle + layout.gap + Real(key) end
         local line = displayTall
         for _, key in pairs(sides) do line = math.max(line, High(key)) end
-        local tall = math.max(line, (line + displayTall) / 2 + (castRoom and 4 + castRoom or 0))
+        -- (The cast bar right against the display hangs off it, its Gap from
+        -- it: Cast bar page, 4, or 0 for none.)
+        local tall = math.max(line, (line + displayTall) / 2 + (castNear and ns.Get("castGap") + castRoom or 0))
         for _, list in ipairs({ above, below }) do
             for _, row in ipairs(list) do tall = tall + Most(row, Tall) + layout.gap end
         end
@@ -1322,23 +1380,50 @@ function ns.BuildLayoutPage(window, page, width, height)
             (boxHeight - 2 * CLEAR) / math.max(1, tall))
         local function Tile(key) return math.max(6, math.floor(Size(key) * scale)) end
         local function TileHigh(key) return math.max(6, math.floor(High(key) * scale)) end
-        -- (and a row's, every line of its tiles)
-        local function RowHigh(key) return Lines(key) * TileHigh(key) + (Lines(key) - 1) * TILE_GAP end
+        local castHeight = castRoom and math.max(3, math.floor(castRoom * scale + .5)) or 0
+        -- (and a row's, every line of its tiles; the cast bar's strip)
+        local function RowHigh(key)
+            if key == CAST then return castHeight end
+            return Lines(key) * TileHigh(key) + (Lines(key) - 1) * TILE_GAP
+        end
         local gap = math.floor(layout.gap * scale + .5)
         local displayWidth = math.floor(displayReal * scale)
         local displayHeight = math.max(6, math.floor(displayTall * scale + .5))
         local sideTile = 0
         for _, key in pairs(sides) do sideTile = math.max(sideTile, TileHigh(key)) end
         local lineHeight = math.max(displayHeight, sideTile)
-        local castHeight = castRoom and math.max(3, math.floor(castRoom * scale + .5)) or 0
-        local castGap = castRoom and math.max(1, math.floor(4 * scale + .5)) or 0
-        local lineBottom = math.max(lineHeight, (lineHeight + displayHeight) / 2 + castGap + castHeight)
+        local castGap = castNear and ns.Get("castGap") > 0 and math.max(1, math.floor(ns.Get("castGap") * scale + .5)) or 0
+        local lineBottom = math.max(lineHeight, (lineHeight + displayHeight) / 2 + (castNear and castGap + castHeight or 0))
         local total = lineBottom
         for _, list in ipairs({ above, below }) do
             for _, row in ipairs(list) do total = total + Most(row, RowHigh) + gap end
         end
         for _, row in pairs(rows) do row:Hide() end
         if totemRow then totemRow:Hide() end
+        castRow:Hide()
+        -- The cast bar's row, its strip's top at `top`: across the box with
+        -- its name, like a bar's (wide), or just round its strip with its
+        -- arrows beside it, as the display has them, while bars sit beside
+        -- the display on its line.
+        local castWide = math.max(20, ns.Get("castOwnWidth") and math.min(boxWidth, math.floor(ns.Get("castWidth") * scale)) or displayWidth)
+        local function PlaceCast(top, wide)
+            castRow:ClearAllPoints()
+            castRow.buttons:ClearAllPoints()
+            if wide then
+                castRow:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -top)
+                castRow:SetSize(boxWidth, castHeight)
+                castRow.buttons:SetPoint("RIGHT", -8, 0)
+            else
+                castRow:SetPoint("TOPLEFT", box, "TOPLEFT", 8 + math.floor((boxWidth - castWide) / 2), -top)
+                castRow:SetSize(castWide, castHeight)
+                castRow.buttons:SetPoint("LEFT", castRow, "RIGHT", 0, 0)
+            end
+            castRow.place = wide and "stack" or "beside"
+            castRow.name:SetText(wide and L:Name(CAST) or "")
+            castRow.up:SetUsable(L:CanSwap(CAST, -1))
+            castRow.down:SetUsable(L:CanSwap(CAST, 1))
+            castRow:Show()
+        end
         local function Draws(row)
             row:Show()
             -- The Debuffs row, outlined while a found debuff waits for its spot.
@@ -1356,6 +1441,10 @@ function ns.BuildLayoutPage(window, page, width, height)
         -- level at the edge nearest the display (up: its foot). How tall it is.
         local function Strip(key) return Across(key) * Tile(key) + (Across(key) - 1) * TILE_GAP end
         local function DrawLine(line, at, up)
+            if line[1] == CAST then
+                PlaceCast(at, true)
+                return castHeight
+            end
             local high = Most(line, RowHigh)
             if not line[2] then
                 Stacked(Drawn(line[1]), at, Tile(line[1]), TileHigh(line[1]), RowHigh(line[1]))
@@ -1372,9 +1461,8 @@ function ns.BuildLayoutPage(window, page, width, height)
         end
         local y = math.max(CLEAR, math.floor((boxHeight - total) / 2))
         for _, row in ipairs(above) do y = y + DrawLine(row, y, true) + gap end
-        -- The cast bar over the display (if chosen) takes the same room at the
-        -- top of its line as it otherwise does at the bottom.
-        local castOver = castRoom and ns.Get("castAbove")
+        -- The cast bar right over the display takes the same room at the top
+        -- of its line as it otherwise does at the bottom.
         local lineStart = y
         local lineTop = y + (castOver and lineBottom - lineHeight or 0)
         local displayTop = lineTop + (lineHeight - displayHeight) / 2
@@ -1387,6 +1475,9 @@ function ns.BuildLayoutPage(window, page, width, height)
         -- while nothing sits beside it.
         local up = #above > 0 and displayTop - (lineStart - gap) or displayTop
         local down = #below > 0 and lineStart + lineBottom + gap - (displayTop + displayHeight) or 6
+        -- (Short of the cast bar's row hanging off it, which has arrows of its own.)
+        if castOver then up = castGap end
+        if castUnder then down = castGap end
         up, down = math.max(0, math.min(6, math.floor(up))), math.max(0, math.min(6, math.floor(down)))
         local across = next(sides) == nil and math.max(0, math.floor((boxWidth - math.max(20, displayWidth)) / 2)) or 0
         display:SetHitRectInsets(-across, -across, -up, -down)
@@ -1403,11 +1494,14 @@ function ns.BuildLayoutPage(window, page, width, height)
             castStrip:ClearAllPoints()
             if castOver then
                 castStrip:SetPoint("BOTTOM", display, "TOP", 0, castGap)
-            else
+                PlaceCast(displayTop - castGap - castHeight, next(sides) == nil)
+            elseif castUnder then
                 castStrip:SetPoint("TOP", display, "BOTTOM", 0, -castGap)
+                PlaceCast(displayTop + displayHeight + castGap, next(sides) == nil)
+            else
+                castStrip:SetPoint("CENTER", castRow, "CENTER")
             end
-            local castWide = ns.Get("castOwnWidth") and math.min(boxWidth, math.floor(ns.Get("castWidth") * scale)) or displayWidth
-            castStrip:SetSize(math.max(20, castWide), castHeight)
+            castStrip:SetSize(castWide, castHeight)
             T:Fill(castStrip, ns.CastBar:Colour())
         end
         y = y + lineBottom + gap
@@ -1419,6 +1513,7 @@ function ns.BuildLayoutPage(window, page, width, height)
         display.down:SetUsable(L:CanMoveDisplay(1))
         for _, row in pairs(rows) do ShowButtons(row) end
         if totemRow then ShowButtons(totemRow) end
+        ShowButtons(castRow)
         ShowButtons(display)
         -- Put back: a button for each bar taken out.
         local x, line, any = OUT_LEFT, 9, false
@@ -1472,14 +1567,30 @@ function ns.BuildLayoutPage(window, page, width, height)
             window:Refresh()
         end)
     page.shown = shown
-    local match = Tick("Match the resource display to my rows", 14,
-        "While your bars are stacked, the display is as wide as your widest row. Off, it keeps Edit Mode's Bar Width, or your own width above.",
+    local match = Tick("Match the display to my rows", 14,
+        "While your bars are stacked, the display is as wide as your widest row, or the row you pick beside this."
+            .. " Off, it keeps Edit Mode's Bar Width, or your own width above.",
         function(self)
             ns.Set("prdMatch", self:GetChecked())
             if L:Active() then L:Stack() elseif ns.Resource then ns.Resource:Match() end
             window:Refresh()
         end)
     page.match = match
+    -- Which row (a player's idea), beside it while it's ticked: each click
+    -- the next, your widest first, then each row from the top.
+    page.matchRow = T:Button(page, "", 84, 18)
+    page.matchRow:SetPoint("LEFT", match, "RIGHT", 8, 0)
+    page.matchRow:SetScript("OnClick", function()
+        L:NextMatchRow()
+        if L:Active() then L:Stack() end
+        if InCombatLockdown() then window:Say("The display's width changes once the fight ends.") end
+        window:Refresh()
+    end)
+    window:Hint(page.matchRow, function()
+        local row = L:MatchRow()
+        local name = row and L:Name(row.line[1]) .. (row.line[2] and " and " .. L:Name(row.line[2]) or "") or "widest"
+        return "The display is as wide as your " .. name .. " row. Click for the next one."
+    end)
     -- The drawing with your icons as your bars show them: the drawing's own
     -- tick, in its box's bottom left corner, level with Unlock bars on the
     -- right. (Beside the display's tick its label ran into Row spacing.)
@@ -1563,7 +1674,7 @@ function ns.BuildLayoutPage(window, page, width, height)
         window:Refresh()
     end
     page.ownWidth = Tick("Own display width", 80, "Off, the display keeps Edit Mode's Bar Width. On, it's as wide as you pick."
-        .. " Match the resource display to my rows still wins while your bars are stacked.", function(self)
+        .. " Match the display to my rows still wins while your bars are stacked.", function(self)
             ns.Set("prdOwnWidth", self:GetChecked())
             Widen()
         end)
@@ -1575,7 +1686,7 @@ function ns.BuildLayoutPage(window, page, width, height)
     page.displayWidth:SetPoint("BOTTOMRIGHT", -16, 78)
     window:Hint(page.displayWidth, function()
         if L:MatchWidth() then
-            return "Match the resource display to my rows sets the width while your bars are stacked. Untick it to use yours."
+            return "Match the display to my rows sets the width while your bars are stacked. Untick it to use yours."
         end
         return "How wide the display's bars are, in icon units: 6 icons of 40 is 240."
     end)
@@ -1617,6 +1728,9 @@ function ns.BuildLayoutPage(window, page, width, height)
             card:SetBackdropBorderColor(border[1], border[2], border[3], 1)
         end
         match:SetChecked(ns.Get("prdMatch"))
+        local picked = L:MatchRow()
+        page.matchRow:SetLabel(picked and L:Name(picked.line[1]) or "Widest row")
+        page.matchRow:SetShown(ns.Get("prdMatch") and true or false)
         page.ownWidth:SetChecked(ns.Get("prdOwnWidth"))
         page.displayWidth:SetShown(ns.Get("prdOwnWidth") and true or false)
         page.displayWidth:Set(ns.Get("prdWidth"))

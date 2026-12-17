@@ -1786,7 +1786,8 @@ function H.Sane(ns, shared)
         if (field == "left" or field == "right") and not ns.BAR_NAMES[v] then return "a side" end
         if (field == "above" or field == "below") then
             for _, key in pairs(v) do
-                if not (ns.BAR_NAMES[key] or key == ns.TOTEM_ROW) then return "a row" end -- (a bar's, or the Totems bar's)
+                -- (a bar's, the Totems bar's, or the cast bar's)
+                if not (ns.BAR_NAMES[key] or key == ns.TOTEM_ROW or key == ns.CAST_ROW) then return "a row" end
             end
         end
     end
@@ -4232,6 +4233,44 @@ end)()
         l = { above = { "totems", "cd" }, below = { "util" }, left = "totems" } } }))
     Equal(H.Sane(ns, odd) .. "|" .. odd.skipped .. " " .. table.concat(odd.setup.layout.above, ",") .. " " .. tostring(odd.setup.layout.left),
         "|1 totems,cd nil", "beside the display: left out and counted")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- The cast bar's row in a string ------------------------------------------------------------------------------
+-- (A player's idea, 15 Dec 2026.) Moved away from the display on the Layout
+-- page, the cast bar's row goes in the string as a row, its side in the look
+-- (Above the resource display), and reads back and comes in with the layout.
+-- Right against the display nothing is kept for it, so the string is the
+-- same as before. Never beside the display.
+
+;(function()
+    character = { guid = "Player-1-0001", name = "Zriel", realm = "Zephras" }
+    local ns = Start({ notesSeen = "dev", helpSeen = true, useBars = true, castBar = true })
+    local P, L = ns.ProfileShare, ns.Layout
+    ns.Bars:Assign("Moonfire", "cd")
+    L:Apply("pyramid")
+    local function Rows(layout) return table.concat(layout.above, ",") .. "|" .. table.concat(layout.below, ",") end
+    local plain = P.Read(P.Export())
+    Equal(Rows(plain.setup.layout) .. " " .. tostring(plain.setup.look.castAbove), "cd|util,buff,debuff nil",
+        "right under the display: nothing for it in the string")
+    -- Over the display, Cooldowns between them.
+    L:MoveDisplay(1)
+    L:Swap(ns.CAST_ROW, -1)
+    local text = P.Export()
+    local shared = P.Read(text)
+    Equal(H.Sane(ns, shared) .. "|" .. shared.skipped .. " " .. Rows(shared.setup.layout) .. " " .. tostring(shared.setup.look.castAbove),
+        "|0 cast,cd|util,buff,debuff true", "moved: its row goes in the string and reads back, its side in the look")
+    character = { guid = "Player-1-0077", name = "Kess", realm = "Zephras" }
+    local ns2 = Start({ notesSeen = "dev", helpSeen = true, useBars = true, castBar = true })
+    local ok = ns2.ProfileShare.Import("Casting", ns2.ProfileShare.Read(text), true)
+    Equal(tostring(ok) .. " " .. Rows(ns2.LayoutData()) .. " " .. tostring(ns2.Get("castAbove")) .. " | " .. table.concat(ns2.Layout:Rows(), ",")
+        .. " " .. tostring(ns2.ProfileShare.Export() == text), "true cast,cd|util,buff,debuff true | cast,cd,util,buff,debuff true",
+        "imported with the layout: over Cooldowns, over the display, and the same string back")
+    local function Lists() return { cd = { "Moonfire" }, util = {}, buff = {}, debuff = {} } end
+    local odd = P.Read(H.String({ a = "dev", l = Lists(), g = { s = {}, b = {}, k = {},
+        l = { above = { "cd" }, below = { "util", "cast" }, right = "cast" } } }))
+    Equal(H.Sane(ns, odd) .. "|" .. odd.skipped .. " " .. Rows(odd.setup.layout) .. " " .. tostring(odd.setup.layout.right),
+        "|1 cd|util,cast nil", "beside the display: left out and counted")
     Equal(#printed, 0, "no errors")
 end)()
 
