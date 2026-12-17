@@ -10,6 +10,19 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.13.3",
+        sections = {
+            { "Added", {
+                "Match the display to my rows: pick which row it matches, with the button beside the tick on the Layout page.",
+                "Cast bar Gap: how far it sits from your resource display, 0 for none.",
+                "Your cast bar has its own row on the Layout page: move it up or down among your rows with its arrows.",
+            } },
+            { "Fixed", {
+                "Explosive Trap on a Debuffs bar lights for its fire again after Forever's 15 Dec update.",
+            } },
+        },
+    },
+    {
         version = "1.13.2",
         sections = {
             { "Added", {
