@@ -108,6 +108,12 @@ ns.DEFAULTS = {
     prdVertHeight = 100, -- and how tall, in percent of your bars' height, from their top (Squirt, 3 Dec 2026)
     prdHideFlat = false, -- with it on, the display's own power bar made invisible (Squirt, 3 Dec 2026)
     prdEnergy = false, -- druids: an energy bar under the display out of cat form
+    -- The display's health and power bars each shown always, or only under
+    -- (or, power only, over) a percent (a player's idea, 17 Dec 2026; ResourceExtras.lua).
+    prdHealthOnly = "always",
+    prdHealthOnlyAt = 50,
+    prdPowerOnly = "always",
+    prdPowerOnlyAt = 30,
     -- The addon's own text on the display's health and power bars (Look page,
     -- Set up; Resource.lua): off unless ticked.
     prdText = false,
@@ -390,6 +396,9 @@ ns.CAST_WIDTH = { 100, 500, 200 } -- the whole bar you see, edges and icon inclu
 ns.CAST_GAP = { 0, 20, 4 } -- between it and the display: 0 puts them together, as far as Row spacing goes
 ns.PRD_WIDTH = { 100, 400, 200 } -- the display's bars, in the same units as your icons
 ns.COMBO_HEIGHT = { 0, 30, 0 } -- the combo points' height: 0 as tall as your power bar
+ns.ONLY_AT = { 1, 99, 50 } -- the percent a display bar shows under (or over)
+ns.ONLY_KEYS = { "always", "under", "over" }
+ns.ONLY_NAMES = { always = "Always", under = "Under", over = "Over" }
 ns.COMBO_HEIGHT_LOW = 3 -- the Height slider's low end; a saved 1 or 2 counts as 0
 ns.VERT_WIDTH = { 4, 40, 10 } -- the upright power bar's width (Resource.lua)
 ns.VERT_HEIGHT = { 20, 100, 100 } -- and its height, in percent of your bars' (Resource.lua)
@@ -714,7 +723,7 @@ ns.RELOAD = {
 -- preview, grow arrows and the minimap button), nor the update notice.
 ns.SHARE_LOOK = { "barStyle", "barColour", "colourFade", "barTexture", "font", "iconBorder", "iconShadow", "barDarkness", "thickEdges", "readyGlow",
     "keybindPosition", "keybindSize", "barScale", "prdHideRepeat", "prdHideSpent", "prdHealth", "prdPower", "prdEnergyColour", "prdRageColour", "prdMatch", "prdMatchRow", "prdOwnWidth", "prdWidth",
-    "prdComboColour", "prdComboHeight", "prdComboAt", "prdComboColumn", "prdComboSide", "prdVertSide", "prdVertWidth", "prdVertHeight", "prdHideFlat", "prdHealthAt", "prdHealthCentre", "prdHealthLeft", "prdHealthRight", "prdPowerAt", "prdPowerCentre", "prdPowerLeft",
+    "prdComboColour", "prdComboHeight", "prdComboAt", "prdComboColumn", "prdComboSide", "prdVertSide", "prdVertWidth", "prdVertHeight", "prdHideFlat", "prdHealthOnly", "prdHealthOnlyAt", "prdPowerOnly", "prdPowerOnlyAt", "prdHealthAt", "prdHealthCentre", "prdHealthLeft", "prdHealthRight", "prdPowerAt", "prdPowerCentre", "prdPowerLeft",
     "prdPowerRight", "prdExtraAt", "prdExtraCentre", "prdExtraLeft", "prdExtraRight", "prdEnergyAt", "prdEnergyCentre",
     "prdEnergyLeft", "prdEnergyRight", "prdHealthSize", "prdPowerSize", "prdExtraSize", "prdEnergySize",
     "prdTextNumbers", "prdTextSize", "prdTextFont",
@@ -894,6 +903,10 @@ ns.OUT_OF_COMBAT_NAMES = { show = "Show", fade = "Fade", hide = "Hide" }
 -- The display's own width and the combo points' height and spot (players' ideas; Resource.lua).
 NUMBERS.prdWidth, NUMBERS.prdComboHeight = ns.PRD_WIDTH, ns.COMBO_HEIGHT
 CHOICES.prdComboAt = { below = true, above = true }
+-- The health and power bars shown only under or over a percent (a player's idea).
+NUMBERS.prdHealthOnlyAt, NUMBERS.prdPowerOnlyAt = ns.ONLY_AT, ns.ONLY_AT
+CHOICES.prdHealthOnly = { always = true, under = true }
+CHOICES.prdPowerOnly = { always = true, under = true, over = true }
 -- The row the display matches: your widest, or the one a bar is on.
 CHOICES.prdMatchRow = { widest = true, [ns.TOTEM_ROW] = true }
 for _, key in ipairs(ns.ALL_BAR_KEYS) do CHOICES.prdMatchRow[key] = true end

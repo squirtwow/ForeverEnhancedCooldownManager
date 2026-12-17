@@ -107,3 +107,88 @@ function ns.ComboSetUp(window)
     end
     return popup
 end
+
+-- Show when (a player's idea, 17 Dec 2026): a small pop-up from the Layout
+-- page's button beside Show the Personal Resource Display. The health bar
+-- shows always or only at or under a percent; the power bar always, under
+-- or over one (over for rage, which starts empty). Resource.lua fades each
+-- bar by its alpha, so the display keeps its space and your rows stay put.
+-- A window pop-up (ns.PagePopup), as Combo points' above.
+local SHOW_WIDTH, SHOW_HEIGHT = 250, 150
+local SHOW_PILLS = 70 -- the choices, past each bar's name
+
+function ns.DisplayShowSetUp(window)
+    local popup = ns.PagePopup(window, SHOW_WIDTH, SHOW_HEIGHT)
+    local function Apply()
+        if ns.Resource then ns.Resource:Apply() end
+    end
+    local title = T:Heading(popup, "Show when")
+    title:SetPoint("TOPLEFT", 10, -10)
+    local reset = T:Button(popup, "Reset", 54, 18)
+    reset:SetPoint("TOPRIGHT", -8, -6)
+    local function Row(name, setting, at, keys, y)
+        local label = T:Text(popup, "GameFontHighlight")
+        label:SetPoint("TOPLEFT", 10, y - 4)
+        label:SetText(name)
+        local items = {}
+        for _, key in ipairs(keys) do items[#items + 1] = { key = key, label = ns.ONLY_NAMES[key] } end
+        local pills = T:Segmented(popup, items, SHOW_WIDTH - 8 - SHOW_PILLS, function(key)
+            ns.Set(setting, key)
+            popup:Refresh()
+            Apply()
+        end)
+        pills:SetPoint("TOPLEFT", SHOW_PILLS, y)
+        local percent = T:Slider(popup, "Percent", { ns.ONLY_AT[1], ns.ONLY_AT[2] }, 1, SHOW_WIDTH - 20, function(value)
+            ns.Set(at, value)
+            Apply()
+        end, SHOW_PILLS - 10)
+        percent:SetPoint("TOPLEFT", 10, y - 26)
+        return label, pills, percent
+    end
+    local healthLabel, health, healthAt = Row("Health", "prdHealthOnly", "prdHealthOnlyAt", { "always", "under" }, -34)
+    local powerLabel, power, powerAt = Row("Power", "prdPowerOnly", "prdPowerOnlyAt", ns.ONLY_KEYS, -88)
+    reset:SetScript("OnClick", function()
+        for _, setting in ipairs({ "prdHealthOnly", "prdHealthOnlyAt", "prdPowerOnly", "prdPowerOnlyAt" }) do
+            ns.Set(setting, ns.DEFAULTS[setting])
+        end
+        Apply()
+        popup:Refresh()
+    end)
+    window:Hint(popup, "When the display's health and power bars show.")
+    window:Hint(reset, "Both bars always shown again.")
+    window:Hint(health.buttons[1], "The health bar always shows.")
+    window:Hint(health.buttons[2], "The health bar shows only while your health is at or under the percent below. In a fight too.")
+    window:Hint(power.buttons[1], "The power bar always shows.")
+    window:Hint(power.buttons[2], "The power bar shows only while your mana, energy or rage is at or under the percent below. In a fight too.")
+    window:Hint(power.buttons[3], "The power bar shows only while your power is over the percent below. Good for rage, which starts empty.")
+    window:Hint(healthAt, function()
+        return ns.Get("prdHealthOnly") == "under" and "The health bar shows at or under this much health." or "Pick Under first."
+    end)
+    window:Hint(powerAt, function()
+        local how = ns.Get("prdPowerOnly")
+        if how == "under" then return "The power bar shows at or under this much power." end
+        if how == "over" then return "The power bar shows over this much power." end
+        return "Pick Under or Over first."
+    end)
+    popup.title, popup.reset = title, reset
+    popup.healthLabel, popup.health, popup.healthAt = healthLabel, health, healthAt
+    popup.powerLabel, popup.power, popup.powerAt = powerLabel, power, powerAt
+
+    function popup:Refresh()
+        local healthHow, powerHow = ns.Get("prdHealthOnly"), ns.Get("prdPowerOnly")
+        health:SetSelected(healthHow)
+        power:SetSelected(powerHow)
+        healthAt:Set(ns.Get("prdHealthOnlyAt"))
+        powerAt:Set(ns.Get("prdPowerOnlyAt"))
+        healthAt:SetUsable(healthHow ~= "always")
+        powerAt:SetUsable(powerHow ~= "always")
+    end
+    function popup:Toggle(owner)
+        if self:IsOpen() then return self:Close() end
+        self:ClearAllPoints()
+        self:SetPoint("BOTTOMLEFT", owner, "TOPLEFT", 0, 4)
+        self:Open(owner)
+        self:Refresh()
+    end
+    return popup
+end

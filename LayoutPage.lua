@@ -1567,6 +1567,15 @@ function ns.BuildLayoutPage(window, page, width, height)
             window:Refresh()
         end)
     page.shown = shown
+    -- When its health and power bars show (a player's idea, 17 Dec 2026), in
+    -- a pop-up (ComboSetUp.lua ns.DisplayShowSetUp) over the button.
+    page.showWhen = T:Button(page, "Show when", 74, 18)
+    page.showWhen:SetPoint("LEFT", shown, "RIGHT", 8, 0)
+    page.showWhen:SetScript("OnClick", function(self)
+        window.displayShow = window.displayShow or (ns.DisplayShowSetUp and ns.DisplayShowSetUp(window))
+        if window.displayShow then window.displayShow:Toggle(self) end
+    end)
+    window:Hint(page.showWhen, "The health bar, and on its own the power bar, can show only under (or over) a percent.")
     local match = Tick("Match the display to my rows", 14,
         "While your bars are stacked, the display is as wide as your widest row, or the row you pick beside this."
             .. " Off, it keeps Edit Mode's Bar Width, or your own width above.",

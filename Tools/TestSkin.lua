@@ -4607,6 +4607,63 @@ do
         "Blizzard's icons the same whichever is picked, at login or later: nothing set on them, nothing written, no errors")
 end
 
+-- Show when (a player's idea, 17 Dec 2026): the health bar only at or under
+-- 50%, the power bar only over 30%. Your health and power go through the
+-- addon's curve in the game's hands, never read, and the answer goes on the
+-- bar's alpha (the health bar's container, so its text goes too). Nothing
+-- heard until picked; Always again puts both back at 1 and stops listening.
+do
+    Environment()
+    Viewers(0)
+    prd = PRD()
+    _G.PersonalResourceDisplayFrame = prd
+    local CurveUtil0, Health0, Power0 = _G.C_CurveUtil, _G.UnitHealthPercent, _G.UnitPowerPercent
+    _G.C_CurveUtil = { CreateCurve = function()
+        local curve = { points = {} }
+        function curve:AddPoint(x, y) table.insert(self.points, { x, y }) end
+        function curve:SetType() end
+        return curve
+    end }
+    local healthNow, powerNow = 1, .2
+    local function Evaluate(curve, share)
+        local value = curve.points[1][2]
+        for _, p in ipairs(curve.points) do if share >= p[1] then value = p[2] end end
+        return value
+    end
+    _G.UnitHealthPercent = function(_, _, curve) return curve and Evaluate(curve, healthNow) or healthNow end
+    _G.UnitPowerPercent = function(_, _, _, curve) return curve and Evaluate(curve, powerNow) or powerNow end
+    ns = Load(nil)
+    local R, container, power = ns.Resource, prd.HealthBarsContainer, prd.PowerBar
+    local function Alphas() return tostring(S[container].alpha) .. " " .. tostring(S[power].alpha) end
+    local function Heard()
+        local count = 0
+        for _, frame in ipairs(frames) do
+            local script = S[frame].scripts.OnEvent
+            if script and S[frame].parent == nil and debug.getinfo(script, "S").source == "@Resource.lua"
+                and S[frame].events.UNIT_HEALTH then count = count + 1 end
+        end
+        return count
+    end
+    local before = Alphas() .. " " .. Heard()
+    ns.Set("prdHealthOnly", "under")
+    ns.Set("prdHealthOnlyAt", 50)
+    ns.Set("prdPowerOnly", "over")
+    ns.Set("prdPowerOnlyAt", 30)
+    R:Apply()
+    local picked = Alphas() .. " " .. Heard()
+    healthNow, powerNow = .5, .5
+    Fire("UNIT_HEALTH", "player")
+    local hurt = Alphas()
+    ns.Set("prdHealthOnly", "always")
+    ns.Set("prdPowerOnly", "always")
+    R:Apply()
+    local back = Alphas() .. " " .. Heard()
+    Equal(table.concat({ before, picked, hurt, back }, " | "), "1 1 0 | 0 0 1 | 1 1 | 1 1 0",
+        "nothing heard until picked; full health and 20% power: both gone; 50% each: both shown; Always: back at 1, deaf")
+    _G.C_CurveUtil, _G.UnitHealthPercent, _G.UnitPowerPercent = CurveUtil0, Health0, Power0
+    Equal(#printed, 0, "no errors from Show when")
+end
+
 -- Nothing was ever left on a sealed frame, even by rawset, which skips the seal.
 do
     local count, written = 0, nil

@@ -90,6 +90,7 @@ local PANELS = {
     icon = { page = "look", where = "Icon details", frame = "iconPanel", open = "iconDetails" },
     presets = { page = "look", where = "Presets", frame = "presetsPanel", open = "presets" },
     combo = { page = "look", where = "Combo points, Set up", frame = "comboSetUp", open = "comboSetUpButton" },
+    show = { page = "layout", where = "Show when, by Show the Personal Resource Display", frame = "displayShow", open = "pages.layout.showWhen" },
     hide = { where = "Hide when", frame = "hideWhenPanel", open = "pages.bar.hideWhen" },
     spell = { where = "click a spell's icon", frame = "spellPanel", spot = "pages.bar.tray",
         say = "Click a spell's icon on the bar: %s is in the box it opens." },
@@ -320,6 +321,11 @@ Add("layout", "My layouts", "my layouts save saved own named restore")
 Add("layout", "Move the cast bar among my rows", "cast castbar swing timer row rows order up down arrows above below under over @move",
     { target = "pages.layout.castRow", only = "Your cast bar has a row here while it's on and not dragged anywhere or at Blizzard's spot." })
 Add("layout", "Show the Personal Resource Display", "@resource show on off nameplate")
+Add("layout", "Show health bar when low", "@resource health hp low under percent only hide fade when", { panel = "show", label = "Health" })
+Add("layout", "Show power bar when low or high", "@resource power mana rage energy low under over percent only hide fade when",
+    { panel = "show", label = "Power" })
+Add("layout", "Health bar percent", "@resource health hp low under percent", { panel = "show", label = "Percent", nth = 1 })
+Add("layout", "Power bar percent", "@resource power mana rage energy under over percent", { panel = "show", label = "Percent", nth = 2 })
 Add("layout", "Match the display to my rows", "match width wide widest pick choose which row @resource rows same")
 Add("layout", "Live preview", "live preview show")
 Add("layout", "Row spacing", "rows row @spacing vertical")

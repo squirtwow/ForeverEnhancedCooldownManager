@@ -1940,6 +1940,22 @@ end)()
         Equal(tostring(page.matchRow:IsVisible()), "false", "Match off: no row to pick")
         page.match:Click()
     end
+    -- Show when (a player's idea, 17 Dec 2026): beside Show the Personal
+    -- Resource Display, clear of it and Row spacing; its pop-up opens over
+    -- the button with every label clear, the percents greyed until picked.
+    do
+        Equal(tostring(Fit.Clear(page.showWhen, page.shown) and Fit.Clear(page.showWhen, page.spacing)), "true",
+            "Show when: clear of the tick and Row spacing")
+        page.showWhen:Click()
+        local popup = w.displayShow
+        Equal(tostring(popup and popup:IsVisible()) .. " " .. Fit.Problems(popup), "true ", "its pop-up opens, every label clear")
+        popup.power.buttons[3]:Click()
+        Equal(ns.Get("prdPowerOnly") .. " " .. Fit.Problems(popup), "over ", "Over picked for the power bar")
+        popup.reset:Click()
+        Equal(ns.Get("prdPowerOnly") .. " " .. ns.Get("prdHealthOnly"), "always always", "Reset: both always again")
+        page.showWhen:Click()
+        Equal(tostring(popup:IsVisible()), "false", "clicked again: closed")
+    end
     page.ownWidth:Click()
     Equal(tostring(page.displayWidth:IsVisible()) .. " " .. S[page.displayWidth.label].text .. " " .. tostring(S[page.displayWidth.value].text)
         .. " | " .. Fit.Problems(page), "true Display width 200 | ", "ticked: the slider shows at 200, everything still clear")

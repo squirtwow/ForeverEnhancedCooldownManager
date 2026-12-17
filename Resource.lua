@@ -1317,6 +1317,112 @@ local function FlatAlpha()
 end
 R.FlatAlpha = FlatAlpha -- (for the tests)
 
+-- Only under (or over) a percent (a player's idea, 17 Dec 2026): the health
+-- bar, and on its own the power bar, shown only while your health or power
+-- is at or under the percent picked (power: or over it, for rage). Your
+-- health and power can be secret in a fight, so they're never read: the
+-- game puts the percent through a curve of the addon's (1 shown, 0 not) and
+-- the answer goes on the bar's alpha as it comes, which the game allows.
+-- Alpha only, as Hide the flat bar: the space stays, nothing is hidden or
+-- moved, and its text (a child of the bar) goes with it. Shown in full
+-- while Edit Mode is open. Put back only if this changed it.
+local only = { curves = {}, touched = {}, editing = false }
+
+local function OnlyCurve(how, at)
+    local key = how .. at
+    if only.curves[key] then return only.curves[key] end
+    local make = C_CurveUtil and C_CurveUtil.CreateCurve
+    if not make then return nil end
+    local ok, curve = pcall(make)
+    if not ok or not curve then return nil end
+    if Enum and Enum.LuaCurveType then pcall(curve.SetType, curve, Enum.LuaCurveType.Linear) end
+    local share, low = at / 100, how == "under" and 1 or 0
+    curve:AddPoint(0, low)
+    curve:AddPoint(share, low)
+    curve:AddPoint(share + .00001, 1 - low)
+    curve:AddPoint(1, 1 - low)
+    only.curves[key] = curve
+    return curve
+end
+
+-- The alpha for a bar ("health" or "power"), as the game hands it back, or
+-- nil while it's to show as Blizzard has it.
+local function OnlyAlpha(kind)
+    local health = kind == "health"
+    local how = ns.Get(health and "prdHealthOnly" or "prdPowerOnly")
+    if (how ~= "under" and how ~= "over") or (health and how == "over") or only.editing then return nil end
+    local curve = OnlyCurve(how, ns.Get(health and "prdHealthOnlyAt" or "prdPowerOnlyAt"))
+    if not curve then return nil end
+    local ok, got
+    if health then
+        if not UnitHealthPercent then return nil end
+        ok, got = pcall(UnitHealthPercent, "player", false, curve)
+    else
+        if not UnitPowerPercent then return nil end
+        ok, got = pcall(UnitPowerPercent, "player", nil, false, curve)
+    end
+    if not ok or got == nil then return nil end
+    return got
+end
+
+local function OnlyPart(part, kind)
+    if not part then return end
+    local alpha = OnlyAlpha(kind)
+    if alpha == nil then
+        if only.touched[kind] then
+            only.touched[kind] = nil
+            part:SetAlpha(1)
+        end
+        return
+    end
+    if pcall(part.SetAlpha, part, alpha) then only.touched[kind] = true end
+end
+
+local function OnlyUpdate()
+    local frame = _G.PersonalResourceDisplayFrame
+    if not frame then return end
+    OnlyPart(frame.HealthBarsContainer, "health")
+    -- (Hide the flat bar keeps the power bar invisible.)
+    if not flatHidden then OnlyPart(frame.PowerBar, "power") end
+end
+R.OnlyUpdate, R.OnlyAlpha = OnlyUpdate, OnlyAlpha -- (for the tests)
+
+-- Listens only while a bar is set to show under or over a percent.
+local function OnlyListen()
+    local want = ns.Get("prdHealthOnly") == "under" or ns.Get("prdPowerOnly") ~= "always"
+    if want and not only.events then
+        only.events = CreateFrame("Frame")
+        only.events:SetScript("OnEvent", OnlyUpdate)
+        if EventRegistry and EventRegistry.RegisterCallback then
+            pcall(EventRegistry.RegisterCallback, EventRegistry, "EditMode.Enter", function()
+                only.editing = true
+                OnlyUpdate()
+            end, only)
+            pcall(EventRegistry.RegisterCallback, EventRegistry, "EditMode.Exit", function()
+                only.editing = false
+                OnlyUpdate()
+            end, only)
+        end
+    end
+    local events = only.events
+    if not events then return end
+    if want then
+        events:RegisterUnitEvent("UNIT_HEALTH", "player")
+        events:RegisterUnitEvent("UNIT_MAXHEALTH", "player")
+        events:RegisterUnitEvent("UNIT_POWER_FREQUENT", "player")
+        events:RegisterUnitEvent("UNIT_MAXPOWER", "player")
+        events:RegisterUnitEvent("UNIT_DISPLAYPOWER", "player")
+        events:RegisterEvent("PLAYER_ENTERING_WORLD")
+    else
+        events:UnregisterAllEvents()
+    end
+end
+
+local function OnlyApply()
+    OnlyListen()
+    OnlyUpdate()
+end
+
 -- Your bars' edges from the middle of the screen, in the screen's units
 -- (Layout.lua L:Stack: left, right, top and bottom, and the gap between
 -- rows), or nil with nothing to stand beside. Both bars go there.
@@ -1409,6 +1515,7 @@ local function Hook()
         EnergyUpdate()
         VertLook() -- (Blizzard has just coloured its power bar for your power)
         FlatAlpha() -- (and may have shown it again)
+        OnlyUpdate() -- (your power type may have changed)
         -- Blizzard has just tinted the spent flash again, setting the power
         -- bar up, and what a cast will cost if your power type changed.
         local power = Part(self, "PowerBar")
@@ -1428,6 +1535,7 @@ local function Hook()
     end
     if type(frame.UpdateBarWidth) == "function" then hooksecurefunc(frame, "UpdateBarWidth", Safely(Rematch)) end
     Changed(frame)
+    OnlyListen()
     TryText()
     return true
 end
@@ -1448,6 +1556,7 @@ function R:Apply()
     VertLook()
     VertUpdate()
     FlatAlpha()
+    OnlyApply()
     TryText()
 end
 
