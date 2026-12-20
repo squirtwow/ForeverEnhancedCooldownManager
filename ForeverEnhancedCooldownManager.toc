@@ -22,6 +22,7 @@ Keybinds.lua
 Buffs.lua
 IconAuras.lua
 Bars.lua
+BarExtras.lua
 Pulse.lua
 Fill.lua
 FillBars.lua

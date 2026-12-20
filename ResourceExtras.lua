@@ -507,6 +507,146 @@ function X:Queue()
 end
 
 ---------------------------------------------------------------------------
+-- Show spell cost (a player's idea, 18 Dec 2026)
+---------------------------------------------------------------------------
+-- The spell named on the text panel: one cast's cost shaded at the end of
+-- the power bar it's paid from, and a thin mark at each further cast back
+-- along the fill, so the pieces left are the casts left (form swaps on the
+-- druid's extra mana bar in cat form, say). Your power is never read: the
+-- shade and marks hang off the fill's right end, each placed from the cost,
+-- your most and the bar's width (all open), and a clip over the bar cuts off
+-- whatever runs past its start.
+local COST_SHADE, COST_MARK = { 0, 0, 0, .4 }, { 0, 0, 0, .85 }
+local COST_MARKS = 40 -- the most marks drawn: more than that can't be told apart
+local POWER_WORDS = { [0] = "mana", [1] = "rage", [2] = "focus", [3] = "energy" }
+local costParts = {} -- per bar: { clip, holder, shade, marks }
+local costShown -- the bar showing it, and costKey what it was laid out for
+local costKey
+
+-- The spell named, by its ID: a number as it is, a name looked up among
+-- your spells. Nil with none named or none found.
+local function CostSpell()
+    local text = ns.Get("prdCostSpell")
+    if type(text) ~= "string" then return nil end
+    text = text:match("^%s*(.-)%s*$")
+    if text == "" then return nil end
+    local id = tonumber(text)
+    if id then return id end
+    local info = Call(C_Spell and C_Spell.GetSpellInfo, text)
+    return type(info) == "table" and Number(info.spellID) or nil
+end
+
+-- What one cast costs and in which power (Enum.PowerType), or nil.
+local function CostOf(id)
+    local costs = Call(C_Spell and C_Spell.GetSpellPowerCost, id)
+    if type(costs) ~= "table" then return nil end
+    for _, entry in ipairs(costs) do
+        local cost = type(entry) == "table" and Number(entry.cost)
+        if cost and cost > 0 then return cost, Number(entry.type) end
+    end
+    return nil
+end
+
+-- For the text panel: the spell found, its name, icon and cost in words
+-- ("Cat Form", icon, "180 mana"), or nil with none found.
+function X:CostInfo()
+    local id = CostSpell()
+    if not id then return nil end
+    local name = Call(C_Spell and C_Spell.GetSpellName, id)
+    local icon = Call(C_Spell and C_Spell.GetSpellTexture, id)
+    local cost, kind = CostOf(id)
+    local words = cost and (math.floor(cost + .5) .. " " .. (POWER_WORDS[kind] or "power")) or "no cost"
+    return Open(name) and name or tostring(id), Open(icon) and icon or nil, words
+end
+
+-- The bar it's paid from: the main power bar in that power, else a druid's
+-- extra mana bar while it's up beside rage or energy.
+local function CostBar(kind)
+    local now = Call(UnitPowerType, "player")
+    if not Open(now) then return nil end
+    if kind == nil or kind == now then return X.main end
+    local extra = X.extra
+    if kind == 0 and extra and extra:IsVisible() and Number(extra:GetAlpha()) and extra:GetAlpha() > 0 then return extra end
+    return nil
+end
+
+-- A bar's shade and marks, made the first time: a clip over the bar, and in
+-- it a holder pinned to the fill's right end.
+local function CostParts(bar)
+    if costParts[bar] then return costParts[bar] end
+    local clip = CreateFrame("Frame", nil, bar)
+    clip:SetAllPoints(bar)
+    clip:SetClipsChildren(true)
+    clip:SetFrameLevel(bar:GetFrameLevel() + 2)
+    local holder = CreateFrame("Frame", nil, clip)
+    local fill = bar:GetStatusBarTexture()
+    holder:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
+    holder:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
+    holder:SetWidth(1)
+    local shade = holder:CreateTexture(nil, "ARTWORK")
+    shade:SetColorTexture(COST_SHADE[1], COST_SHADE[2], COST_SHADE[3], COST_SHADE[4])
+    shade:SetPoint("TOPRIGHT", holder, "TOPRIGHT", 0, 0)
+    shade:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 0, 0)
+    clip:Hide()
+    costParts[bar] = { clip = clip, holder = holder, shade = shade, marks = {} }
+    return costParts[bar]
+end
+
+local function HideSpellCost()
+    for _, parts in pairs(costParts) do parts.clip:Hide() end
+    costShown, costKey = nil, nil
+end
+
+-- Laid out again only when the spell, its cost, your most or the bar's
+-- width changed.
+local function ShowSpellCost()
+    if not ns.Get("prdCost") then return HideSpellCost() end
+    local id = CostSpell()
+    if not id then return HideSpellCost() end
+    local cost, kind = CostOf(id)
+    if not cost then return HideSpellCost() end
+    local bar = CostBar(kind)
+    if not (bar and bar:IsVisible()) then return HideSpellCost() end
+    local most = Number(Call(UnitPowerMax, "player", kind))
+    local width = Number(bar:GetWidth())
+    if not (most and most > 0 and width and width > 0) then return HideSpellCost() end
+    local key = string.format("%s %s %.2f %s %.2f", tostring(bar), tostring(id), cost, tostring(most), width)
+    if key == costKey then return end
+    if costShown and costShown ~= bar then costParts[costShown].clip:Hide() end
+    local parts = CostParts(bar)
+    local step = width * cost / most
+    parts.shade:SetWidth(math.max(1, step))
+    -- A mark where each further cast begins: the first at the shade's start.
+    local count = math.min(COST_MARKS, math.floor(most / cost))
+    for i = 1, math.max(count, #parts.marks) do
+        local mark = parts.marks[i]
+        if i <= count then
+            if not mark then
+                mark = parts.holder:CreateTexture(nil, "OVERLAY")
+                mark:SetColorTexture(COST_MARK[1], COST_MARK[2], COST_MARK[3], COST_MARK[4])
+                mark:SetWidth(1)
+                parts.marks[i] = mark
+            end
+            mark:ClearAllPoints()
+            mark:SetPoint("TOP", parts.holder, "TOPRIGHT", -i * step, 0)
+            mark:SetPoint("BOTTOM", parts.holder, "BOTTOMRIGHT", -i * step, 0)
+            mark:Show()
+        elseif mark then
+            mark:Hide()
+        end
+    end
+    parts.clip:Show()
+    costShown, costKey = bar, key
+end
+
+-- Each update (the driver below), with anything going wrong hiding it.
+X.costParts = costParts -- (read by the tests)
+function X:SpellCost()
+    local ok = pcall(ShowSpellCost)
+    if not ok then HideSpellCost() end
+end
+
+---------------------------------------------------------------------------
 -- Driving it
 ---------------------------------------------------------------------------
 
@@ -518,6 +658,7 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     waited = 0
     local ok = pcall(ShowCost)
     if not ok then Hide() end
+    X:SpellCost()
 end)
 driver:SetScript("OnEvent", function(_, _, unit)
     if unit == nil or (Open(unit) and unit == "player") then
@@ -545,6 +686,7 @@ function X:Refresh()
     if ns.Resource and ns.Resource.Apply then pcall(ns.Resource.Apply, ns.Resource) end
     PaintAll()
     if not ns.Get("prdQueued") then Hide() end
+    HideSpellCost() -- (laid out again on the next update, with the spell as it is now)
     local ok = pcall(ShowRing)
     if not ok then HideRing() end
     self:Queue()

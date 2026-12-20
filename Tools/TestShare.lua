@@ -723,14 +723,25 @@ local function Environment(keepCVars)
     _G.GetRealmName = function() return character.realm end
     _G.CustomAuraContainerSlotDefaultOptions = {}
     _G.issecretvalue = IsSecret
-    _G.UnitExists = function() return target end
-    _G.UnitCanAttack = function(a, b) assert(a == "player" and b == "target"); return Typed("boolean", hostile) end
+    -- Your focus (Focus: FocusThere, FocusHostile and FocusDead, each true,
+    -- false or SECRET), for a bar sitting by its nameplate. Every other unit
+    -- answers as your target does.
+    FocusThere, FocusHostile, FocusDead = false, true, false
+    _G.UnitExists = function(unit)
+        if unit == "focus" then return Typed("boolean", FocusThere) end
+        return target
+    end
+    _G.UnitCanAttack = function(a, b)
+        assert(a == "player" and (b == "target" or b == "focus"))
+        return Typed("boolean", b == "focus" and FocusHostile or b == "target" and hostile)
+    end
     -- Whether your target is dead (TargetDead: true, false or SECRET), which
     -- the DoTs band asks so it comes off a corpse rather than marking damage
     -- that will never land.
     TargetDead = false
     _G.UnitIsDeadOrGhost = function(unit)
         assert(type(unit) == "string" and unit ~= "", "a unit")
+        if unit == "focus" then return Typed("boolean", FocusDead) end
         return Typed("boolean", TargetDead)
     end
     -- Nameplates (NamePlates[unit] = the plate frame, as NamePlateGame makes
@@ -1241,7 +1252,7 @@ local function Load(saved, beforeLogin)
     local ns = {}
     _G.ForeverEnhancedCooldownManagerDB = saved
     for _, file in ipairs({ "Core.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "Ranks.lua", "Forms.lua", "Spells.lua", "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua",
-        "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua", "CastBarPage.lua", "ComboSetUp.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua",
+        "BarExtras.lua", "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua", "CastBarPage.lua", "ComboSetUp.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua",
         "MinimapButton.lua", "Notes.lua", "Debug.lua" }) do
         assert(loadfile(file))("ForeverEnhancedCooldownManager", ns)
     end
@@ -1284,7 +1295,7 @@ end
 
 -- Every file in the order the .toc loads them (Tools/TestRules.mjs checks the .toc).
 local FILES = { "Core.lua", "SquirtVersions.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "RaidTimers.lua", "Ranks.lua", "Forms.lua", "Spells.lua",
-    "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "Pulse.lua", "Layout.lua", "Theme.lua", "BarPage.lua",
+    "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "BarExtras.lua", "Pulse.lua", "Layout.lua", "Theme.lua", "BarPage.lua",
     "LayoutPage.lua", "CastBarPage.lua", "RaidTimersPage.lua", "PulsePage.lua", "ProfileShare.lua", "ProfileMenu.lua",
     "Window.lua", "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
 
@@ -1885,11 +1896,13 @@ end
 -- switches on are ns.SHARE_PARTS.)
 H.NOT_SHARED = { "prdByAmount", "prdQueued", -- (28 Nov 2026: not in strings yet; a part each, with a letter, later)
     "queuedSpell", -- (Show queued spell, 6 Dec 2026: kept out like Show queued swing cost)
+    "iconTips", "iconTipsCombat", "buffClickCast", -- (Tooltips on icons, 19 Dec 2026, and Click a buff to cast it: how you use your mouse, not the look)
     "prdHighlight", -- (Highlight power and its three levels, 9 Dec 2026: kept out like Colour by amount)
     "prdHigh1", "prdHigh1At", "prdHigh1Colour", "prdHigh1ColourCustom", "prdHigh1Glow",
     "prdHigh2", "prdHigh2At", "prdHigh2Colour", "prdHigh2ColourCustom", "prdHigh2Glow",
     "prdHigh3", "prdHigh3At", "prdHigh3Colour", "prdHigh3ColourCustom", "prdHigh3Glow", "prdHighFull",
     "swingBoth", -- (Melee and Auto Shot together, 9 Dec 2026: kept out like the highlight)
+    "prdCost", "prdCostSpell", -- (Show spell cost, 18 Dec 2026: kept out like the highlight)
     "skin", "prdSkin", "groupFamilies", "oocIgnoreTarget", "ammoSwap", "listItems", "listRanks", "listTicked", "accent", "windowScale", "layoutPreview",
     "growArrows", "snapGrid", "snapSize", "minimap", "minimapAngle", "minimapFree", "minimapX", "minimapY", "talentSwitch", "updateNotice", "noWhatsNew",
     "keybindsPlain", "totemTime", "anyStance" }
@@ -1951,7 +1964,8 @@ do
     Equal(table.concat(fields, ","), "size,heightPct,spacing,perRow,whenReady,onCooldown,dimUnusable,dimOpacity,outOfCombat,showMissing,"
         .. "onlyMissing,greyedNoTarget,showNames,showTimer,showAuras,showGCD,selfDebuffs,grow,wrap,point,x,y,tickAt,tickSize,tickColour,"
         .. "tickFrom,tickEdge,tickCustom,glowProcs,onlyShort,keepColour,hidePet,hideOutside,missingColour,debuffKeys,anyCaster,closeGaps,"
-        .. "hideMounted,hideTaxi,hideResting,hideForm,hideForms,hideNoTarget,hideNoEnemy,hideRange,hideMatch",
+        .. "hideMounted,hideTaxi,hideResting,hideForm,hideForms,hideNoTarget,hideNoEnemy,hideRange,hideMatch,"
+        .. "mouseover,followCursor,followX,followY,focusPlate,focusSide,focusX,focusY,combatMode",
         "each bar setting shared has its own check, and only those; Swap with my form isn't one (it's the profile's)")
     -- Every bar setting a bar keeps is shared (ns.BarData), Glow for more
     -- procs too since 15 Nov 2026: none left behind.
@@ -3321,6 +3335,54 @@ do
         "Utility 2 has its own, carried with the bar")
     B:RemoveBar("util2")
     Plain()
+    Equal(#printed, 0, "no errors")
+end
+
+-- Show in full on mouseover, Follow my cursor and By my focus's nameplate in strings ---------------------
+-- Each bar's own, carried with the look; a Buffs or Debuffs bar's cursor
+-- and a Cooldowns or Utility bar's focus only, and at their defaults none.
+
+do
+    character = { guid = "Player-1-0001", name = "Zriel", realm = "Zephras" }
+    local ns = Start({ notesSeen = "dev", helpSeen = true, useBars = true })
+    local P, B = ns.ProfileShare, ns.Bars
+    B:Assign("Moonfire", "cd")
+    local NEW = { "mouseover", "followCursor", "followX", "followY", "focusPlate", "focusSide", "focusX", "focusY" }
+    local function Carried(shared)
+        local said = {}
+        for _, key in ipairs({ "cd", "util", "buff", "debuff" }) do
+            for _, field in ipairs(NEW) do
+                local value = (shared.setup.bars[key] or {})[field]
+                if value ~= nil then said[#said + 1] = key .. "." .. field .. "=" .. tostring(value) end
+            end
+        end
+        return table.concat(said, " ")
+    end
+    Equal(Carried(P.Read(P.Export())), "", "all at their defaults: a string carries none of them")
+    B:SetOption("cd", "mouseover", true)
+    B:SetOption("cd", "focusPlate", true)
+    B:SetOption("cd", "focusSide", "left")
+    B:SetOption("cd", "focusX", -12)
+    B:SetOption("buff", "followCursor", true)
+    B:SetOption("buff", "followY", 25)
+    local text = P.Export()
+    local shared = P.Read(text)
+    Equal(H.Sane(ns, shared) .. "|" .. shared.skipped .. " " .. Carried(shared),
+        "|0 cd.mouseover=true cd.focusPlate=true cd.focusSide=left cd.focusX=-12 buff.followCursor=true buff.followY=25",
+        "out with the look: each bar's own, only those changed")
+    for _, field in ipairs(NEW) do
+        for _, key in ipairs({ "cd", "buff" }) do B:SetOption(key, field, nil) end -- (back to its default)
+    end
+    P.Import("Follow Back", P.Read(text), true)
+    local cd, buff = ns.BarData("cd"), ns.BarData("buff")
+    Equal(table.concat({ tostring(cd.mouseover), tostring(cd.focusPlate), cd.focusSide, cd.focusX, tostring(buff.followCursor), buff.followY },
+        " "), "true true left -12 true 25", "imported with the look: back as shared")
+    -- On the wrong kind of bar, or out of its limits: left out and counted.
+    local Lists = function() return { cd = { "Moonfire" }, util = {}, buff = {}, debuff = {} } end
+    local odd = P.Read(H.String({ a = "dev", l = Lists(), g = { s = {}, b = { cd = { followCursor = true, followX = 5 },
+        buff = { focusPlate = true, mouseover = "yes" }, util = { focusSide = "up", focusX = 500 } }, l = {}, k = {} } }))
+    Equal(H.Sane(ns, odd) .. "|" .. odd.skipped .. " " .. Carried(odd), "|6 ", "a cursor on a Cooldowns bar, a focus on a Buffs bar,"
+        .. " a tick that isn't true or false and a side or offset out of reach: each left out and counted")
     Equal(#printed, 0, "no errors")
 end
 

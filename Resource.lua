@@ -1491,7 +1491,7 @@ local function Hook()
         -- (ResourceExtras.lua: the extra bar is always mana, and the swing
         -- cost goes on the main power bar.)
         if bars[frame.AlternatePowerBar] then bars[frame.AlternatePowerBar].powerType = 0 end
-        if ns.ResourceExtras then ns.ResourceExtras.main = frame.PowerBar end
+        if ns.ResourceExtras then ns.ResourceExtras.main, ns.ResourceExtras.extra = frame.PowerBar, frame.AlternatePowerBar end
     end
     -- Combo points, for the classes that have them (the row may be up
     -- already, away from the display while it was switched off), and

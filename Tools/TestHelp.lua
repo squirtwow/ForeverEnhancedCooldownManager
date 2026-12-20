@@ -723,14 +723,25 @@ local function Environment(keepCVars)
     _G.GetRealmName = function() return character.realm end
     _G.CustomAuraContainerSlotDefaultOptions = {}
     _G.issecretvalue = IsSecret
-    _G.UnitExists = function() return target end
-    _G.UnitCanAttack = function(a, b) assert(a == "player" and b == "target"); return Typed("boolean", hostile) end
+    -- Your focus (Focus: FocusThere, FocusHostile and FocusDead, each true,
+    -- false or SECRET), for a bar sitting by its nameplate. Every other unit
+    -- answers as your target does.
+    FocusThere, FocusHostile, FocusDead = false, true, false
+    _G.UnitExists = function(unit)
+        if unit == "focus" then return Typed("boolean", FocusThere) end
+        return target
+    end
+    _G.UnitCanAttack = function(a, b)
+        assert(a == "player" and (b == "target" or b == "focus"))
+        return Typed("boolean", b == "focus" and FocusHostile or b == "target" and hostile)
+    end
     -- Whether your target is dead (TargetDead: true, false or SECRET), which
     -- the DoTs band asks so it comes off a corpse rather than marking damage
     -- that will never land.
     TargetDead = false
     _G.UnitIsDeadOrGhost = function(unit)
         assert(type(unit) == "string" and unit ~= "", "a unit")
+        if unit == "focus" then return Typed("boolean", FocusDead) end
         return Typed("boolean", TargetDead)
     end
     -- Nameplates (NamePlates[unit] = the plate frame, as NamePlateGame makes
@@ -1241,7 +1252,7 @@ local function Load(saved, beforeLogin)
     local ns = {}
     _G.ForeverEnhancedCooldownManagerDB = saved
     for _, file in ipairs({ "Core.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "Ranks.lua", "Forms.lua", "Spells.lua", "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua",
-        "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua", "CastBarPage.lua", "ComboSetUp.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua",
+        "BarExtras.lua", "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua", "CastBarPage.lua", "ComboSetUp.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua",
         "MinimapButton.lua", "Notes.lua", "Debug.lua" }) do
         assert(loadfile(file))("ForeverEnhancedCooldownManager", ns)
     end
@@ -1298,7 +1309,7 @@ end
 
 -- Every file in the order the .toc loads them (Tools/TestRules.mjs checks the .toc).
 local FILES = { "Core.lua", "SquirtVersions.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "RaidTimers.lua", "Ranks.lua", "Forms.lua", "Spells.lua",
-    "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "Pulse.lua", "Fill.lua", "FillBars.lua", "Dots.lua", "DotsBand.lua",
+    "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "BarExtras.lua", "Pulse.lua", "Fill.lua", "FillBars.lua", "Dots.lua", "DotsBand.lua",
     "Layout.lua", "Theme.lua", "BarPage.lua",
     "LayoutPage.lua", "CastBarPage.lua", "RaidTimersPage.lua", "PulsePage.lua", "FillPage.lua", "DotsPage.lua", "ComboSetUp.lua", "ProfileShare.lua", "ProfileMenu.lua", "Search.lua", "Window.lua",
     "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
@@ -2874,7 +2885,9 @@ end)()
     Equal(tostring(panel.turnOn:IsVisible()), "true", "the display off: Turn on in the panel")
     local _, displayTop = Fit.Rect(panel.turnOn)
     local _, textTop = Fit.Rect(panel.textOn)
-    Equal(tostring(panel.textOn:IsVisible()) .. " " .. Num(textTop - displayTop), "true 25.00",
+    -- (A row is 23 here, not 25: with both warnings the rows close up to fit
+    -- the window, since Show spell cost's row, 18 Dec 2026.)
+    Equal(tostring(panel.textOn:IsVisible()) .. " " .. Num(textTop - displayTop), "true 23.00",
         "the text off too: both warnings, the text's a row under the display's")
     -- Its tallest: both warnings over a pair on each bar, still under the title bar.
     Check("display and text off, both left and right")
@@ -4180,8 +4193,8 @@ end)()
         Equal(quiet and S[quiet].text, "the icons, swipe, countdown, edge line and key press glow",
             "the title's quiet words name the icons and key press glow (Check: still inside the panel)")
         Equal(note and S[note].text, "On your bars, and on Blizzard's icons with Apply this look to the Cooldown Manager on."
-            .. " Icons and Key press glow affect your bars only.",
-            "the panel's note: Icons and Key press glow reach only your bars (Check: it fits)")
+            .. " Icons, Key press glow and tooltips affect your bars only.",
+            "the panel's note: Icons, Key press glow and tooltips reach only your bars (Check: it fits)")
         local art = icon.texture
         local function Drawn(texture, cooldown)
             return #(S[texture].masks or {}) .. " " .. tostring(Last(texture, "SetTexCoord")) .. " "
@@ -6479,6 +6492,107 @@ end)()
     Equal(#printed, 0, "no errors")
 end)()
 
+-- Show in full on mouseover, Follow, Tooltips on icons and Action bars (19 Dec 2026) ------------------
+-- Show in full on mouseover in Hide when's pop-up, under Any or All; Follow
+-- beside New rows, its pop-up a Buffs or Debuffs bar's cursor or a
+-- Cooldowns or Utility bar's focus; Tooltips on icons and In combat too in
+-- Icon details' last row; Action bars beside Glow while active in a Buffs
+-- bar buff's box. Every piece inside its panel and none on another, plain
+-- words, no experimental label, all off to start.
+
+;(function()
+    local ns = Start({ useBars = true, notesSeen = "dev", helpSeen = true })
+    for _, timer in ipairs(timers) do timer() end
+    local B = ns.Bars
+    B:Assign("Moonfire", "cd")
+    B:SetAura("buff", "Thorns", true)
+    SlashCmdList.FECM("")
+    local w = FECMFrame
+    local function Note(control)
+        S[control].scripts.OnEnter(control)
+        local text = S[w.note].text
+        S[control].scripts.OnLeave(control)
+        return text
+    end
+    local function Fits(popup)
+        local named = _G.FECMFrame
+        _G.FECMFrame = w
+        local l, t, r, b = Fit.Rect(popup)
+        local inside = l >= 0 and r <= 820 and t >= 42 and b <= 532
+        local problems = Fit.Problems(popup)
+        _G.FECMFrame = named
+        return problems .. " | " .. (inside and "inside" or ("%.0f %.0f %.0f %.0f"):format(l, t, r, b))
+    end
+    local notes = {}
+    -- Show in full on mouseover, in Hide when.
+    w:Select("cd")
+    local bp = w.pages.bar
+    bp.hideWhen:Click()
+    local hide = w.hideWhenPanel
+    local hover = hide.ticks.mouseover
+    Equal(S[hover.text].text .. " " .. tostring(hover:GetChecked()) .. " " .. tostring(hover:IsVisible()), "Show in full on mouseover false true",
+        "Show in full on mouseover in Hide when, unticked")
+    hover:Click()
+    Equal(tostring(ns.BarData("cd").mouseover) .. " " .. Fits(hide), "true  | inside", "ticked: kept, the pop-up still clear")
+    notes[#notes + 1] = Note(hover)
+    -- Follow, beside New rows.
+    local follow = bp.follow
+    local p = S[follow].points[1]
+    Equal(S[follow.label].text .. " " .. p[1] .. " " .. p[2] .. " " .. p[3], "Follow TOPLEFT 536 -85", "Follow beside New rows")
+    Equal(Fit.Problems(bp), "", "the bar's page still clear with it")
+    notes[#notes + 1] = Note(follow)
+    follow:Click()
+    local panel = w.followPanel
+    Equal(tostring(panel:IsVisible()) .. " " .. tostring(panel.focus:IsVisible()) .. " " .. tostring(panel.cursor:IsVisible()) .. " "
+        .. tostring(panel.focus:GetChecked()) .. " " .. tostring(S[panel.side].alpha) .. " " .. tostring(panel.focusX.usable),
+        "true true false false 0.35 false", "a Cooldowns bar: By my focus's nameplate, unticked, its choices greyed")
+    Equal(Fits(panel), " | inside", "the Follow pop-up clear and inside the window")
+    panel.focus:Click()
+    Equal(tostring(ns.BarData("cd").focusPlate) .. " " .. tostring(S[panel.side].alpha) .. " " .. Fits(panel), "true 1  | inside",
+        "ticked: kept, its side and offsets usable, still clear")
+    for _, part in ipairs({ panel.focus, panel.side.buttons[1], panel.focusX, panel.focusY }) do notes[#notes + 1] = Note(part) end
+    w:Select("buff")
+    w.pages.bar.follow:Click()
+    Equal(tostring(panel.cursor:IsVisible()) .. " " .. tostring(panel.focus:IsVisible()) .. " " .. Fits(panel), "true false  | inside",
+        "a Buffs bar: Follow my cursor instead, clear")
+    panel.cursor:Click()
+    Equal(tostring(ns.BarData("buff").followCursor) .. " " .. tostring(panel.cursorY.usable) .. " " .. Fits(panel), "true true  | inside",
+        "ticked: kept, its offsets usable")
+    for _, part in ipairs({ panel.cursor, panel.cursorX, panel.cursorY }) do notes[#notes + 1] = Note(part) end
+    panel:Close()
+    -- Tooltips on icons and In combat too, in Icon details.
+    w:Select("look")
+    w.iconDetails:Click()
+    local icon = w.iconPanel
+    Equal(S[icon.tips.text].text .. " " .. tostring(icon.tips:GetChecked()) .. " " .. S[icon.tipsFight.text].text .. " "
+        .. tostring(icon.tipsFight.usable), "Tooltips on icons false In combat too false", "off to start, In combat too greyed")
+    icon.tips:Click()
+    Equal(tostring(ns.Get("iconTips")) .. " " .. tostring(icon.tipsFight.usable) .. " " .. Fit.Problems(icon.dialog), "true true ",
+        "ticked: In combat too usable, Icon details still clear")
+    notes[#notes + 1] = Note(icon.tips)
+    notes[#notes + 1] = Note(icon.tipsFight)
+    icon:Hide()
+    -- Action bars, beside Glow while active in a Buffs bar buff's box.
+    w:Select("buff")
+    local tray = w.pages.bar.icons[1]
+    S[tray].scripts.OnClick(tray, "LeftButton")
+    local box = w.spellPanel
+    Equal(table.concat({ tostring(box.cast:IsVisible()), S[box.castLabel].text, tostring(S[box.castLabel].points[1][3] == S[box.active].points[1][3] - 2) },
+        " ") .. " | " .. Fit.Problems(box), "true Action bars true | ", "Action bars beside Glow while active, the box clear")
+    box.cast:SetText("Wrath")
+    S[box.cast].scripts.OnEnterPressed(box.cast)
+    Equal(tostring(B:CastGlow("buff", "Thorns")) .. " " .. S[box.castFound].text .. " | " .. Fit.Problems(box), "Wrath None on bars | ",
+        "a spell typed: kept, how many buttons hold it beside it, still clear")
+    notes[#notes + 1] = Note(box.cast)
+    box:Hide()
+    local plain = true
+    for _, note in ipairs(notes) do
+        plain = plain and type(note) == "string" and note ~= "" and not note:find("\226\128\148", 1, true) and not note:find("xperimental", 1, true)
+    end
+    Equal(plain, true, "every part says what it does, no em dash, no experimental label")
+    Equal(#printed, 0, "no errors")
+end)()
+
 -- Window size: the window with its pop-ups and panels, bigger or smaller ---------------------------
 -- A player's ask: on the General page, beside the minimap button, Window
 -- size from 80 to 130% (100 as it's always been) sizes the window, and with
@@ -6913,6 +7027,109 @@ end)()
         .. " || false Level 1 true 60% Glow, Level 2 false 80% Glow, Level 3 true 30% Glow | Tick Level 2 first. | true 85 | 30% Orange,"
         .. " 60% Yellow |  | true", "its row: the tick, Levels (greyed until ticked, saying why) and the levels on in short; the panel"
         .. " fits; Done closes the box: a row per level, each greyed until on, saying so; ticked on, in the short list, lowest first")
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- Show spell cost (a player's idea, 18 Dec 2026) ------------------------------------------------
+-- Off: nothing made. On, with Cat Form named (250 mana of 1000): in cat
+-- form it goes on the extra mana bar, a shade one cast wide at the fill's
+-- end and a mark at each further cast; in caster form on the main bar, the
+-- extra bar's hidden. Your power is never read. A name you don't know, or
+-- the tick off: hidden. Its row in the display's text panel: the tick, the
+-- spell's box (greyed until ticked) and what one cast costs; the panel fits.
+;(function()
+    Environment()
+    BlizzardFrames()
+    _G.FECMFrame, _G.FECMTour, _G.FECMNotes = nil, nil, nil
+    local ns = {}
+    _G.ForeverEnhancedCooldownManagerDB = { useBars = true, notesSeen = "dev", helpSeen = true }
+    for _, file in ipairs(FILES) do
+        assert(loadfile(file))("ForeverEnhancedCooldownManager", ns)
+        if file == "Resource.lua" then assert(loadfile("ResourceExtras.lua"))("ForeverEnhancedCooldownManager", ns) end
+    end
+    ns.FILL_PAGE_READY, ns.DOTS_PAGE_READY = true, true
+    Fire("ADDON_LOADED", "ForeverEnhancedCooldownManager")
+    Fire("PLAYER_LOGIN")
+    Fire("PLAYER_ENTERING_WORLD")
+    local X = ns.ResourceExtras
+    local function Bar()
+        local bar = CreateFrame("StatusBar", nil, UIParent)
+        bar:SetStatusBarTexture("bar")
+        bar:SetWidth(200)
+        return bar
+    end
+    local main, extra = Bar(), Bar()
+    X.main, X.extra = main, extra
+    local kind = 3
+    local read = 0
+    _G.UnitPower = function() read = read + 1 end
+    _G.UnitPowerType = function() return kind, kind == 0 and "MANA" or "ENERGY" end
+    _G.UnitPowerMax = function(_, k) return (k or kind) == 0 and 1000 or 100 end
+    _G.C_Spell = _G.C_Spell or {}
+    _G.C_Spell.GetSpellInfo = function(name) if name == "Cat Form" then return { spellID = 768 } end end
+    _G.C_Spell.GetSpellPowerCost = function(id) if id == 768 then return { { cost = 250, type = 0 } } end end
+    _G.C_Spell.GetSpellName = function(id) if id == 768 then return "Cat Form" end end
+    _G.C_Spell.GetSpellTexture = function(id) if id == 768 then return 132115 end end
+    local function Shown(bar)
+        local parts = X.costParts[bar]
+        if not (parts and parts.clip:IsShown()) then return "none" end
+        local marks = {}
+        for _, mark in ipairs(parts.marks) do
+            if mark:IsShown() then marks[#marks + 1] = ("%.0f"):format(S[mark].points[1][4]) end
+        end
+        return ("%.0f"):format(S[parts.shade].width) .. " [" .. table.concat(marks, " ") .. "]"
+    end
+    X:SpellCost()
+    local off = tostring(ns.Get("prdCost")) .. " '" .. ns.Get("prdCostSpell") .. "' " .. tostring(X.costParts[main] == nil and X.costParts[extra] == nil)
+    ns.Set("prdCost", true)
+    ns.Set("prdCostSpell", "Cat Form")
+    X:Refresh()
+    X:SpellCost()
+    local cat = Shown(extra) .. " | " .. Shown(main)
+    kind = 0
+    X:SpellCost()
+    local caster = Shown(main) .. " | " .. Shown(extra)
+    ns.Set("prdCostSpell", "Nope")
+    X:Refresh()
+    X:SpellCost()
+    local unknown = Shown(main)
+    ns.Set("prdCostSpell", "Cat Form")
+    ns.Set("prdCost", false)
+    X:Refresh()
+    X:SpellCost()
+    local unticked = Shown(main)
+    Equal(table.concat({ off, cat, caster, unknown, unticked, tostring(read) }, " | "), "false '' true | 50 [-50 -100 -150 -200]"
+        .. " | none | 50 [-50 -100 -150 -200] | none | none | none | 0", "off by default, nothing made; Cat Form in cat form on the"
+        .. " extra mana bar, one cast 50 wide of 200 and four marks; in caster form on the main bar; unknown or unticked hidden;"
+        .. " your power never read")
+
+    -- Its row in the display's text panel.
+    SlashCmdList.FECM("")
+    local w = FECMFrame
+    w:Select("look")
+    w.prdTextSetUp:Click()
+    local panel = w.textPanel
+    local function Hint(control)
+        S[control].scripts.OnEnter(control)
+        local text = S[w.note].text
+        S[control].scripts.OnLeave(control)
+        return text
+    end
+    local greyed = Hint(panel.costSpell) .. " " .. ("%.1f"):format(panel.costSpell:GetAlpha())
+    panel.cost:Click()
+    local box = panel.costSpell
+    box:SetText("Cat Form")
+    S[box].scripts.OnEnterPressed(box)
+    local _, top, _, bottom = Fit.Rect(panel.dialog)
+    Equal(table.concat({ S[panel.cost.text].text, tostring(ns.Get("prdCost")), ns.Get("prdCostSpell"), greyed, Hint(box),
+        S[panel.costFound].text, tostring(panel.costIcon:IsShown()), Fit.Problems(panel.dialog), tostring(top >= 42 and bottom <= 532) },
+        " | "), "Show spell cost | true | Cat Form | Tick Show spell cost first. 0.5 | Type a spell you know, like Cat Form,"
+        .. " then press Enter. | 250 mana | true |  | true", "its row: the tick, the spell's box greyed until ticked, the cost"
+        .. " found with its icon; the panel fits")
+    box:SetText("Nope")
+    S[box].scripts.OnEnterPressed(box)
+    Equal(S[panel.costFound].text .. " " .. tostring(panel.costIcon:IsShown()), "No spell you know by that name false",
+        "a name you don't know says so")
     Equal(#printed, 0, "no errors")
 end)()
 

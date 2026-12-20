@@ -1151,9 +1151,12 @@ end
 -- anything looks in it. With your bars off, /ccm closed and the Cooldown
 -- pulse off, nothing does, so it's never read at all.
 local stale, reads = true, 0
+-- Your talents' spells as last read (ns.TalentSpells): name = taken or not.
+local talents = nil
 
 function S:Scan()
     stale, reads = false, reads + 1
+    talents = ns.TalentSpells and ns.TalentSpells() or nil
     wipe(list)
     wipe(byKey)
     wipe(knownIDs)
@@ -1538,6 +1541,13 @@ function S:ForMe(key, bar, remember)
     if key == "ammo" then return self:UsesAmmo() end
     if key == "shards" then return self:UsesShards() end
     Ready()
+    -- A talent your spec has no point in leaves the cooldown bars, kept in
+    -- the profile for the spec that has it (terninn, 18 Dec 2026: Preparation
+    -- stayed on the bar after a dual spec swap). About to be added, it goes
+    -- on, and shows once you take it.
+    if not remember and talents and talents[Base(key)] == false and not (ns.AURA_BARS and bar and ns.AURA_BARS[bar]) then
+        return false
+    end
     local entry = byKey[key]
     if entry and not entry.added then return true end
     if ItemKey(key) then return true end

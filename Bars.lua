@@ -1164,6 +1164,8 @@ local function Place(bar)
     local data = bar.data
     local width, height = bar:GetWidth() or 0, bar:GetHeight() or 0
     local point, side = Point(data)
+    -- By your cursor or your focus's nameplate, when ticked (BarExtras.lua).
+    if ns.BarExtras and ns.BarExtras:Holds(bar, point) then return end
     bar:ClearAllPoints()
     if data.x and data.y then
         -- Kept for another point (from the centre, before rows existed):
@@ -2153,6 +2155,9 @@ function B:Empty(key)
     local bar = bars[key]
     if not bar then return true end
     if not Showing(bar) or bar:GetAlpha() <= 0 then return true end
+    -- Shown only for the mouse over it, or by your cursor or focus: its row
+    -- stays as it was (BarExtras.lua), so nothing moves under the mouse.
+    if bar.hoverShown or bar.heldBy then return true end
     if bar.kind == "aura" then return not ns.BuffBar:Lit(bar) end
     return (bar.inSight or bar.count) == 0
 end
@@ -2319,6 +2324,12 @@ function B:UpdateShown()
         local bar = bars[key]
         if bar then
             local mode = awake and "show" or bar.data.outOfCombat
+            -- In combat (a player's idea): Fade or Hide in a fight, unless
+            -- unlocked or in Edit Mode. Our own frames only: a cooldown bar
+            -- shown or hidden, an aura bar see-through.
+            if inCombat and not (unlocked or editMode) and (bar.data.combatMode == "fade" or bar.data.combatMode == "hide") then
+                mode = bar.data.combatMode
+            end
             -- Hide when: out of combat, as Hide makes it (B:HideWhen).
             if not awake and self:HideWhen(bar.data, bar) then mode = "hide" end
             -- Target out of range: an enemy targeted brings the bars back,
@@ -2329,6 +2340,12 @@ function B:UpdateShown()
                 and OutOfReach(bar) and self:HideWhen(bar.data, bar) then
                 mode = "hide"
             end
+            -- Show in full on mouseover, faded or hidden out of combat; and
+            -- By my focus's nameplate, hidden with no focus you can attack
+            -- (BarExtras.lua).
+            local extras = ns.BarExtras
+            if extras and extras:Hovered(bar, mode, inCombat or unlocked or editMode) then mode = "show" end
+            if extras and extras:FocusAway(bar) then mode = "hide" end
             if bar.kind == "aura" and self:Away(bar.data, key) then mode = "hide" end
             -- A bar taken out of your layout doesn't show at all.
             local out = ns.Layout ~= nil and ns.Layout:IsHidden(key) or not ns.HasBar(key)
@@ -2356,6 +2373,21 @@ function B:UpdateShown()
     if ns.Totems then ns.Totems:UpdateShown() end
     -- Close up empty rows: a bar that came or went makes room or closes up.
     if ns.Layout then ns.Layout:Reclose() end
+    -- The mouse, cursor, tooltip and focus polls, each only while needed.
+    if ns.BarExtras then ns.BarExtras:Shown() end
+end
+
+-- Puts a bar in its spot again, as laid out (By my focus's nameplate:
+-- beside the plate, or back in its own spot). The Buffs and Debuffs bars
+-- wait for a fight to end.
+function B:Replace(key)
+    local bar = bars[key]
+    if not bar or bar.dragging then return end
+    if Locked(bar) then
+        bar.pendingLayout = true
+        return
+    end
+    Place(bar)
 end
 
 -- The grow arrows switched on or off on the Layout page.
@@ -3534,6 +3566,45 @@ function B:GlowsActive(key, name)
     return ns.AURA_BARS[key] ~= nil and ns.GlowActive(key)[name] == true
 end
 
+-- Glow my action bars (a player's idea): a buff on a Buffs bar whose
+-- spell's buttons on your action bars glow while it's up (Buffs.lua
+-- F:CastGlows), by the spell's name or ID as typed (kept as its name when
+-- the game knows it). Not for a buff shown only while it's missing (it has
+-- no icon while it's up), nor a weapon's enchant (no aura). False and why
+-- when it can't, or true and the name kept (nil: cleared).
+function B:CastGlowUsable(key, name)
+    if not (ns.BAR_KIND[key] == "buff" and IndexOf(key, name)) then return false end
+    local found = ns.Spells:Find(name)
+    if found and found.hand then return false end
+    return not (ns.BarData(key).onlyMissing or ns.OnlyWhenMissing(key)[name])
+end
+
+function B:CastGlow(key, name)
+    return ns.BAR_KIND[key] == "buff" and ns.CastGlows(key)[name] or nil
+end
+
+function B:SetCastGlow(key, name, text)
+    text = type(text) == "string" and text:match("^%s*(.-)%s*$") or ""
+    if text == "" then
+        if ns.SetCastGlow(key, name, nil) then self:Changed() end
+        return true, nil
+    end
+    if not self:CastGlowUsable(key, name) then return false, "This buff can't light your action bars." end
+    -- A spell ID, or a name the game knows: kept as the game names it.
+    local spell, id = text, tonumber(text)
+    local info = C_Spell and C_Spell.GetSpellInfo
+    if type(info) == "function" then
+        local ok, found = pcall(info, id or text)
+        if ok and Open(found) and type(found) == "table" and Open(found.name) and type(found.name) == "string" and found.name ~= "" then
+            spell = found.name
+        end
+    end
+    if id and spell == text then return false, "No spell has ID " .. id .. "." end
+    if not ns.CastGlowValue(spell) then return false, "Type a spell's name, like Overpower." end
+    if ns.SetCastGlow(key, name, spell) then self:Changed() end
+    return true, spell
+end
+
 -- Play a sound (a player's idea): an entry on a Buffs or Debuffs bar that plays
 -- one of the pulse's sounds the moment its buff lands on you or its debuff
 -- on your target, in a fight too (the game plays it: Buffs.lua). Only for an
@@ -3729,7 +3800,8 @@ end
 -- bar or profile (the tick count's look, Glow size, Lit in any stance), nor
 -- a joined icon's faded pick (right-click, its own dot). Makes no table.
 B.OWN_FIELDS = { "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "glowMissing", "countTicks",
-    "onlyWhenMissing", "glowActive", "handOthers", "dimUntilWarn", "hideWithPet", "onlyInInstances", "cooldownOnly", "mineOnly" }
+    "onlyWhenMissing", "glowActive", "handOthers", "dimUntilWarn", "hideWithPet", "onlyInInstances", "cooldownOnly", "mineOnly",
+    "castGlow" }
 function B:OwnSettings(key, name)
     if type(name) ~= "string" then return false end
     for _, value in pairs(ns.SpellLook(name) or {}) do

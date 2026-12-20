@@ -657,6 +657,7 @@ ns.PagePopup = PagePopup
 local PANEL_WIDTH = 540
 local PANEL_PREVIEW_TOP = 38 -- the preview, under the title; the rows start 12 under it
 local PANEL_ROW = 25 -- from one row to the next
+local PANEL_ROW_TIGHT = 22 -- and the closest they go, to fit the window (TextPanel)
 local PANEL_AT = 100 -- where each row's choices start, clear of its label
 local PANEL_PILLS = 300 -- a row's choices
 local PANEL_FONTS = 340 -- the fonts' six
@@ -929,6 +930,63 @@ local function TextPanel(window)
     shade.levelsSummary:SetJustifyH("LEFT")
     shade.levelsSummary:SetWordWrap(false)
     rows[#rows + 1] = { parts = { { shade.highlight, 16, -2 }, { shade.levelsButton, 172, 0 }, { shade.levelsSummary, 262, -5 } } }
+    -- Show spell cost (a player's idea, 18 Dec 2026; ResourceExtras.lua): the
+    -- tick, a box for the spell's name (or ID), and the spell found: its
+    -- icon and what one cast costs.
+    local function CostChanged()
+        if ns.ResourceExtras then ns.ResourceExtras:Refresh() end
+        shade:RefreshCost()
+    end
+    shade.cost = T:Check(dialog, "Show spell cost", function(self)
+        ns.Set("prdCost", self:GetChecked() and true or false)
+        CostChanged()
+    end)
+    window:Hint(shade.cost, "Shades what one cast of the spell costs at the end of your power bar, with a mark for each cast"
+        .. " after it, so you can count the casts left.")
+    local costSpell = T:Input(dialog, "Spell name or ID", 150)
+    local function Typed(self)
+        ns.Set("prdCostSpell", (self:GetText() or ""):match("^%s*(.-)%s*$"))
+        CostChanged()
+    end
+    costSpell:HookScript("OnEnterPressed", Typed)
+    costSpell:HookScript("OnEditFocusLost", Typed)
+    window:Hint(costSpell, function()
+        if not ns.Get("prdCost") then return "Tick Show spell cost first." end
+        return "Type a spell you know, like Cat Form, then press Enter."
+    end)
+    shade.costSpell = costSpell
+    shade.costIcon = dialog:CreateTexture(nil, "ARTWORK")
+    shade.costIcon:SetSize(18, 18)
+    shade.costFound = T:Text(dialog, "GameFontHighlightSmall", T.MUTED)
+    shade.costFound:SetWidth(PANEL_WIDTH - 354 - 16)
+    shade.costFound:SetJustifyH("LEFT")
+    shade.costFound:SetWordWrap(false)
+    rows[#rows + 1] = { parts = { { shade.cost, 16, -2 }, { costSpell, 172, -1 }, { shade.costIcon, 330, -2 },
+        { shade.costFound, 354, -5 } } }
+    function shade:RefreshCost()
+        local on = ns.Get("prdCost") == true
+        self.cost:SetChecked(on)
+        if not costSpell:HasFocus() then
+            local saved = ns.Get("prdCostSpell")
+            costSpell:SetText(type(saved) == "string" and saved or "")
+            costSpell.placeholder:SetShown((costSpell:GetText() or "") == "")
+        end
+        costSpell:SetEnabled(on)
+        costSpell:SetAlpha(on and 1 or .5)
+        local name, icon, words
+        if ns.ResourceExtras then name, icon, words = ns.ResourceExtras:CostInfo() end
+        self.costIcon:SetTexture(icon)
+        self.costIcon:SetShown(icon ~= nil)
+        local typed = ns.Get("prdCostSpell")
+        if name then
+            self.costFound:SetText(words)
+        elseif type(typed) == "string" and typed ~= "" then
+            self.costFound:SetText("No spell you know by that name")
+        else
+            self.costFound:SetText("")
+        end
+        self.costFound:SetAlpha(on and 1 or .5)
+    end
 
     -- The Levels box, in this panel's place while it's open (Squirt, 9 Dec
     -- 2026: over the panel, the panel's own controls showed through it) and
@@ -1140,6 +1198,18 @@ local function TextPanel(window)
         end
         tray:SetHeight(PREVIEW_HEIGHT[bars])
         local y = -(PANEL_PREVIEW_TOP + PREVIEW_HEIGHT[bars] + 12)
+        -- Its rows closer when they'd leave the panel taller than the window
+        -- under its title bar (a druid with every bar, 18 Dec 2026, once Show
+        -- spell cost had a row), never under PANEL_ROW_TIGHT.
+        local count = 0
+        for _, row in ipairs(rows) do
+            if row.when == nil or row.when() then count = count + 1 end
+        end
+        local noteHeight = math.max(22, note:GetStringHeight() or 24)
+        local room = (window:GetHeight() or 0) - FOOTER - HEADER
+        local over = -y + count * PANEL_ROW + 2 + noteHeight + 14 - room
+        local pitch = PANEL_ROW
+        if room > 0 and over > 0 and count > 0 then pitch = math.max(PANEL_ROW_TIGHT, PANEL_ROW - math.ceil(over / count)) end
         for _, row in ipairs(rows) do
             local shown = row.when == nil or row.when()
             for _, part in ipairs(row.parts) do
@@ -1151,7 +1221,7 @@ local function TextPanel(window)
                 end
             end
             if shown and row.pills then row.pills:SetSelected(row.selected and row.selected() or ns.Get(row.key)) end
-            if shown then y = y - PANEL_ROW end
+            if shown then y = y - pitch end
         end
         for kind, slider in pairs(sizes) do slider:Set(ns.Resource:TextSize(kind)) end
         shade.byAmount:SetChecked(ns.Get("prdByAmount") == true)
@@ -1159,6 +1229,7 @@ local function TextPanel(window)
         shade.queuedSpell:SetChecked(ns.Get("queuedSpell") == true)
         shade.highlight:SetChecked(ns.Get("prdHighlight") == true)
         shade:RefreshLevels()
+        shade:RefreshCost()
         local upright = ns.Get("prdVertical") == true
         shade.vertical:SetChecked(upright)
         shade.vertWidth:Set(ns.Get("prdVertWidth"))
@@ -1170,7 +1241,6 @@ local function TextPanel(window)
         shade.hideFlat:SetUsable(upright)
         fonts.pills.buttons[1].label:SetFontObject(ns.Style:SampleFont(ns.Get("font")))
         note:ClearAllPoints()
-        local noteHeight = math.max(22, note:GetStringHeight() or 24)
         note:SetPoint("LEFT", dialog, "TOPLEFT", 16, y - 2 - noteHeight / 2)
         dialog:SetHeight(math.ceil(-y + 2 + noteHeight + 14))
         local texture = ns.Style:BarTexture()
@@ -1205,11 +1275,11 @@ end
 -- Defaults leaves it as it is.
 -- Like the Health and power text panel, its shade leaves the footer clear.
 -- Made the first time it opens.
--- (rows: how many rows of choices there are, Key press glow's the ninth; the note goes under them.)
-local DETAIL = { width = 540, at = 110, row = 25, rows = 10, icon = 40, gap = 14, tray = { 38, 64 } }
+-- (rows: how many rows of choices there are, Key press glow's the ninth, Tooltips on icons' the tenth; the note goes under them.)
+local DETAIL = { width = 540, at = 110, row = 25, rows = 12, icon = 40, gap = 14, tray = { 38, 64 } }
 local DETAIL_TIMES = { 9, 15, 24, 40 } -- each preview icon's cooldown, in seconds, round and round
 local DETAIL_NOTE = "On your bars, and on Blizzard's icons with Apply this look to the Cooldown Manager on."
-    .. " Icons and Key press glow affect your bars only."
+    .. " Icons, Key press glow and tooltips affect your bars only."
 
 -- The preview: four icons in a row, each with a cooldown of the addon's
 -- own going round, its key on it as on your bars.
@@ -1417,6 +1487,27 @@ local function PressRow(window, dialog)
     return tick
 end
 
+-- Tooltips on icons (BarExtras.lua), in the row under: your bars' icons
+-- only, off until ticked, in a fight too unless In combat too beside it is
+-- unticked (greyed until the first is).
+local function TipsRow(window, dialog)
+    local tick = T:Check(dialog, "Tooltips on icons", function(self)
+        if ns.BarExtras then ns.BarExtras:SetTips(self:GetChecked()) else ns.Set("iconTips", self:GetChecked()) end
+        window:Refresh()
+    end)
+    window:Hint(tick, "Hovering an icon on your own bars shows its tooltip, like the game's, with its cooldown left."
+        .. " The icons still let clicks through.")
+    local fight = T:Check(dialog, "In combat too", function(self)
+        ns.Set("iconTipsCombat", self:GetChecked())
+        window:Refresh()
+    end)
+    window:Hint(fight, function()
+        if not ns.Get("iconTips") then return "Tick Tooltips on icons first." end
+        return "Shows the box in combat as well. Off, it only shows out of combat."
+    end)
+    return tick, fight
+end
+
 -- Totem time, beside it (IconAuras.lua, a player's idea): your bars' icons
 -- only, off until ticked; unticked, every totem's time goes at once.
 local function TotemRow(window, dialog)
@@ -1426,6 +1517,18 @@ local function TotemRow(window, dialog)
         window:Refresh()
     end)
     window:Hint(tick, "Totem icons on your Cooldowns and Utility bars show the totem's time left while it stands.")
+    return tick
+end
+
+-- Click a buff to cast it (BarExtras.lua, a player's idea), in a row of its
+-- own under Tooltips on icons: off until ticked.
+local function CastRow(window, dialog)
+    local tick = T:Check(dialog, "Click a buff to cast it", function(self)
+        if ns.BarExtras then ns.BarExtras:SetCasts(self:GetChecked()) else ns.Set("buffClickCast", self:GetChecked()) end
+        window:Refresh()
+    end)
+    window:Hint(tick, "Click a buff on your Buffs bars to cast it, like Inner Fire once it runs out. Your own spells only."
+        .. " Set up out of a fight.")
     return tick
 end
 
@@ -1625,6 +1728,11 @@ local function IconPanel(window)
     At(press, 16, 9, 2)
     local totem = TotemRow(window, dialog)
     At(totem, DETAIL.at + 140, 9, 2)
+    shade.tips, shade.tipsFight = TipsRow(window, dialog)
+    At(shade.tips, 16, 10, 2)
+    At(shade.tipsFight, DETAIL.at + 140, 10, 2)
+    shade.cast = CastRow(window, dialog)
+    At(shade.cast, 16, 11, 2)
     shade.swipeColour, shade.seeThrough, shade.size, shade.countdownColour = swipeColour, seeThrough, size, countdownColour
     shade.spot, shade.format, shade.edge, shade.edgeColour, shade.outline = spot, format, edge, edgeColour, outline
     shade.iconStyle, shade.press, shade.totem, shade.stacks = iconStyle, press, totem, stacks
@@ -1673,6 +1781,10 @@ local function IconPanel(window)
         shade.timeAll:Refresh()
         press:SetChecked(ns.Get("keyPressGlow"))
         totem:SetChecked(ns.Get("totemTime"))
+        shade.tips:SetChecked(ns.Get("iconTips"))
+        shade.tipsFight:SetChecked(ns.Get("iconTipsCombat"))
+        shade.cast:SetChecked(ns.Get("buffClickCast"))
+        shade.tipsFight:SetUsable(ns.Get("iconTips") == true)
         stacks:SetChecked(ns.Get("bigStacks"))
         local edgeOn = ns.Get("swipeEdge") == true
         edge:SetChecked(edgeOn)

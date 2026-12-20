@@ -721,14 +721,25 @@ local function Environment(keepCVars)
     _G.GetRealmName = function() return character.realm end
     _G.CustomAuraContainerSlotDefaultOptions = {}
     _G.issecretvalue = IsSecret
-    _G.UnitExists = function() return target end
-    _G.UnitCanAttack = function(a, b) assert(a == "player" and b == "target"); return Typed("boolean", hostile) end
+    -- Your focus (Focus: FocusThere, FocusHostile and FocusDead, each true,
+    -- false or SECRET), for a bar sitting by its nameplate. Every other unit
+    -- answers as your target does.
+    FocusThere, FocusHostile, FocusDead = false, true, false
+    _G.UnitExists = function(unit)
+        if unit == "focus" then return Typed("boolean", FocusThere) end
+        return target
+    end
+    _G.UnitCanAttack = function(a, b)
+        assert(a == "player" and (b == "target" or b == "focus"))
+        return Typed("boolean", b == "focus" and FocusHostile or b == "target" and hostile)
+    end
     -- Whether your target is dead (TargetDead: true, false or SECRET), which
     -- the DoTs band asks so it comes off a corpse rather than marking damage
     -- that will never land.
     TargetDead = false
     _G.UnitIsDeadOrGhost = function(unit)
         assert(type(unit) == "string" and unit ~= "", "a unit")
+        if unit == "focus" then return Typed("boolean", FocusDead) end
         return Typed("boolean", TargetDead)
     end
     -- Nameplates (NamePlates[unit] = the plate frame, as NamePlateGame makes
@@ -1239,7 +1250,7 @@ local function Load(saved, beforeLogin)
     local ns = {}
     _G.ForeverEnhancedCooldownManagerDB = saved
     for _, file in ipairs({ "Core.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "Ranks.lua", "Forms.lua", "Spells.lua", "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua",
-        "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua", "CastBarPage.lua", "ComboSetUp.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua",
+        "BarExtras.lua", "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua", "CastBarPage.lua", "ComboSetUp.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua",
         "MinimapButton.lua", "Notes.lua", "Debug.lua" }) do
         assert(loadfile(file))("ForeverEnhancedCooldownManager", ns)
     end
@@ -2972,7 +2983,7 @@ end)()
     end
     Equal(Cooldowns(1464, 8820, 11604, 11605, 1240193) .. " | " .. Cooldowns(17364) .. " | " .. Cooldowns(408521, 1239242, 1239243) .. " | "
         .. Cooldowns(437009) .. " | " .. Cooldowns(1238299, 1238300, 1326047),
-        "15,15,15,15,15 | 8 | 12,12,12 | 30 | nil,nil,nil", "Slam 15, Stormstrike 8 (build 70959), Riptide 12, Totemic Call 30; Lava Burst gone")
+        "15,15,15,15,15 | 8 | 8,8,8 | 30 | nil,nil,nil", "Slam 15, Stormstrike 8 (build 70959), Riptide 8 (build 71542), Totemic Call 30; Lava Burst gone")
     -- Build 70790: talents only a class's tree holds (no SkillLineAbility row)
     -- are read from the tree, so their procs can be found for the Buffs and
     -- Debuffs bars, each for its own class. One with nothing of its own (Boot
@@ -6558,7 +6569,7 @@ end)()
 ;(function()
     -- Every file the bars need, with the pulse (the sounds' files, and the procs).
     local FILES = { "Core.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "Ranks.lua", "Forms.lua", "Spells.lua",
-        "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "Pulse.lua", "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua",
+        "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "BarExtras.lua", "Pulse.lua", "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua",
         "CastBarPage.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
     local CHIME, BELL, GOLD, TRILL, JACKPOT = 7466072, 7466126, 7467072, 7466945, 7466955
     -- The IDs the mock game gave, mirrored from its calls, and those still registered.
@@ -6927,7 +6938,7 @@ end)()
 -- default; only on a Buffs bar, for an entry that can play a sound.
 ;(function()
     local FILES = { "Core.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "Ranks.lua", "Forms.lua", "Spells.lua",
-        "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "Pulse.lua", "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua",
+        "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "BarExtras.lua", "Pulse.lua", "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua",
         "CastBarPage.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
     -- Each sound the addon played itself (its kit), and your buffs by spell
     -- ID: { yours, its aura instance }, as the game would answer out of a
@@ -7105,7 +7116,7 @@ end)()
 -- never for another player's, never late. Taken off the bar: forgotten.
 ;(function()
     local FILES = { "Core.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "Ranks.lua", "Forms.lua", "Spells.lua",
-        "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "Pulse.lua", "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua",
+        "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "BarExtras.lua", "Pulse.lua", "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua",
         "CastBarPage.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
     local rung, on = {}, {}
     local function Start()
@@ -7979,6 +7990,131 @@ end)()
     ns.Style:ApplyDetails()
     Equal(Rules(), "cleared", "second time over the first: left plain")
     _G.C_StringUtil, _G.Enum.NumericRuleFormatRounding, Proto.GetCountdownAbbrevThreshold = util, enum, read
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- Glow my action bars: a buff's spell's buttons glow while it's up ------------------------------------
+-- (A player's idea, 19 Dec 2026.) Typed buff by buff in its box on a Buffs
+-- page. Every Buffs bar icon (fixed slot's and packed group's) gets a holder
+-- of the addon's own as it's made, ignoring the bar's opacity; out of a
+-- fight its glows are placed over the buttons holding the spell, found from
+-- your action bars as read (any key or none), so they show only while the
+-- game shows the icon (the buff is up), in a fight too. The buttons are only
+-- anchored to, never touched.
+
+;(function()
+    Fresh()
+    local name0 = C_Spell.GetSpellName
+    C_Spell.GetSpellName = function(id) if id == 5176 then return "Wrath" end return name0(id) end
+    -- Wrath on the main bar's third button and the bottom left bar's first.
+    actionSlots[3], actionSlots[61] = { "spell", 5176 }, { "spell", 5176 }
+    local main, side = New("Button"), New("Button")
+    _G.ActionButton3, _G.MultiBarBottomLeftButton1 = main, side
+    local ns = Load({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local B, K = ns.Bars, ns.Keybinds
+    for _, name in ipairs({ "Thorns", "Clearcasting" }) do B:SetAura("buff", name, true) end
+    B:SetAura("debuff", "Moonfire", true)
+    local bar = B:Get("buff")
+    local function Index(name)
+        for i = 1, ns.BUFF_SLOTS do if bar.names[i] == name then return i end end
+    end
+    -- Each icon's shown glows: where each sits (m: the main bar's button, s:
+    -- the side bar's), for the entry's packed icons (the game makes ten for
+    -- a group and shows one: every one has the same glows, so the shown one
+    -- has them), each icon's the same or "differ".
+    local function Glows(name)
+        local seen
+        for _, parts in ipairs(bar.groupParts) do
+            if parts.index == Index(name) and parts.cast then
+                local out = {}
+                for _, piece in ipairs(parts.cast.pieces) do
+                    if S[piece].shown then
+                        local at = S[piece].points[1]
+                        out[#out + 1] = (at[2] == main and "m" or at[2] == side and "s" or "?") .. at[4] .. "," .. at[5]
+                    end
+                end
+                local text = table.concat(out, " ")
+                if seen and seen ~= text then return "differ" end
+                seen = text
+            end
+        end
+        return seen or ""
+    end
+    local function Group(name)
+        for _, parts in ipairs(bar.groupParts) do
+            if parts.index == Index(name) then return parts end
+        end
+    end
+    -- Every packed and fixed icon on the Buffs bar has a holder, none on the Debuffs bar.
+    local holders, debuffHolders = 0, 0
+    for _, parts in ipairs(bar.groupParts) do if parts.cast then holders = holders + 1 end end
+    for i = 1, ns.BUFF_SLOTS do if bar.holders[i].slot and bar.holders[i].slot.cast then holders = holders + 1 end end
+    for _, parts in ipairs(B:Get("debuff").groupParts) do if parts.cast then debuffHolders = debuffHolders + 1 end end
+    local holder = Group("Thorns").cast
+    Equal(table.concat({ tostring(holders > ns.BUFF_SLOTS), debuffHolders, tostring(Last(holder, "SetIgnoreParentAlpha")),
+        tostring(S[holder].parent == Group("Thorns").button), #holder.pieces, tostring(K.read) }, " "), "true 0 true true 0 nil",
+        "a holder in every Buffs bar icon (none on the Debuffs bar), its bar's opacity ignored, no glows yet, your bars not read")
+    -- Off by default; not on a Debuffs bar.
+    Equal(tostring(B:CastGlow("buff", "Thorns")) .. " " .. tostring((B:SetCastGlow("debuff", "Moonfire", "Wrath"))),
+        "nil false", "nothing kept at first; a Debuffs bar can't")
+    -- Typed: kept, your bars read, a glow over each button holding Wrath.
+    local ok, kept = B:SetCastGlow("buff", "Thorns", "  Wrath ")
+    Equal(tostring(ok) .. " " .. tostring(kept) .. " " .. tostring(ns.CastGlows("buff").Thorns) .. " " .. tostring(K.read) .. " | "
+        .. Glows("Thorns") .. " | " .. Glows("Clearcasting"), "true Wrath Wrath true | s-2,2 m-2,2 | ",
+        "Wrath typed for Thorns: kept, your bars read, a glow over both buttons holding it; Clearcasting none")
+    local piece = holder.pieces[1]
+    Equal(tostring(Last(piece, "SetFrameStrata")) .. " " .. tostring(Last(piece, "EnableMouse")) .. " " .. #S[piece].points,
+        "HIGH false 2", "each glow over the bars, taking no mouse, round its button by two corners")
+    -- Seen only while the game shows the icon: the buff up.
+    local button = Group("Thorns").button
+    button:Hide()
+    local down = tostring(InSight(piece))
+    button:Show()
+    Equal(down .. " " .. tostring(InSight(piece)), "false true", "hidden with the game's icon (buff down), shown with it (buff up)")
+    -- The buttons themselves never touched.
+    Equal(tostring(next(S[main].last)) .. " " .. #S[main].points .. " " .. tostring(next(S[main].scripts)),
+        "nil 0 nil", "the bar button: nothing set on it, no anchor, no script")
+    -- In a fight nothing is placed; once it's over, your bars as they are then.
+    lockdown = true
+    actionSlots[61] = nil
+    ns.BuffBar:CastGlows(bar)
+    local fighting = Glows("Thorns") .. " " .. tostring(bar.castPending)
+    lockdown = false
+    Fire("ACTIONBAR_SLOT_CHANGED")
+    timers[#timers]()
+    Equal(fighting .. " | " .. Glows("Thorns") .. " " .. tostring(bar.castPending), "s-2,2 m-2,2 true | m-2,2 nil",
+        "in a fight: left as placed; after it, read again: the side bar's button no longer holds it, so no glow there")
+    -- A button not in sight gets none.
+    rawset(main, "IsVisible", function() return false end)
+    ns.BuffBar:CastGlows(bar)
+    local hidden = Glows("Thorns")
+    rawset(main, "IsVisible", nil)
+    ns.BuffBar:CastGlows(bar)
+    Equal("[" .. hidden .. "] " .. Glows("Thorns"), "[] m-2,2", "a button not in sight: no glow; in sight again: its glow")
+    -- Only show missing: no icon while it's up, so none; Only when missing the same.
+    B:SetOption("buff", "onlyMissing", true)
+    local missing = Glows("Thorns") .. " " .. tostring(B:CastGlowUsable("buff", "Thorns"))
+    B:SetOption("buff", "onlyMissing", false)
+    Equal(missing .. " | " .. Glows("Thorns"), " false | m-2,2", "Only show missing: none, and greyed; unticked: back")
+    -- Over a reload: kept.
+    local saved = ForeverEnhancedCooldownManagerDB
+    Fresh()
+    C_Spell.GetSpellName = function(id) if id == 5176 then return "Wrath" end return name0(id) end
+    actionSlots[3] = { "spell", 5176 }
+    _G.ActionButton3 = main
+    ns = Load(saved)
+    B, bar = ns.Bars, ns.Bars:Get("buff")
+    Equal(tostring(B:CastGlow("buff", "Thorns")) .. " " .. Glows("Thorns"), "Wrath m-2,2", "after a reload: kept, its glow back")
+    -- Emptied: cleared, its glows gone.
+    local cleared = tostring((B:SetCastGlow("buff", "Thorns", "")))
+    Equal(cleared .. " " .. tostring(B:CastGlow("buff", "Thorns")) .. " [" .. Glows("Thorns") .. "] " .. tostring(ns.ProfileLists().castGlow),
+        "true nil [] nil", "emptied: cleared, its glows gone, nothing left in the profile")
+    -- An ID the game doesn't know, or a name too long: turned away, saying why.
+    local _, why = B:SetCastGlow("buff", "Thorns", "999999")
+    local _, long = B:SetCastGlow("buff", "Thorns", ("x"):rep(61))
+    Equal(why .. " | " .. long, "No spell has ID 999999. | Type a spell's name, like Overpower.", "a bad ID or name turned away")
+    _G.ActionButton3, _G.MultiBarBottomLeftButton1 = nil, nil
+    C_Spell.GetSpellName = name0
     Equal(#printed, 0, "no errors")
 end)()
 

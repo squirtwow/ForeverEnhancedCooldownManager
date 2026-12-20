@@ -682,6 +682,32 @@ end
 -- same glow inside a slot's icon over a spell's.
 F.ActiveGlow = ActiveGlow
 
+-- Glow my action bars (a player's idea, 19 Dec 2026): a Buffs bar entry
+-- whose spell's buttons on your action bars glow while it's up. The game
+-- keeps your buffs secret in a fight, so nothing here asks whether it's up:
+-- the glows hang in a holder inside the game's own icon for the entry, which
+-- the game shows only while the buff is on you, so they show and go with it,
+-- in a fight too. Each glow is a frame of the addon's own drawn over a bar
+-- button (anchored to it, never set on it), placed out of a fight only
+-- (F:CastGlows). The holder ignores the bar's own opacity, so a Buffs bar
+-- faded or hidden out of combat still lights your buttons.
+local CAST_MOST = 6 -- glows for one buff at most (the buttons holding its spell)
+local CAST_EDGE = 3
+local CAST_OUT = 2 -- how far past the button's edge each glow sits
+local function CastHolder(button)
+    local made, holder = pcall(function()
+        local frame = CreateFrame("Frame", nil, button)
+        frame:SetSize(1, 1)
+        frame:SetPoint("CENTER")
+        frame:EnableMouse(false)
+        if frame.SetIgnoreParentAlpha then frame:SetIgnoreParentAlpha(true) end
+        return frame
+    end)
+    if not made then return nil end
+    holder.pieces = {}
+    return holder
+end
+
 -- Runs once per icon, before the client restricts it in combat. Everything
 -- supplied to the icon must be a descendant of its button. A packed icon
 -- carries its own border and shadow; a fixed one's holder has them. A
@@ -719,6 +745,9 @@ local function Look(button, size, showTimer, decorate, counts, look, active, hig
         parts.keyText = Style:KeyText(top)
     end
     if active then parts.active = ActiveGlow(button, top) end
+    -- A Buffs bar's icon: a holder of the addon's own for its glows on your
+    -- action bars (F:CastGlows), made now with the rest.
+    if buff then parts.cast = CastHolder(button) end
     if decorate then
         -- Made now: the container's icons only take art as they're made.
         parts.decor = Style:Decor(button, button, 0, true)
@@ -1365,6 +1394,7 @@ function F:Create(bar)
     bar.tickPaces, bar.tickShows, bar.groupTicks, bar.looks, bar.bare = {}, {}, {}, {}, {}
     bar.warns, bar.appliedWarns, bar.actives, bar.dims, bar.trinkets = {}, {}, {}, {}, {}
     bar.times = {} -- Colour by time left: each entry's colours, as kept (F:Layout)
+    bar.castGlows = {} -- Glow my action bars: each entry's spell, as kept (F:Layout)
     for i = 1, ns.BUFF_SLOTS do
         local holder = CreateFrame("Frame", nil, bar)
         holder:EnableMouse(false)
@@ -1816,6 +1846,8 @@ function F:Layout(bar, data)
     local fit = packed and BASE or size
     local fitHigh = ns.IconHeight(data, BASE)
     local weapons = ns.BAR_KIND[bar.key] == "buff"
+    -- Glow my action bars: a Buffs bar's own (F:CastGlows).
+    local casts = weapons and ns.CastGlows(bar.key) or {}
     -- Others only, on a hand entry: every named weapon enchant on the bar,
     -- which that entry leaves to its own (one table, filled as the bar is read),
     -- and your class's own enchants, on the bar or not (OWN_ENCHANTS).
@@ -1836,6 +1868,7 @@ function F:Layout(bar, data)
         local ids, entry, picked, glow, yours, only = {}, nil, nil, false, {}, false
         local active = false -- (any of yours in it ticked Glow while active)
         local dim = false -- (any of yours in it ticked Dim until Warn at)
+        local cast -- (the first of yours with a spell to glow on your action bars)
         -- A trinket's entry (Spells.lua): its spot stays with no buff to
         -- watch (no trinket there, or one whose use buffs no one), missing.
         local trinket = nil
@@ -1852,6 +1885,7 @@ function F:Layout(bar, data)
                 only = only or flags[name] == true
                 active = active or actives[name] == true
                 dim = dim or dims[name] == true
+                cast = cast or casts[name]
                 yours[#yours + 1] = name
                 for _, id in ipairs(found.ids) do ids[id] = true end
                 if found.trinket then trinket = trinket or found.worn or {} end
@@ -1923,6 +1957,8 @@ function F:Layout(bar, data)
             -- Glow while active: not on an icon shown only while it's missing
             -- (none while it's up), nor a weapon enchant's own spot.
             bar.actives[count] = active and not (only or self:OnlyMissing(data) or bar.imbues[count]) or nil
+            -- Glow my action bars: the same way.
+            bar.castGlows[count] = cast and not (only or self:OnlyMissing(data) or bar.imbues[count]) and cast or nil
             -- Warn at: the first of yours with one, unless it shows only
             -- while it's missing (it has no icon while it's up).
             -- And Colour by time left the same way: the first of yours with
@@ -1945,7 +1981,7 @@ function F:Layout(bar, data)
         bar.slotIDs[i], bar.names[i], bar.tickPaces[i], bar.tickShows[i], bar.only[i] = nil, nil, nil, nil, nil
         bar.looks[i], bar.holders[i].look, bar.warns[i], bar.holders[i].ownSize = nil, nil, nil, nil
         bar.imbues[i], bar.bare[i], bar.actives[i], bar.dims[i], bar.trinkets[i] = nil, nil, nil, nil, nil
-        bar.times[i] = nil
+        bar.times[i], bar.castGlows[i] = nil, nil
     end
     for _, parts in ipairs(bar.groupParts) do
         -- (Turned away in a battleground: that packed icon is left as it is, as in Fit.)
@@ -1981,6 +2017,7 @@ function F:Layout(bar, data)
     self:UpdateTarget(bar)
     self:LowTime(bar)
     self:PaintEnchants(bar)
+    self:CastGlows(bar)
 end
 
 local function Signature(ids)
@@ -2616,6 +2653,105 @@ function F:Actives(bar)
     local packedWidth = math.max(width, math.min(ns.EDGE_WIDTH, 1 / (bar.appliedScale or 1)))
     for _, parts in ipairs(bar.groupParts) do
         Lit(parts.active, parts.index ~= nil and bar.actives[parts.index] == true, BASE, looping, spread, packedWidth, parts.high)
+    end
+end
+
+-- Glow my action bars: whether any Buffs bar you have has a buff set to
+-- glow your action bars (Keybinds.lua reads your bars for it then).
+function F:CastGlowsWanted()
+    for _, key in ipairs(ns.BAR_KEYS) do
+        if ns.BAR_KIND[key] == "buff" and next(ns.CastGlows(key)) ~= nil then return true end
+    end
+    return false
+end
+
+-- One glow over a bar button: a frame of the addon's own in the holder
+-- (made the first time it's needed), a gold edge round the button, a touch
+-- past it, above the bars. Nil if the game won't make it.
+local function CastPiece(holder, i)
+    local piece = holder.pieces[i]
+    if piece then return piece end
+    local made, frame = pcall(function()
+        local glow = CreateFrame("Frame", nil, holder)
+        glow:SetFrameStrata("HIGH")
+        glow:EnableMouse(false)
+        local edge, strips = ns.NewEdge(glow)
+        ns.EdgeWidth(strips, CAST_EDGE)
+        edge:Show()
+        return glow
+    end)
+    if not made then return nil end
+    holder.pieces[i] = frame
+    return frame
+end
+
+-- A holder's glows over the buttons holding a spell now (none: all hidden).
+-- A button not in sight (a side bar turned off) gets none.
+local function PaintCast(holder, buttons)
+    if not holder then return end
+    local shown = 0
+    for _, button in ipairs(buttons) do
+        if shown >= CAST_MOST then break end
+        local seen, visible = pcall(button.IsVisible, button)
+        local piece = seen and visible == true and CastPiece(holder, shown + 1)
+        if piece then
+            local placed = pcall(function()
+                piece:ClearAllPoints()
+                piece:SetPoint("TOPLEFT", button, "TOPLEFT", -CAST_OUT, CAST_OUT)
+                piece:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", CAST_OUT, -CAST_OUT)
+            end)
+            if placed then
+                shown = shown + 1
+                piece:Show()
+            end
+        end
+    end
+    for i = shown + 1, #holder.pieces do holder.pieces[i]:Hide() end
+end
+
+-- Each entry's glows on your action bars placed over the buttons holding its
+-- spell now, in its fixed spot's icon and its packed icon (whichever the
+-- game shows). Out of a fight only: one changed in a fight (your bars, the
+-- page your main bar shows) waits for it to end. With your bars off or this
+-- bar taken out, none.
+function F:CastGlows(bar)
+    if not (bar and bar.holders and bar.castGlows and ns.BAR_KIND[bar.key] == "buff") then return end
+    if InCombatLockdown() then
+        bar.castPending = true
+        return
+    end
+    bar.castPending = nil
+    local keys, wanted = ns.Keybinds, nil
+    local on = ns.Bars:Enabled() and ns.HasBar(bar.key) and not (ns.Layout and ns.Layout:IsHidden(bar.key))
+    if on and next(bar.castGlows) ~= nil then
+        wanted = true
+        -- Your bars not read yet (nothing else wanted them): read them now,
+        -- and this comes back once they are (Keybinds.lua K:Update).
+        if keys and not keys.read and not self.reading and self:CastGlowsWanted() then
+            self.reading = true
+            keys:Update()
+            self.reading = nil
+            return
+        end
+    end
+    local function Buttons(i)
+        local spell = wanted and bar.castGlows[i]
+        return spell and keys and keys:ButtonsHolding(spell) or {}
+    end
+    for i = 1, ns.BUFF_SLOTS do
+        local holder = bar.holders[i]
+        for _, parts in ipairs(holder.slots or {}) do PaintCast(parts.cast, Buttons(i)) end
+    end
+    for _, parts in ipairs(bar.groupParts) do PaintCast(parts.cast, parts.index and Buttons(parts.index) or {}) end
+end
+
+-- Every Buffs bar's (Keybinds.lua: your action bars read again, or the
+-- main bar on another page).
+function F:CastGlowsAll()
+    local B = ns.Bars
+    for _, key in ipairs(ns.ALL_BAR_KEYS) do
+        local bar = B and B:Get(key)
+        if bar and ns.BAR_KIND[key] == "buff" then self:CastGlows(bar) end
     end
 end
 

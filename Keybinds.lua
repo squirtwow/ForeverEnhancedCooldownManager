@@ -60,9 +60,11 @@ local function Clear(map)
     wipe(map.buttons)
 end
 
--- Whether anything wants the keys read: Keybinds on icons, or Key press glow.
+-- Whether anything wants the keys read: Keybinds on icons, or Key press glow,
+-- or (your bars only) a buff set to glow your action bars (Buffs.lua).
 local function Wanted()
     return ns.Get("keybinds") == true or ns.Get("keyPressGlow") == true
+        or ns.BuffBar ~= nil and ns.BuffBar:CastGlowsWanted()
 end
 
 -- Every value from the game passes through one of these before it is
@@ -326,6 +328,8 @@ end
 
 local function Push()
     if ns.Bars then ns.Bars:ShowKeys() end
+    -- Glow my action bars: each buff's glows over the buttons holding its spell now.
+    if ns.BuffBar then ns.BuffBar:CastGlowsAll() end
     if ns.Skin then ns.Skin:ShowKeys() end
     -- And the Layout page's drawing of your bars, while it's open.
     local page = ns.window and ns.window.pages and ns.window.pages.layout
@@ -345,7 +349,7 @@ function K:Update()
         Clear(byName)
         wipe(merged)
         pressing = false
-        self.pending = nil
+        self.pending, self.read = nil, nil
         Push()
         return
     end
@@ -362,6 +366,7 @@ function K:Update()
     end
     self.pending = nil
     Scan()
+    self.read = true -- (what each slot holds is known now: K:ButtonsHolding)
     Resolve()
     Push()
 end
@@ -461,6 +466,39 @@ function K:ButtonsForEntry(entry)
         return list or nil
     end
     return nil
+end
+
+-- Glow my action bars (Buffs.lua): every bar button holding a spell, by its
+-- name, now: the main bar at the page its keys press, the side bars, and a
+-- bar addon's buttons (each asked which slot it holds), a key bound to it or
+-- not. From what was read out of combat; a button is only ever found by
+-- name, never touched. A list of its own each time.
+local function Holds(slot, name)
+    local action = slot and actions[slot]
+    return action ~= nil and type(action.name) == "string" and action.name:lower() == name
+end
+function K:ButtonsHolding(name)
+    local list = {}
+    if type(name) ~= "string" or name == "" or next(actions) == nil then return list end
+    name = name:lower()
+    local page = MainPage() or 1
+    for i = 1, BUTTONS do
+        if Holds((page - 1) * BUTTONS + i, name) then list[#list + 1] = Button(MAIN[2] .. i) end
+        for _, bar in ipairs(BARS) do
+            if Holds(bar[3] + i - 1, name) then list[#list + 1] = Button(bar[2] .. i) end
+        end
+    end
+    for id = 1, OWN_BUTTONS do
+        local button = _G["BT4Button" .. id]
+        if type(button) == "table" and Holds(SlotOf(button), name) then list[#list + 1] = button end
+    end
+    local other = _G.Dominos and _G.Dominos.ActionButtons and _G.Dominos.ActionButtons.buttons
+    if type(other) == "table" then
+        for button in pairs(other) do
+            if type(button) == "table" and Holds(SlotOf(button), name) then list[#list + 1] = button end
+        end
+    end
+    return list
 end
 
 -- The key for a spell ID, as Blizzard's icons give it (their base spell):

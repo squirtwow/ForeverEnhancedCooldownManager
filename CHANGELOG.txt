@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.14.0
+
+### Added
+- Show when: the display's health bar can show only under a percent, and the power bar under or over one.
+- Show spell cost: one cast of a spell you pick shows at the end of your power bar, with a mark for each cast after it.
+- Show in full on mouseover: a bar faded or hidden out of combat shows in full while your mouse is over its spot.
+- Tooltips on icons: hover an icon on your bars for its tooltip, like the game's, with its cooldown left.
+- Buffs or Debuffs bars can follow your cursor.
+- A Cooldowns or Utility bar can sit by your focus's nameplate as a kick bar.
+- Buffs can make your action bar buttons glow while they're up.
+- In combat: a bar can fade or hide in a fight. In its Hide when.
+- Click a buff to cast it: click a buff on your Buffs bars to cast it, like Inner Fire once it runs out.
+
+### Fixed
+- Riptide's 8 sec and Spearing Strike's 15 sec cooldowns from Forever's latest update.
+- A talent your current spec doesn't have, like Preparation after a dual spec swap, no longer shows on your bars.
+- Swap with my form's Editing tip now says the bar keeps your pick until you close the window.
+
 ## 1.13.3
 
 ### Added

@@ -88,6 +88,12 @@ ns.DEFAULTS = {
     prdHigh2 = true, prdHigh2At = 50, prdHigh2Colour = "orange", prdHigh2ColourCustom = "", prdHigh2Glow = false,
     prdHigh3 = true, prdHigh3At = 25, prdHigh3Colour = "red", prdHigh3ColourCustom = "", prdHigh3Glow = false,
     prdHighFull = true, -- at full the bar shows its own colour again (Squirt, 10 Dec 2026: a full rogue stays yellow)
+    -- Show spell cost (a player's idea, 18 Dec 2026; ResourceExtras.lua): one
+    -- cast of the spell named shaded at the end of the bar it's paid from,
+    -- and a mark at each further cast, so the pieces left are the casts left.
+    prdCost = false,
+    prdCostSpell = "", -- the spell, by name or ID
+
     prdHealth = "default", -- its bars' colours: Blizzard's, or a bar colour
     prdPower = "default",
     prdEnergyColour = "default", -- a druid's power bar in cat form, or prdPower's colour (a player's idea)
@@ -310,6 +316,16 @@ ns.DEFAULTS = {
     keybindPosition = "BOTTOM", -- where on the icon: BOTTOM, TOPLEFT, TOP or TOPRIGHT
     keybindSize = 100, -- its size, as a share of the automatic size that follows the icon
     keyPressGlow = false, -- a gold border on a Cooldowns/Utility icon while you hold the key that casts it (Bars.lua, Icon details)
+    -- Tooltips on icons (Icon details): hovering an icon on your own bars
+    -- shows the addon's own small box with the game's tooltip text (rank,
+    -- mana, range, cast time, what it does) and its cooldown left; in a
+    -- fight too unless the second tick is off, as the game's own tooltips
+    -- show there (the user's ask, 20 Dec) (BarExtras.lua).
+    iconTips = false,
+    iconTipsCombat = true,
+    -- Click a buff to cast it (Icon details, a player's idea): the game's own
+    -- spell buttons over your Buffs bars' spots, placed out of a fight (BarExtras.lua).
+    buffClickCast = false,
     totemTime = false, -- a totem's icon on a Cooldowns/Utility bar shows its totem's time while it stands (IconAuras.lua, Icon details)
     anyStance = false, -- Overpower lit after a dodge in any stance, not just Battle Stance (Bars.lua; a player's idea, 23 Nov 2026)
     layoutPreview = true, -- the Layout page draws your icons with the Look page's border, shadow and keybinds
@@ -883,7 +899,18 @@ ns.SHARE_BAR_FIELDS = { "size", "heightPct", "spacing", "perRow", "whenReady", "
     "showMissing", "onlyMissing", "greyedNoTarget", "showNames", "showTimer", "showAuras", "showGCD", "selfDebuffs", "grow", "wrap", "point",
     "x", "y", "tickAt", "tickSize", "tickColour", "tickFrom", "tickEdge", "tickCustom", "glowProcs", "onlyShort",
     "keepColour", "hidePet", "hideOutside", "missingColour", "debuffKeys", "anyCaster", "closeGaps",
-    "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideForms", "hideNoTarget", "hideNoEnemy", "hideRange", "hideMatch" }
+    "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideForms", "hideNoTarget", "hideNoEnemy", "hideRange", "hideMatch",
+    "mouseover", "followCursor", "followX", "followY", "focusPlate", "focusSide", "focusX", "focusY", "combatMode" }
+-- Show in full on mouseover (BarExtras.lua): a bar faded or hidden out of
+-- combat shows in full while your mouse is over its spot. Follow my cursor
+-- (a Buffs or Debuffs bar's): the bar sits by your cursor, this far from
+-- it. By my focus's nameplate (a Cooldowns or Utility bar's): beside your
+-- focus's nameplate on the side picked, this far off, and only while you
+-- have a focus you can attack. min, max, default.
+ns.FOLLOW_X, ns.FOLLOW_Y = { -200, 200, 0 }, { -200, 200, -40 }
+ns.FOCUS_OFFSET = { -100, 100, 0 }
+ns.FOCUS_SIDES = { "above", "below", "left", "right" }
+ns.FOCUS_SIDE_NAMES = { above = "Above", below = "Below", left = "Left", right = "Right" }
 -- Out of combat a bar shows, fades or hides; it comes back in full in combat,
 -- with an enemy targeted, while unlocked, or in Edit Mode.
 ns.OUT_OF_COMBAT = { "show", "fade", "hide" }
@@ -1260,7 +1287,7 @@ local function RenameSpells(profile)
     -- entry, Hide with my pet, Only in instances, Mine only).
     for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "missingPicks", "glowMissing",
         "countTicks", "onlyWhenMissing", "glowActive", "handOthers", "dimUntilWarn", "hideWithPet", "onlyInInstances", "cooldownOnly",
-        "mineOnly" }) do
+        "mineOnly", "castGlow" }) do
         for _, set in pairs(type(profile[field]) == "table" and profile[field] or {}) do
             if type(set) == "table" then RenameSet(set) end
         end
@@ -1392,6 +1419,60 @@ local function RepairSounds(profile)
             profile[field] = next(kept) ~= nil and kept or nil
         end
     end
+end
+
+-- Glow my action bars (a player's idea, 19 Dec 2026; Buffs.lua): a buff on
+-- a Buffs bar whose spell's buttons on your action bars glow while it's up,
+-- kept by bar and entry as the spell's name (profile.castGlow[key][name] =
+-- "Overpower"), only once one is typed. Only a Buffs bar's (an extra or a
+-- Pet Buffs bar's too), only names on its lists, each a name of up to
+-- CAST_GLOW_LONGEST letters. Not carried in share strings: whose buttons
+-- glow is your own action bars'.
+ns.CAST_GLOW_LONGEST = 60
+function ns.CastGlowValue(spell)
+    return type(spell) == "string" and spell ~= "" and #spell <= ns.CAST_GLOW_LONGEST and not spell:find("^%s")
+        and not spell:find("%s$")
+end
+local function RepairCastGlows(profile)
+    if profile.castGlow == nil then return end
+    local sets, kept = type(profile.castGlow) == "table" and profile.castGlow or {}, {}
+    for key, set in pairs(sets) do
+        if ns.BAR_KIND[key] == "buff" and Present(profile, key) and type(set) == "table" then
+            local listed, own = BarNames(profile, key), {}
+            for name, spell in pairs(set) do
+                if listed[name] and ns.CastGlowValue(spell) then own[name] = spell end
+            end
+            if next(own) ~= nil then kept[key] = own end
+        end
+    end
+    profile.castGlow = next(kept) ~= nil and kept or nil
+end
+
+-- A Buffs bar's buffs that glow your action bars (name -> spell's name), to
+-- read: none kept gives an empty table of its own.
+function ns.CastGlows(key)
+    local sets = ns.ProfileLists().castGlow
+    local set = type(sets) == "table" and sets[key]
+    return type(set) == "table" and set or {}
+end
+
+-- Sets (or with nil, clears) a buff's spell to glow on your action bars.
+-- True when it changed.
+function ns.SetCastGlow(key, name, spell)
+    local store = ns.ProfileLists()
+    if not (ns.BAR_KIND[key] == "buff" and Present(store, key)) or type(name) ~= "string"
+        or (spell ~= nil and not ns.CastGlowValue(spell)) then
+        return false
+    end
+    if ns.CastGlows(key)[name] == spell then return false end
+    if spell ~= nil and type(store.castGlow) ~= "table" then store.castGlow = {} end
+    local sets = store.castGlow
+    if type(sets) ~= "table" then return false end
+    if type(sets[key]) ~= "table" then sets[key] = {} end
+    sets[key][name] = spell
+    if next(sets[key]) == nil then sets[key] = nil end
+    if next(sets) == nil then store.castGlow = nil end
+    return true
 end
 
 -- An icon's own size (settings per spell): a whole percent of its bar's
@@ -1557,6 +1638,7 @@ local function Lists(profile)
     RepairWarns(profile)
     RepairTimes(profile)
     RepairSounds(profile)
+    RepairCastGlows(profile)
     RepairSizes(profile)
     RepairTraps(profile)
     RepairCooldownOnly(profile)
@@ -2717,11 +2799,11 @@ function ns.RemoveBar(key)
     end
     for _, field in ipairs({ "joins", "missingPicks", "glowMissing", "countTicks", "onlyWhenMissing", "glowActive", "handOthers", "warnAt",
         "iconSize", "dimUntilWarn", "lastTrap", "auraSound", "endSound", "hideWithPet", "onlyInInstances", "timeColours", "cooldownOnly",
-        "mineOnly" }) do
+        "mineOnly", "castGlow" }) do
         local sets = store[field]
         if type(sets) == "table" then sets[key] = nil end
     end
-    for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "cooldownOnly" }) do
+    for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "cooldownOnly", "castGlow" }) do
         if type(store[field]) == "table" and next(store[field]) == nil then store[field] = nil end
     end
     for _, name in ipairs(names) do ns.ForgetSpellLook(name) end
@@ -3000,8 +3082,8 @@ local function Duplicate(from)
     -- And each warned entry's seconds (Warn at N seconds left), each icon's
     -- own size, each trap ticked Show the trap I last laid, each entry's
     -- sound (Play a sound, Sound when the buff ends) and each icon ticked
-    -- Cooldown only (Lists checks them).
-    for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "cooldownOnly" }) do
+    -- Cooldown only (Lists checks them), and each buff's Glow my action bars.
+    for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "cooldownOnly", "castGlow" }) do
         if type(from[field]) == "table" then
             profile[field] = {}
             for key, set in pairs(from[field]) do
@@ -3899,6 +3981,48 @@ function ns.TalentTrees()
     return trees
 end
 
+-- Your class's talents that teach a spell, by the spell's name: true where
+-- your active spec has a point in it, false where it hasn't; nil while the
+-- talents can't be read. (terninn, 18 Dec 2026: Preparation stayed on the
+-- bar in the spec without it.) Read as the talent window reads them.
+function ns.TalentSpells()
+    local traits = C_Traits
+    local config = type(traits) == "table" and TalentConfig()
+    if not config then return nil end
+    local ok, info = pcall(traits.GetConfigInfo, config)
+    local treeIDs = ok and Plain(info) and type(info) == "table" and info.treeIDs
+    local tree = Plain(treeIDs) and type(treeIDs) == "table" and Number(true, treeIDs[1])
+    if not tree then return nil end
+    local got, nodes = pcall(traits.GetTreeNodes, tree)
+    if not (got and Plain(nodes) and type(nodes) == "table") then return nil end
+    local names, any = {}, false
+    for _, nodeID in ipairs(nodes) do
+        local id = Number(true, nodeID)
+        local read, node = false, nil
+        if id then read, node = pcall(traits.GetNodeInfo, config, id) end
+        if read and Plain(node) and type(node) == "table" then
+            local active = Plain(node.activeEntry) and type(node.activeEntry) == "table" and node.activeEntry
+            local entry = active and Number(true, active.entryID)
+            if not entry and Plain(node.entryIDs) and type(node.entryIDs) == "table" then entry = Number(true, node.entryIDs[1]) end
+            local has, about = false, nil
+            if entry then has, about = pcall(traits.GetEntryInfo, config, entry) end
+            local definition = has and Plain(about) and type(about) == "table" and Number(true, about.definitionID)
+            local found, spec = false, nil
+            if definition then found, spec = pcall(traits.GetDefinitionInfo, definition) end
+            local spell = found and Plain(spec) and type(spec) == "table" and Number(true, spec.spellID)
+            local named, name = false, nil
+            if spell and C_Spell and C_Spell.GetSpellName then named, name = pcall(C_Spell.GetSpellName, spell) end
+            if named and Plain(name) and type(name) == "string" and name ~= "" then
+                local ranks = (Number(true, node.ranksPurchased) or 0) + (Number(true, node.activeRank) or 0)
+                names[name] = names[name] == true or ranks > 0
+                any = true
+            end
+        end
+    end
+    if not any then return nil end
+    return names
+end
+
 -- The tree with the most points; nil with none spent, or two level at the top.
 local function MainTree(trees)
     local main, level
@@ -4149,6 +4273,20 @@ function ns.BarData(key)
     for _, field in ipairs(ns.HIDE_WHEN) do bar[field] = bar[field] == true end
     bar.hideForms = ns.HideForms(bar.hideForms)
     if not ns.HIDE_MATCH_NAMES[bar.hideMatch] then bar.hideMatch = "any" end
+    -- Show in full on mouseover (a player's idea): every bar, off unless ticked.
+    bar.mouseover = bar.mouseover == true
+    -- In combat (a player's idea, Zalik): Show, Fade or Hide in a fight,
+    -- every bar, Show unless picked (Bars.lua B:UpdateShown).
+    if not ns.OUT_OF_COMBAT_NAMES[bar.combatMode] then bar.combatMode = "show" end
+    -- Follow my cursor: a Buffs or Debuffs bar's own (an extra one's too),
+    -- off unless ticked, with how far from the cursor it sits.
+    bar.followCursor = ns.AURA_BARS[key] ~= nil and bar.followCursor == true
+    bar.followX, bar.followY = Limit(bar.followX, ns.FOLLOW_X), Limit(bar.followY, ns.FOLLOW_Y)
+    -- By my focus's nameplate: a Cooldowns or Utility bar's (an extra one's
+    -- too), off unless ticked, above it unless another side is picked.
+    bar.focusPlate = not ns.AURA_BARS[key] and bar.focusPlate == true
+    if not ns.FOCUS_SIDE_NAMES[bar.focusSide] then bar.focusSide = "above" end
+    bar.focusX, bar.focusY = Limit(bar.focusX, ns.FOCUS_OFFSET), Limit(bar.focusY, ns.FOCUS_OFFSET)
     bar.showNames = bar.showNames == true
     bar.showTimer = bar.showTimer ~= false -- countdown numbers, on unless turned off
     bar.showAuras = bar.showAuras == true -- buff and debuff times on cooldown icons, off unless ticked

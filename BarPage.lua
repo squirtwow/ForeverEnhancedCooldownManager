@@ -1109,6 +1109,56 @@ local function PaintTicks(shade, bar, name)
         not aura and spell and B:AnyStance(entry) and shade.stance or nil, times and shade.coolOnly or nil }
 end
 
+-- Glow my action bars (a player's idea): a Buffs bar buff's own, the spell
+-- whose buttons on your action bars glow while it's up, typed by name or ID
+-- (Bars.lua B:SetCastGlow), Enter to keep it, emptied to clear it. Beside
+-- it, how many buttons hold that spell now. In Glow while active's row, to
+-- its right (shade:Refresh): no row of its own, so the Buffs page's fullest
+-- panel still fits the window as it did.
+local CAST = { at = 166, label = 86, box = 110 }
+local function PanelCast(window, dialog, shade, Changed)
+    local B = ns.Bars
+    local label = T:Text(dialog, "GameFontHighlight")
+    label:SetText("Action bars")
+    local box = T:Input(dialog, "Spell to glow", CAST.box)
+    local function Typed(self)
+        if not shade.bar then return end
+        local text = (self:GetText() or ""):match("^%s*(.-)%s*$")
+        if text == (B:CastGlow(shade.bar, shade.name) or "") then return end
+        local ok, said = B:SetCastGlow(shade.bar, shade.name, text)
+        if not ok then window:Say(said) end
+        Changed()
+    end
+    box:HookScript("OnEnterPressed", Typed)
+    box:HookScript("OnEditFocusLost", Typed)
+    window:Hint(box, function()
+        if not B:CastGlowUsable(shade.bar, shade.name) then
+            return "Not for a buff shown only while it's missing, or a weapon's enchant."
+        end
+        return "While this buff is up, your action bar buttons for this spell glow, in combat too. Type a spell, like Overpower,"
+            .. " then press Enter. Empty it to stop."
+    end)
+    window:Hint(label, "While this buff is up, the buttons for the spell typed beside it glow on your action bars.")
+    local found = T:Text(dialog, "GameFontHighlightSmall", T.MUTED)
+    found:SetWidth(PANEL.width - CAST.at - CAST.label - CAST.box - 6 - 16)
+    found:SetJustifyH("LEFT")
+    found:SetWordWrap(false)
+    -- What's kept now, and how many of your buttons hold it.
+    function box:Paint(bar, name)
+        local spell, usable = B:CastGlow(bar, name), B:CastGlowUsable(bar, name)
+        if not self:HasFocus() then
+            self:SetText(spell or "")
+            self.placeholder:SetShown(spell == nil)
+        end
+        self:SetEnabled(usable or spell ~= nil)
+        self:SetAlpha((usable or spell ~= nil) and 1 or .35)
+        local keys, count = ns.Keybinds, 0
+        if spell and keys and keys.read then count = #keys:ButtonsHolding(spell) end
+        found:SetText(not spell and "" or count == 0 and "None on bars" or count == 1 and "1 button" or (count .. " buttons"))
+    end
+    return label, box, found
+end
+
 local function SpellPanel(window)
     local B = ns.Bars
     local shade = CreateFrame("Frame", nil, window)
@@ -1174,6 +1224,7 @@ local function SpellPanel(window)
     shade.dim = PanelDim(window, dialog, shade, Changed)
     shade.time = PanelTime(window, dialog, shade, Changed)
     shade.light = PanelLight(window, dialog, shade, Changed)
+    shade.castLabel, shade.cast, shade.castFound = PanelCast(window, dialog, shade, Changed)
     local note = T:Text(dialog, "GameFontHighlightSmall", T.MUTED)
     note:SetWidth(PANEL.width - 32)
     shade.note = note
@@ -1275,6 +1326,15 @@ local function SpellPanel(window)
             end
             -- Glow size in the row under Glow while active, shown with it.
             if tick == self.active then
+                -- (Action bars, beside it in its row, a Buffs bar's own.)
+                local casting = on and ns.BAR_KIND[bar] == "buff"
+                for _, part in ipairs({ self.castLabel, self.cast, self.castFound }) do part:SetShown(casting) end
+                if casting then
+                    At(self.castLabel, CAST.at, rows - 1, 4)
+                    At(self.cast, CAST.at + CAST.label, rows - 1)
+                    At(self.castFound, CAST.at + CAST.label + CAST.box + 6, rows - 1, 5)
+                    self.cast:Paint(bar, name)
+                end
                 self.glowSizeLabel:SetShown(on)
                 self.glowSize:SetShown(on)
                 if on then
@@ -1449,6 +1509,23 @@ function ns.HideWhenPopup(window)
     local match = T:Segmented(popup, items, HIDE.pills, function(key) Set("hideMatch", key) end)
     window:Hint(match.buttons[1], "Hides the bar when any ticked one applies.")
     window:Hint(match.buttons[2], "Hides the bar only when all ticked ones apply, like mounted with no target.")
+    -- Show in full on mouseover (BarExtras.lua): under Any or All, for this
+    -- bar faded or hidden out of combat, by Out of combat or by these.
+    local hover = T:Check(popup, "Show in full on mouseover", function(self) Set("mouseover", self:GetChecked()) end)
+    window:Hint(hover, "Out of combat, while this bar is faded or hidden, it shows in full while your mouse is over its spot."
+        .. " It still lets clicks through.")
+    popup.ticks.mouseover = hover
+    -- In combat (a player's idea, Zalik): the other way round, this bar
+    -- faded or hidden in a fight. Show unless picked (Bars.lua B:UpdateShown).
+    local combatLabel = T:Text(popup, "GameFontHighlight")
+    combatLabel:SetText("In combat")
+    local combatItems = {}
+    for _, key in ipairs(ns.OUT_OF_COMBAT) do combatItems[#combatItems + 1] = { key = key, label = ns.OUT_OF_COMBAT_NAMES[key] } end
+    local combat = T:Segmented(popup, combatItems, HIDE.pills, function(key) Set("combatMode", key) end)
+    window:Hint(combat.buttons[1], "This bar shows in a fight as always.")
+    window:Hint(combat.buttons[2], "This bar fades in a fight. It shows in full while unlocked and in Edit Mode.")
+    window:Hint(combat.buttons[3], "This bar hides in a fight. It shows while unlocked and in Edit Mode.")
+    popup.combat, popup.combatLabel = combat, combatLabel
     local back = T:Text(popup, "GameFontHighlightSmall", T.MUTED)
     back:SetWidth(HIDE.width - 20)
     back:SetWordWrap(true)
@@ -1463,6 +1540,8 @@ function ns.HideWhenPopup(window)
                 for _, field in ipairs(ns.HIDE_WHEN) do B:SetOption(key, field, data[field] == true) end
                 B:SetOption(key, "hideForms", data.hideForms)
                 B:SetOption(key, "hideMatch", data.hideMatch)
+                B:SetOption(key, "mouseover", data.mouseover == true)
+                B:SetOption(key, "combatMode", data.combatMode)
             end
         end
         window:Refresh()
@@ -1507,10 +1586,22 @@ function ns.HideWhenPopup(window)
         match:ClearAllPoints()
         match:SetPoint("TOPLEFT", HIDE.width - 10 - HIDE.pills, y)
         match:SetSelected(data.hideMatch)
+        hover:ClearAllPoints()
+        hover:SetPoint("TOPLEFT", 10, y - 26)
+        y = y - HIDE.row
+        combatLabel:ClearAllPoints()
+        combatLabel:SetPoint("TOPLEFT", 10, y - 30)
+        combat:ClearAllPoints()
+        combat:SetPoint("TOPLEFT", HIDE.width - 10 - HIDE.pills, y - 26)
+        combat:SetSelected(data.combatMode)
+        y = y - HIDE.row + 2
         back:ClearAllPoints()
         back:SetPoint("TOPLEFT", 10, y - 28)
-        back:SetText(ns.Get("oocIgnoreTarget") and "It comes back in combat, while unlocked and in Edit Mode."
-            or "It comes back in combat, with an enemy targeted, while unlocked and in Edit Mode.")
+        -- (One line: the pop-up must fit over the window's footer with a
+        -- druid's five forms to pick.)
+        local fight = data.combatMode == "show" and "in combat, " or ""
+        back:SetText(ns.Get("oocIgnoreTarget") and ("Back " .. fight .. "unlocked and in Edit Mode.")
+            or ("Back " .. fight .. "with an enemy targeted, or unlocked."))
         local below = y - 28 - (back:GetStringHeight() or 12) - 8
         everyBar:ClearAllPoints()
         everyBar:SetPoint("TOPLEFT", 10, below)
@@ -1518,6 +1609,125 @@ function ns.HideWhenPopup(window)
     end
     -- Under the button that opened it, lined up with its right edge (it sits
     -- at the page's right); clicked again, it closes.
+    function popup:Toggle(owner, bar)
+        if self:IsOpen() and self.bar == bar then return self:Close() end
+        self.bar = bar
+        self:ClearAllPoints()
+        self:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, -4)
+        self:Open(owner)
+        self:Refresh()
+    end
+    return popup
+end
+
+-- Follow (BarExtras.lua): a small pop-up from the Follow button under Hide
+-- when. A Buffs or Debuffs bar can sit by your cursor; a Cooldowns or
+-- Utility bar beside your focus's nameplate, shown only while you have a
+-- focus you can attack (an empty bar ticked gets your class's interrupt).
+-- Each with how far from it, right and up. Made the first time it opens; a
+-- window pop-up as Hide when is.
+local FOLLOW = { width = 300, row = 24, label = 50, pills = 220 }
+function ns.FollowPopup(window)
+    local B = ns.Bars
+    local popup = ns.PagePopup(window, FOLLOW.width, 200)
+    local title = T:Heading(popup, "Follow")
+    title:SetPoint("TOPLEFT", 10, -10)
+    local about = T:Text(popup, "GameFontHighlightSmall", T.MUTED)
+    about:SetPoint("TOPLEFT", 10, -30)
+    about:SetText("In place of its own spot, this bar sits:")
+    window:Hint(popup, "Where this bar sits.")
+    local function Set(field, value)
+        B:SetOption(popup.bar, field, value)
+        window:Refresh()
+        popup:Refresh()
+    end
+    local function Slider(label, field, limits, note)
+        local slider = T:Slider(popup, label, limits, 1, FOLLOW.width - 20, function(value) Set(field, value) end, FOLLOW.label)
+        window:Hint(slider, note)
+        return slider
+    end
+    -- A Buffs or Debuffs bar: by your cursor.
+    local cursor = T:Check(popup, "Follow my cursor", function(self) Set("followCursor", self:GetChecked()) end)
+    window:Hint(cursor, "This bar sits by your mouse cursor and moves with it. Back in its own spot while your bars are unlocked."
+        .. " In a fight the game may hold it where the fight found it.")
+    local cursorX = Slider("Right", "followX", ns.FOLLOW_X, "How far right of your cursor it sits, in pixels. Minus for left.")
+    local cursorY = Slider("Up", "followY", ns.FOLLOW_Y, "How far above your cursor it sits, in pixels. Minus for below.")
+    -- A Cooldowns or Utility bar: by your focus's nameplate. Ticked on an
+    -- empty bar, your class's interrupt goes on it.
+    local focus = T:Check(popup, "By my focus's nameplate", function(self)
+        local on = self:GetChecked()
+        Set("focusPlate", on)
+        local added = on and ns.BarExtras and ns.BarExtras:OfferInterrupts(popup.bar) or {}
+        if #added > 0 then
+            window:Say(table.concat(added, " and ") .. " added for your focus.")
+            window:Refresh()
+        end
+    end)
+    window:Hint(focus, "This bar sits beside your focus's nameplate, and shows only while you have a focus you can attack."
+        .. " Ticked on an empty bar, your interrupt goes on it.")
+    local sideLabel = T:Text(popup, "GameFontHighlight")
+    sideLabel:SetText("Side")
+    local items = {}
+    for _, key in ipairs(ns.FOCUS_SIDES) do items[#items + 1] = { key = key, label = ns.FOCUS_SIDE_NAMES[key] } end
+    local side = T:Segmented(popup, items, FOLLOW.pills, function(key) Set("focusSide", key) end)
+    for _, button in ipairs(side.buttons) do
+        window:Hint(button, "Which side of your focus's nameplate the bar sits on.")
+    end
+    local focusX = Slider("Right", "focusX", ns.FOCUS_OFFSET, "How far right it sits from there, in pixels. Minus for left.")
+    local focusY = Slider("Up", "focusY", ns.FOCUS_OFFSET, "How far up it sits from there, in pixels. Minus for down.")
+    local note = T:Text(popup, "GameFontHighlightSmall", T.MUTED)
+    note:SetWidth(FOLLOW.width - 20)
+    note:SetWordWrap(true)
+    popup.title, popup.about, popup.cursor, popup.cursorX, popup.cursorY = title, about, cursor, cursorX, cursorY
+    popup.focus, popup.sideLabel, popup.side, popup.focusX, popup.focusY, popup.note = focus, sideLabel, side, focusX, focusY, note
+
+    -- The bar's own part only: by your cursor on a Buffs or Debuffs bar, by
+    -- your focus on a Cooldowns or Utility bar, each greyed until ticked.
+    function popup:Refresh()
+        if not self.bar then return end
+        local data, aura = ns.BarData(self.bar), ns.AURA_BARS[self.bar] ~= nil
+        for _, part in ipairs({ cursor, cursorX, cursorY }) do part:SetShown(aura) end
+        for _, part in ipairs({ focus, sideLabel, side, focusX, focusY }) do part:SetShown(not aura) end
+        local y = -52
+        local function Row(region, x, down)
+            region:ClearAllPoints()
+            region:SetPoint("TOPLEFT", x or 10, y - (down or 0))
+            y = y - FOLLOW.row
+        end
+        if aura then
+            cursor:SetChecked(data.followCursor)
+            cursorX:Set(data.followX)
+            cursorY:Set(data.followY)
+            cursorX:SetUsable(data.followCursor)
+            cursorY:SetUsable(data.followCursor)
+            Row(cursor)
+            Row(cursorX)
+            Row(cursorY)
+            note:SetText("Your layout's rows close up while it follows. Unticked, it goes back to its own spot.")
+        else
+            focus:SetChecked(data.focusPlate)
+            side:SetSelected(data.focusSide)
+            side:SetUsable(data.focusPlate)
+            focusX:Set(data.focusX)
+            focusY:Set(data.focusY)
+            focusX:SetUsable(data.focusPlate)
+            focusY:SetUsable(data.focusPlate)
+            Row(focus)
+            sideLabel:ClearAllPoints()
+            sideLabel:SetPoint("TOPLEFT", 10, y - 4)
+            side:ClearAllPoints()
+            side:SetPoint("TOPLEFT", FOLLOW.width - 10 - FOLLOW.pills, y)
+            y = y - FOLLOW.row
+            Row(focusX)
+            Row(focusY)
+            note:SetText("Set a focus with Set Focus on a unit's menu. With its nameplate out of sight, the bar shows in its own spot.")
+        end
+        note:ClearAllPoints()
+        note:SetPoint("TOPLEFT", 10, y - 4)
+        self:SetHeight(math.ceil(-y + 4 + (note:GetStringHeight() or 12) + 12))
+    end
+    -- Under the button that opened it, lined up with its right edge; clicked
+    -- again, it closes.
     function popup:Toggle(owner, bar)
         if self:IsOpen() and self.bar == bar then return self:Close() end
         self.bar = bar
@@ -2107,11 +2317,14 @@ function ns.BuildBarPage(window, page, width)
         local words = ns.SwapWords()
         local follow = words.one or ("your " .. words.what)
         if InCombatLockdown() then return "Not in a fight: your bars follow " .. follow .. " until it ends." end
+        -- The bar keeps the pick while this page is open (a player thought
+        -- the swap was broken: stealthing with the window up changed nothing).
+        -- One footer line (100 characters at most).
+        local keeps = " The bar shows it until you close this window."
         if words.one then
-            return "Pick " .. words.one .. " to set up its icons here without using it. Normal is for the rest of the time."
+            return "Set up " .. words.one .. "'s icons without using it." .. keeps
         end
-        return "Pick a " .. words.what .. " to set up its icons here without changing " .. words.what
-            .. ". Normal is for no " .. words.what .. "."
+        return "Set up a " .. words.what .. "'s icons without changing " .. words.what .. "." .. keeps
     end
     -- In a fight the arrows say why they do nothing (they aren't greyed:
     -- nothing would ungrey them as it ends).
@@ -2327,7 +2540,9 @@ function ns.BuildBarPage(window, page, width)
         end)
         -- Lit while any is ticked on the page's bar; the pop-up follows too.
         function hideWhen:Paint(key)
-            local data, on = ns.BarData(key), false
+            -- (Show in full on mouseover, in the pop-up too, lights it as well.)
+            local data = ns.BarData(key)
+            local on = data.mouseover == true or (data.combatMode ~= nil and data.combatMode ~= "show")
             for _, field in ipairs(ns.HIDE_WHEN) do on = on or data[field] == true end
             local colour = on and T:Accent() or T.TEXT
             self.label:SetTextColor(colour[1], colour[2], colour[3])
@@ -2336,6 +2551,30 @@ function ns.BuildBarPage(window, page, width)
         end
         outOfCombat.hideWhen = hideWhen
         page.hideWhen = hideWhen
+        -- Follow (BarExtras.lua), beside New rows: a Buffs or Debuffs bar by
+        -- your cursor, a Cooldowns or Utility bar by your focus's nameplate,
+        -- in a pop-up (ns.FollowPopup), lit while ticked. (Kept on Out of
+        -- combat's choices too, for the page's Refresh.)
+        local follow = T:Button(options, "Follow", 70, 20)
+        follow:SetPoint("TOPLEFT", 536, -85)
+        follow:SetScript("OnClick", function(self)
+            window.followPanel = window.followPanel or ns.FollowPopup(window)
+            window.followPanel:Toggle(self, state.bar)
+        end)
+        window:Hint(follow, function()
+            if ns.AURA_BARS[state.bar] then return "Have this bar follow your mouse cursor." end
+            return "Have this bar sit by your focus's nameplate, as a kick bar."
+        end)
+        function follow:Paint(key)
+            local data = ns.BarData(key)
+            local on = data.followCursor == true or data.focusPlate == true
+            local colour = on and T:Accent() or T.TEXT
+            self.label:SetTextColor(colour[1], colour[2], colour[3])
+            local panel = window.followPanel
+            if panel and panel:IsOpen() and panel.bar == key then panel:Refresh() end
+        end
+        outOfCombat.follow = follow
+        page.follow = follow
     end
     local grow = Pills("Grow", 320, -63, 156, ns.GROW, ns.GROW_NAMES, "grow",
         "Which way a row grows as icons come and go: from its centre, or from its right or left edge.")
@@ -3038,6 +3277,7 @@ function ns.BuildBarPage(window, page, width)
         showNames:SetChecked(data.showNames)
         outOfCombat:SetSelected(data.outOfCombat)
         outOfCombat.hideWhen:Paint(key) -- (Hide when: lit while any is ticked)
+        outOfCombat.follow:Paint(key) -- (and Follow)
         showTimer:SetChecked(data.showTimer)
         showAuras:SetShown(not aura)
         showAuras:SetChecked(data.showAuras)

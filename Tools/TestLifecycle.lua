@@ -725,14 +725,25 @@ local function Environment(keepCVars)
     _G.GetRealmName = function() return character.realm end
     _G.CustomAuraContainerSlotDefaultOptions = {}
     _G.issecretvalue = IsSecret
-    _G.UnitExists = function() return target end
-    _G.UnitCanAttack = function(a, b) assert(a == "player" and b == "target"); return Typed("boolean", hostile) end
+    -- Your focus (Focus: FocusThere, FocusHostile and FocusDead, each true,
+    -- false or SECRET), for a bar sitting by its nameplate. Every other unit
+    -- answers as your target does.
+    FocusThere, FocusHostile, FocusDead = false, true, false
+    _G.UnitExists = function(unit)
+        if unit == "focus" then return Typed("boolean", FocusThere) end
+        return target
+    end
+    _G.UnitCanAttack = function(a, b)
+        assert(a == "player" and (b == "target" or b == "focus"))
+        return Typed("boolean", b == "focus" and FocusHostile or b == "target" and hostile)
+    end
     -- Whether your target is dead (TargetDead: true, false or SECRET), which
     -- the DoTs band asks so it comes off a corpse rather than marking damage
     -- that will never land.
     TargetDead = false
     _G.UnitIsDeadOrGhost = function(unit)
         assert(type(unit) == "string" and unit ~= "", "a unit")
+        if unit == "focus" then return Typed("boolean", FocusDead) end
         return Typed("boolean", TargetDead)
     end
     -- Nameplates (NamePlates[unit] = the plate frame, as NamePlateGame makes
@@ -1243,7 +1254,7 @@ local function Load(saved, beforeLogin)
     local ns = {}
     _G.ForeverEnhancedCooldownManagerDB = saved
     for _, file in ipairs({ "Core.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "Ranks.lua", "Forms.lua", "Spells.lua", "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua",
-        "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua", "CastBarPage.lua", "ComboSetUp.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua",
+        "BarExtras.lua", "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua", "CastBarPage.lua", "ComboSetUp.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua",
         "MinimapButton.lua", "Notes.lua", "Debug.lua" }) do
         assert(loadfile(file))("ForeverEnhancedCooldownManager", ns)
     end
@@ -2197,6 +2208,448 @@ do
     Equal(#printed, 0, "no errors")
     _G.IsMounted, _G.UnitOnTaxi, _G.IsResting = nil, nil, nil
     target, hostile = false, true
+end
+
+-- Show in full on mouseover (BarExtras.lua): a bar faded or hidden out of ---------------------------
+-- combat shows in full while the mouse is over its spot, found by numbers
+-- (a hidden frame can't say), polled only while it's needed. The bars never
+-- take the mouse.
+
+do
+    Fresh()
+    local ns = Load({ useBars = true })
+    local B, X = ns.Bars, ns.BarExtras
+    B:Assign("Moonfire", "cd")
+    B:Assign("Wrath", "util")
+    B:SetAura("buff", "Thorns", true)
+    local cd, util, buffs = B:Get("cd"), B:Get("util"), B:Get("buff")
+    target, hostile = false, true
+    local function Polling()
+        local driver = X.hoverDriver
+        return tostring(driver ~= nil and S[driver].scripts.OnUpdate ~= nil)
+    end
+    local function Poll(seconds)
+        local driver = X.hoverDriver
+        S[driver].scripts.OnUpdate(driver, seconds or 1)
+    end
+    local function Mouse(x, y) _G.GetCursorPosition = function() return x, y end end
+    S[cd].cx, S[cd].cy = 500, 300
+    S[buffs].cx, S[buffs].cy = 500, 400
+    Equal(tostring(ns.BarData("cd").mouseover) .. " " .. tostring(ns.BarData("buff").mouseover) .. " " .. Polling(), "false false false",
+        "off on every bar unless ticked, and nothing polled")
+    B:SetOption("cd", "outOfCombat", "hide")
+    Equal(tostring(InSight(cd)) .. " " .. Polling(), "false false", "hidden out of combat, not ticked: nothing polled")
+    B:SetOption("cd", "mouseover", true)
+    Equal(Polling(), "true", "ticked while hidden: the mouse is looked for")
+    Mouse(500, 300)
+    Poll()
+    Equal(tostring(InSight(cd)) .. " " .. tostring(cd:GetAlpha()) .. " " .. tostring(B:Empty("cd")), "true 1 true",
+        "the mouse over its spot: shown in full, its row left as it was (still empty to a layout)")
+    Equal(tostring(Last(cd, "EnableMouse")) .. " " .. tostring(Last(cd.icons[1], "EnableMouse")), "false false",
+        "the bar and its icons never take the mouse: clicks go through")
+    Mouse(900, 700)
+    Poll(.01)
+    Equal(tostring(InSight(cd)), "true", "under a tenth of a second later nothing is looked at")
+    Poll(.2)
+    Equal(tostring(InSight(cd)), "false", "the mouse gone: hidden again")
+    -- The bar's own scale: the game gives the cursor in the screen's pixels.
+    rawset(cd, "GetEffectiveScale", function() return 2 end)
+    Mouse(1000, 600)
+    Poll()
+    Equal(tostring(InSight(cd)), "true", "at twice the scale the cursor's pixels are halved to its spot")
+    rawset(cd, "GetEffectiveScale", nil)
+    Mouse(900, 700)
+    Poll()
+    -- Faded: in full while the mouse is there.
+    B:SetOption("cd", "outOfCombat", "fade")
+    Mouse(500, 300)
+    Poll()
+    local over = cd:GetAlpha()
+    Mouse(900, 700)
+    Poll()
+    Equal(over .. " " .. cd:GetAlpha(), "1 0.3", "faded: in full under the mouse, faded again after")
+    -- In a fight, unlocked or shown anyway: nothing polled.
+    Fire("PLAYER_REGEN_DISABLED")
+    local fighting = Polling()
+    Fire("PLAYER_REGEN_ENABLED")
+    B:SetOption("cd", "outOfCombat", "show")
+    Equal(fighting .. " " .. Polling() .. " " .. tostring(InSight(cd)), "false false true", "in a fight, or shown out of one: no poll")
+    -- Hide when's hiding too (No target).
+    B:SetOption("cd", "hideNoTarget", true)
+    Mouse(500, 300)
+    Poll()
+    Equal(tostring(InSight(cd)), "true", "hidden by Hide when: shown under the mouse too")
+    Mouse(900, 700)
+    Poll()
+    B:SetOption("cd", "hideNoTarget", false)
+    -- A Buffs bar hidden out of combat goes right out and comes back the same way.
+    B:SetOption("buff", "outOfCombat", "hide")
+    B:SetOption("buff", "mouseover", true)
+    local gone = buffs:GetAlpha()
+    Mouse(500, 400)
+    Poll()
+    Equal(gone .. " " .. buffs:GetAlpha(), "0 1", "the Buffs bar: right out, then in full under the mouse")
+    Mouse(900, 700)
+    Poll()
+    B:SetOption("buff", "outOfCombat", "show")
+    -- Unticked: the poll stops.
+    B:SetOption("cd", "mouseover", false)
+    B:SetOption("buff", "mouseover", false)
+    B:SetOption("util", "outOfCombat", "hide")
+    Equal(Polling() .. " " .. tostring(InSight(util)), "false false", "unticked: no poll, the hidden bar stays hidden")
+    B:SetOption("util", "outOfCombat", "show")
+    -- In combat (a player's idea): Show unless picked; Hide and Fade in a
+    -- fight only; unlocked it shows anyway; the Buffs bar goes see-through.
+    Equal(ns.BarData("cd").combatMode .. " " .. ns.BarData("buff").combatMode, "show show", "In combat: Show unless picked")
+    B:SetOption("cd", "combatMode", "hide")
+    B:SetOption("buff", "combatMode", "fade")
+    local before = tostring(InSight(cd)) .. " " .. buffs:GetAlpha()
+    Fire("PLAYER_REGEN_DISABLED")
+    local fight = tostring(InSight(cd)) .. " " .. buffs:GetAlpha()
+    B:SetUnlocked(true)
+    local unlockedFight = tostring(InSight(cd))
+    B:SetUnlocked(false)
+    Fire("PLAYER_REGEN_ENABLED")
+    local after = tostring(InSight(cd)) .. " " .. buffs:GetAlpha()
+    Equal(before .. " | " .. fight .. " | " .. unlockedFight .. " | " .. after, "true 1 | false 0.3 | true | true 1",
+        "Hide: gone in a fight; Fade: faded in one; unlocked: shown; after the fight: back")
+    B:SetOption("cd", "combatMode", "fade")
+    Fire("PLAYER_REGEN_DISABLED")
+    local faded = tostring(InSight(cd)) .. " " .. cd:GetAlpha()
+    Fire("PLAYER_REGEN_ENABLED")
+    Equal(faded, "true 0.3", "a cooldown bar faded in a fight")
+    B:SetOption("cd", "combatMode", "show")
+    B:SetOption("buff", "combatMode", "show")
+    Equal(#printed, 0, "no errors")
+end
+
+-- Follow my cursor (BarExtras.lua): a Buffs or Debuffs bar hangs off a frame ----------------------------
+-- of the addon's own kept on the cursor, every frame while it's in sight;
+-- back in its spot while unlocked or unticked; in a fight, still while the
+-- game won't let it move.
+
+do
+    Fresh()
+    local ns = Load({ useBars = true })
+    local B, X = ns.Bars, ns.BarExtras
+    B:Assign("Moonfire", "cd")
+    B:SetAura("buff", "Thorns", true)
+    local buffs = B:Get("buff")
+    target, hostile = true, true
+    local function Mouse(x, y) _G.GetCursorPosition = function() return x, y end end
+    local function Anchor(frame)
+        local at = S[frame].points[1] or {}
+        local to = at[2] == UIParent and "UIParent" or at[2] == X.cursor and X.cursor ~= nil and "cursor" or tostring(at[2])
+        local function N(v) return type(v) == "number" and ("%g"):format(v) or tostring(v) end
+        return tostring(at[1]) .. " " .. to .. " " .. tostring(at[3]) .. " " .. N(at[4]) .. " " .. N(at[5])
+    end
+    local function Driving() return tostring(X.cursor ~= nil and S[X.cursor].scripts.OnUpdate ~= nil) end
+    Equal(tostring(ns.BarData("buff").followCursor) .. " " .. tostring(ns.BarData("cd").followCursor) .. " " .. Driving(),
+        "false false false", "off unless ticked; never on a Cooldowns bar")
+    B:SetOption("cd", "followCursor", true)
+    Equal(tostring(ns.BarData("cd").followCursor), "false", "a Cooldowns bar can't follow the cursor")
+    Mouse(600, 500)
+    B:SetOption("buff", "followCursor", true)
+    Equal(Anchor(buffs) .. " | " .. Anchor(X.cursor) .. " | " .. Driving(), "TOP cursor CENTER 0 -40 | CENTER UIParent BOTTOMLEFT 600 500 | true",
+        "ticked: hung 40 below the cursor's frame, which sits on the cursor; followed every frame")
+    Equal(tostring(B:Empty("buff")) .. " " .. tostring(X:Following(buffs)), "true true", "out of its layout row while it follows")
+    Mouse(650, 420)
+    S[X.cursor].scripts.OnUpdate(X.cursor, .01)
+    Equal(Anchor(X.cursor), "CENTER UIParent BOTTOMLEFT 650 420", "the cursor moved: so does its frame")
+    -- Further right and up.
+    B:SetOption("buff", "followX", 30)
+    B:SetOption("buff", "followY", 10)
+    Equal(Anchor(buffs), "TOP cursor CENTER 30 10", "Right and Up move it from the cursor")
+    -- In a fight: following while the game lets it, still while it won't.
+    Fire("PLAYER_REGEN_DISABLED")
+    lockdown = true
+    rawset(buffs, "IsProtected", function() return true end)
+    Mouse(700, 400)
+    S[X.cursor].scripts.OnUpdate(X.cursor, .01)
+    local held = Anchor(X.cursor)
+    rawset(buffs, "IsProtected", function() return false end)
+    S[X.cursor].scripts.OnUpdate(X.cursor, .01)
+    Equal(held .. " | " .. Anchor(X.cursor), "CENTER UIParent BOTTOMLEFT 650 420 | CENTER UIParent BOTTOMLEFT 700 400",
+        "in a fight: still while the game says the bar is protected, following while it isn't")
+    rawset(buffs, "IsProtected", nil)
+    lockdown = false
+    Fire("PLAYER_REGEN_ENABLED")
+    -- Unlocked: back in its own spot to be placed; locked: by the cursor again.
+    B:SetUnlocked(true)
+    local unlocked = Anchor(buffs):match("^%S+ %S+")
+    B:SetUnlocked(false)
+    Equal(unlocked .. " | " .. Anchor(buffs), "BOTTOM UIParent | TOP cursor CENTER 30 10", "unlocked: in its spot; locked: by the cursor")
+    -- Hidden out of combat: no frame followed.
+    target = false
+    B:SetOption("buff", "outOfCombat", "hide")
+    Equal(Driving(), "false", "the bar out of sight: the cursor isn't followed")
+    B:SetOption("buff", "outOfCombat", "show")
+    -- Unticked: back in its spot, nothing followed.
+    B:SetOption("buff", "followCursor", false)
+    Equal(Anchor(buffs):match("^%S+ %S+") .. " " .. Driving() .. " " .. tostring(buffs.heldBy), "BOTTOM UIParent false nil",
+        "unticked: back in its own spot, the cursor no longer followed")
+    -- In a layout (Wide: Utility, Buffs, then Debuffs under the display), its
+    -- row takes no room while it follows: Debuffs moves up under Utility.
+    B:SetAura("debuff", "Moonfire", true)
+    ns.Layout:Apply("wide")
+    local rows = ns.BarData("debuff").y
+    B:SetOption("buff", "followCursor", true)
+    local closed = ns.BarData("debuff").y
+    B:SetOption("buff", "followCursor", false)
+    Equal(tostring(closed > rows) .. " " .. tostring(ns.BarData("debuff").y == rows), "true true",
+        "in a layout its row closes up while it follows, and opens again unticked")
+    Equal(#printed, 0, "no errors")
+end
+
+-- By my focus's nameplate (BarExtras.lua): a Cooldowns or Utility bar beside ------------------------
+-- your focus's nameplate, shown only with a focus you can attack, in its own
+-- spot with no plate; an empty bar ticked gets your interrupt.
+
+do
+    Fresh()
+    table.insert(book[2].items, { name = "Bash", subName = "Rank 1", spellID = 5211, iconID = 132114 })
+    local ns = Load({ useBars = true })
+    local B, X = ns.Bars, ns.BarExtras
+    B:Assign("Moonfire", "cd")
+    local util = B:Get("util")
+    target, hostile = true, true
+    FocusThere, FocusHostile, FocusDead = false, true, false
+    local function Anchor(frame)
+        local at = S[frame].points[1] or {}
+        local to = at[2] == UIParent and "UIParent" or at[2] == NamePlates.focus and "plate" or tostring(at[2])
+        return tostring(at[1]) .. " " .. to .. " " .. tostring(at[3]) .. " " .. tostring(at[4]) .. " " .. tostring(at[5])
+    end
+    local function Heard() return tostring(X.focusEar and S[X.focusEar].events.PLAYER_FOCUS_CHANGED or nil) end
+    local function Focus(event)
+        Fire(event)
+        timers[#timers]()
+    end
+    Equal(tostring(ns.BarData("util").focusPlate) .. " " .. ns.BarData("util").focusSide .. " " .. Heard(), "false above nil",
+        "off unless ticked, above the plate, and your focus not heard")
+    -- Ticked on the empty Utility bar: your interrupt goes on it.
+    B:SetOption("util", "focusPlate", true)
+    local added = X:OfferInterrupts("util")
+    util = B:Get("util")
+    Equal(table.concat(added, ",") .. " | " .. table.concat(ns.BarData("util").spells, ","), "Bash | Bash",
+        "an empty bar ticked: your class's interrupt you know goes on it")
+    Equal(#X:OfferInterrupts("util") .. " " .. #X:OfferInterrupts("cd"), "0 0", "a bar with something on it is left as it is")
+    Equal(Heard() .. " " .. tostring(InSight(util)), "true false", "your focus heard; no focus: hidden")
+    Fire("PLAYER_REGEN_DISABLED")
+    Equal(tostring(InSight(util)), "false", "hidden in a fight too with no focus")
+    Fire("PLAYER_REGEN_ENABLED")
+    -- A focus you can attack, no plate: shown in its own spot.
+    FocusThere = true
+    Focus("PLAYER_FOCUS_CHANGED")
+    Equal(tostring(InSight(util)) .. " " .. Anchor(util):match("^%S+ %S+"), "true BOTTOM UIParent", "a hostile focus, no plate: shown in its spot")
+    -- Its plate shows: the bar sits on it.
+    NamePlates.focus = New("Frame")
+    Focus("NAME_PLATE_UNIT_ADDED")
+    Equal(Anchor(util), "BOTTOM plate TOP 0 0", "its plate in sight: the bar sits above it")
+    B:SetOption("util", "focusSide", "right")
+    B:SetOption("util", "focusX", 10)
+    B:SetOption("util", "focusY", -5)
+    Equal(Anchor(util), "LEFT plate RIGHT 10 -5", "Right side, 10 right and 5 down")
+    -- A plate the game keeps from addons: back in its own spot, still shown.
+    rawset(NamePlates.focus, "IsForbidden", function() return true end)
+    Focus("NAME_PLATE_UNIT_ADDED")
+    Equal(tostring(InSight(util)) .. " " .. Anchor(util):match("^%S+ %S+"), "true BOTTOM UIParent", "a forbidden plate: shown in its own spot")
+    rawset(NamePlates.focus, "IsForbidden", nil)
+    -- The plate's lookup failing outright: the same.
+    local plates = C_NamePlate
+    _G.C_NamePlate = { GetNamePlateForUnit = function() error("not in here") end }
+    Focus("NAME_PLATE_UNIT_REMOVED")
+    Equal(Anchor(util):match("^%S+ %S+"), "BOTTOM UIParent", "the game refusing the plate: in its own spot")
+    _G.C_NamePlate = plates
+    Focus("NAME_PLATE_UNIT_ADDED")
+    -- Friendly, dead or a secret answer.
+    FocusHostile = false
+    Focus("UNIT_FACTION")
+    local friendly = tostring(InSight(util))
+    FocusHostile = SECRET
+    Focus("UNIT_FACTION")
+    local secret = tostring(InSight(util))
+    FocusHostile, FocusDead = true, true
+    Focus("UNIT_HEALTH")
+    local dead = tostring(InSight(util))
+    FocusDead = false
+    Focus("UNIT_HEALTH")
+    Equal(friendly .. " " .. secret .. " " .. dead .. " " .. tostring(InSight(util)), "false true false true",
+        "a friendly focus hides it, a secret answer keeps it, a dead one hides it, alive again shows it")
+    -- Your focus's health heard only as it dies or comes back.
+    local before = #timers
+    Fire("UNIT_HEALTH")
+    Equal(#timers - before, 0, "its health changing otherwise: nothing done")
+    -- Unlocked: shown in its own spot to be placed.
+    FocusThere = false
+    Focus("PLAYER_FOCUS_CHANGED")
+    B:SetUnlocked(true)
+    Equal(tostring(InSight(util)) .. " " .. Anchor(util):match("^%S+ %S+"), "true BOTTOM UIParent", "unlocked: shown in its own spot")
+    B:SetUnlocked(false)
+    -- A Buffs bar can't, and unticked nothing is heard.
+    B:SetOption("buff", "focusPlate", true)
+    B:SetOption("util", "focusPlate", false)
+    Equal(tostring(ns.BarData("buff").focusPlate) .. " " .. Heard() .. " " .. tostring(InSight(util)), "false nil true",
+        "never on a Buffs bar; unticked: your focus not heard, the bar back")
+    Equal(#printed, 0, "no errors")
+end
+
+-- Tooltips on icons (BarExtras.lua): hovering an icon on your own bars shows ----------------------------
+-- the addon's own box (never the game's tooltip) with its name, its spell's
+-- text and its cooldown left, polled only while ticked and a bar is in
+-- sight; out of combat unless In combat too is ticked. The icons never take
+-- the mouse.
+
+do
+    Fresh()
+    local ns = Load({ useBars = true })
+    local B, X = ns.Bars, ns.BarExtras
+    B:Assign("Moonfire", "cd")
+    B:SetAura("buff", "Thorns", true)
+    B:SetOption("buff", "showMissing", true)
+    target, hostile = true, true
+    SpellText[8924] = "Burns the enemy for 25 Arcane damage and then an additional 12 Arcane damage over 9 sec."
+    SpellText[782] = "Thorns sprout from the friendly target causing 6 Nature damage to attackers."
+    SpellNames[8924] = "Moonfire"
+    local cd, buffs = B:Get("cd"), B:Get("buff")
+    local icon, holder = cd.icons[1], buffs.holders[1]
+    local function Polling() return tostring(X.tipDriver ~= nil and S[X.tipDriver].scripts.OnUpdate ~= nil) end
+    local function Poll()
+        S[X.tipDriver].scripts.OnUpdate(X.tipDriver, 1)
+        local tip = X.tip
+        if not (tip and S[tip].shown) then return "none" end
+        return S[tip.title].text .. " | " .. S[tip.text].text .. " | " .. S[tip.cool].text
+    end
+    Equal(tostring(ns.Get("iconTips")) .. " " .. tostring(ns.Get("iconTipsCombat")) .. " " .. Polling(), "false true false",
+        "off unless ticked, nothing polled; in a fight too once ticked")
+    ns.Set("iconTipsCombat", false)
+    X:SetTips(true)
+    Equal(Polling() .. " " .. Poll(), "true none", "ticked with a bar in sight: polled; the mouse on no icon, no box")
+    S[icon].mouseOver = true
+    Equal(Poll(), "Moonfire | " .. SpellText[8924] .. " | ", "over Moonfire's icon: its name and its spell's own text")
+    -- The game's tooltip lines between them, as the reader gives them.
+    local function Rows()
+        local out = {}
+        for _, row in ipairs(X.tip.rows) do
+            if S[row.left].shown then out[#out + 1] = S[row.left].text .. "/" .. S[row.right].text end
+        end
+        return table.concat(out, ", ")
+    end
+    Equal(Rows() .. " | " .. S[X.tip.rank].text, "25 Mana/, Instant/ | Rank 2",
+        "the reader's lines between the name and its text; its rank from its place in its ranks (the reader leaves it out)")
+    _G.C_Spell.GetSpellSubtext = function(id) return id == 8924 and "Rank 7" or "" end
+    Poll()
+    local said = S[X.tip.rank].text
+    _G.C_Spell.GetSpellSubtext = function() return SECRET end
+    Poll()
+    local held = S[X.tip.rank].text
+    _G.C_Spell.GetSpellSubtext = nil
+    Equal(said .. " / " .. held, "Rank 7 / Rank 2", "the game's own rank words first; held back: its place in its ranks")
+    local reader = _G.C_TooltipInfo.GetSpellByID
+    _G.C_TooltipInfo.GetSpellByID = function(id)
+        local text = SpellText[id]
+        if not text then return nil end
+        return { lines = {
+            { leftText = "Moonfire", rightText = "Rank 4", rightColor = { r = .5, g = .5, b = .5 } },
+            { leftText = "95 Mana", rightText = "30 yd range" },
+            { leftText = "Instant cast" },
+            { leftText = text, leftColor = { r = 1, g = .82, b = 0 } } } }
+    end
+    local full = Poll()
+    local rows, rank = Rows(), S[X.tip.rank].text
+    Equal(full .. " # " .. rows .. " # " .. rank,
+        "Moonfire | " .. SpellText[8924] .. " |  # 95 Mana/30 yd range, Instant cast/ # Rank 4",
+        "like the game's: the rank on the right, mana beside range, then cast time, the text below")
+    -- Any line held back (in a fight): the name and the spell's own text, no rows.
+    _G.C_TooltipInfo.GetSpellByID = function(id)
+        return { lines = { { leftText = "Moonfire" }, { leftText = SECRET } } }
+    end
+    Equal(Poll() .. " # " .. Rows(), "Moonfire | " .. SpellText[8924] .. " |  # ", "a line held back: the short box")
+    _G.C_TooltipInfo.GetSpellByID = function() error("the game refused") end
+    Equal(Poll() .. " # " .. Rows(), "Moonfire | " .. SpellText[8924] .. " |  # ", "the reader refused: the short box")
+    -- Out of the tests below: the short box, as they were written for.
+    _G.C_TooltipInfo.GetSpellByID = function() return nil end
+    local restoreReader = reader
+    Equal(tostring(Last(icon, "EnableMouse")) .. " " .. tostring(Last(X.tip, "EnableMouse")) .. " " .. tostring(Last(X.tip, "SetFrameStrata")),
+        "false false TOOLTIP", "the icon and the box never take the mouse; the box over everything")
+    -- Its cooldown left, when the game says; a secret or the global cooldown: none.
+    _G.C_Spell.GetSpellCooldown = function() return { startTime = clock - 2, duration = 10 } end
+    local cooling = Poll()
+    _G.C_Spell.GetSpellCooldown = function() return { startTime = clock - 60, duration = 185 } end
+    local long = Poll()
+    _G.C_Spell.GetSpellCooldown = function() return { startTime = SECRET, duration = SECRET } end
+    local secret = Poll()
+    _G.C_Spell.GetSpellCooldown = function() return { startTime = clock, duration = 1.5 } end
+    local global = Poll()
+    _G.C_Spell.GetSpellCooldown = nil
+    Equal(cooling:match("[^|]*$") .. "/" .. long:match("[^|]*$") .. "/" .. secret:match("[^|]*$") .. "/" .. global:match("[^|]*$"),
+        " Cooldown: 8 sec left/ Cooldown: 2:05 left/ / ", "8 seconds, 2:05, a secret answer and the global cooldown: none")
+    -- Its text secret (in a fight) or refused: just its name.
+    SpellTextSecret = true
+    local hidden = Poll()
+    SpellTextSecret, SpellTextRefuse = false, true
+    local refused = Poll()
+    SpellTextRefuse = false
+    Equal(hidden .. " / " .. refused, "Moonfire |  |  / Moonfire |  | ", "a secret or refused text: just the name")
+    -- In a fight: none unless In combat too.
+    lockdown = true
+    local fight = Poll()
+    ns.Set("iconTipsCombat", true)
+    local fightToo = Poll():match("^[^|]*")
+    lockdown = false
+    ns.Set("iconTipsCombat", false)
+    Equal(fight .. " / " .. fightToo, "none / Moonfire ", "in a fight: none, unless In combat too is ticked")
+    -- The Buffs bar's spot: its buff.
+    S[icon].mouseOver = false
+    S[holder].mouseOver = true
+    Equal(Poll(), "Thorns | " .. SpellText[782] .. " | ", "over a Buffs bar's spot: the buff's name and text, no cooldown")
+    S[holder].mouseOver = false
+    Equal(Poll(), "none", "the mouse off the icons: the box goes")
+    -- Click a buff to cast it (furiant's idea): off, no buttons; ticked, the
+    -- game's own spell button over the Buffs bar's Thorns spot, cast by name
+    -- (your best rank); placed, shown and hidden out of a fight only.
+    local spellInfo, knows = _G.C_Spell.GetSpellInfo, ns.Spells.KnowsID
+    _G.C_Spell.GetSpellInfo = function(name) if name == "Thorns" then return { spellID = 782, name = "Thorns" } end end
+    ns.Spells.KnowsID = function(_, id) return id == 782 end
+    for method, value in pairs({ GetLeft = 480, GetBottom = 380, GetWidth = 40, GetHeight = 40, GetEffectiveScale = 1 }) do
+        rawset(holder, method, function() return value end)
+    end
+    Equal(tostring(ns.Get("buffClickCast")) .. " " .. tostring(X.castCount or 0), "false 0", "off unless ticked: no buttons")
+    X:SetCasts(true)
+    local caster = X.casters and X.casters[1]
+    Equal(tostring(X.castCount) .. " " .. tostring(caster and S[caster].template) .. " " .. tostring(caster and S[caster].parent == UIParent)
+        .. " " .. tostring(caster and Last(caster, "SetAttribute", 1)) .. " " .. tostring(caster and Last(caster, "SetAttribute", 2))
+        .. " " .. tostring(caster and caster:IsShown()),
+        "1 SecureActionButtonTemplate true spell Thorns true", "ticked: the game's spell button, UIParent's, over Thorns")
+    local p = S[caster].points[1]
+    Equal(table.concat({ p[1], tostring(p[2] == UIParent), p[3] }, " ") .. (" %d %d %d"):format(p[4], p[5], caster:GetWidth()),
+        "BOTTOMLEFT true BOTTOMLEFT 480 380 40", "placed on the screen where the spot is, never anchored to the bar")
+    ns.Spells.KnowsID = function() return false end
+    lockdown = true
+    X:PlaceCasters()
+    local fightShown = tostring(caster:IsShown())
+    lockdown = false
+    X:PlaceCasters()
+    Equal(fightShown .. " " .. tostring(caster:IsShown()) .. " " .. X.castCount, "true false 0",
+        "a spell you don't know: in a fight left as it was, after it hidden")
+    ns.Spells.KnowsID = function(_, id) return id == 782 end
+    X:PlaceCasters()
+    X:SetCasts(false)
+    Equal(tostring(caster:IsShown()) .. " " .. X.castCount, "false 0", "unticked: hidden")
+    _G.C_Spell.GetSpellInfo, ns.Spells.KnowsID = spellInfo, knows
+    for _, method in ipairs({ "GetLeft", "GetBottom", "GetWidth", "GetHeight", "GetEffectiveScale" }) do rawset(holder, method, nil) end
+    -- The bars out of sight: nothing polled. Unticked: the same.
+    target = false
+    B:SetOption("cd", "outOfCombat", "hide")
+    B:SetOption("buff", "outOfCombat", "hide")
+    local away = Polling()
+    B:SetOption("cd", "outOfCombat", "show")
+    B:SetOption("buff", "outOfCombat", "show")
+    local back = Polling()
+    X:SetTips(false)
+    Equal(away .. " " .. back .. " " .. Polling() .. " " .. tostring(ns.Get("iconTips")), "false true false false",
+        "every bar out of sight: no poll; back: polled; unticked: none")
+    _G.C_TooltipInfo.GetSpellByID = restoreReader
+    Equal(#printed, 0, "no errors")
 end
 
 print = _G.print

@@ -727,14 +727,25 @@ local function Environment(keepCVars)
     _G.GetRealmName = function() return character.realm end
     _G.CustomAuraContainerSlotDefaultOptions = {}
     _G.issecretvalue = IsSecret
-    _G.UnitExists = function() return target end
-    _G.UnitCanAttack = function(a, b) assert(a == "player" and b == "target"); return Typed("boolean", hostile) end
+    -- Your focus (Focus: FocusThere, FocusHostile and FocusDead, each true,
+    -- false or SECRET), for a bar sitting by its nameplate. Every other unit
+    -- answers as your target does.
+    FocusThere, FocusHostile, FocusDead = false, true, false
+    _G.UnitExists = function(unit)
+        if unit == "focus" then return Typed("boolean", FocusThere) end
+        return target
+    end
+    _G.UnitCanAttack = function(a, b)
+        assert(a == "player" and (b == "target" or b == "focus"))
+        return Typed("boolean", b == "focus" and FocusHostile or b == "target" and hostile)
+    end
     -- Whether your target is dead (TargetDead: true, false or SECRET), which
     -- the DoTs band asks so it comes off a corpse rather than marking damage
     -- that will never land.
     TargetDead = false
     _G.UnitIsDeadOrGhost = function(unit)
         assert(type(unit) == "string" and unit ~= "", "a unit")
+        if unit == "focus" then return Typed("boolean", FocusDead) end
         return Typed("boolean", TargetDead)
     end
     -- Nameplates (NamePlates[unit] = the plate frame, as NamePlateGame makes
@@ -1245,7 +1256,7 @@ local function Load(saved, beforeLogin)
     local ns = {}
     _G.ForeverEnhancedCooldownManagerDB = saved
     for _, file in ipairs({ "Core.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "Ranks.lua", "Forms.lua", "Spells.lua", "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua",
-        "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua", "CastBarPage.lua", "ComboSetUp.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua",
+        "BarExtras.lua", "Layout.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua", "CastBarPage.lua", "ComboSetUp.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua",
         "MinimapButton.lua", "Notes.lua", "Debug.lua" }) do
         assert(loadfile(file))("ForeverEnhancedCooldownManager", ns)
     end
@@ -2000,7 +2011,7 @@ do
     local editing = page.options.editing
     Equal(tostring(S[editing].shown) .. " " .. S[editing.name].text, "true Normal", "in no form: Editing on Normal")
     S[editing.next].scripts.OnEnter(editing.next)
-    Equal(S[w.note].text, "Pick a form to set up its icons here without changing form. Normal is for no form.", "its note")
+    Equal(S[w.note].text, "Set up a form's icons without changing form. The bar shows it until you close this window.", "its note")
     Equal(#S[w.note].text * 5.6 <= 560, true, "on one line of the footer")
     S[editing.next].scripts.OnLeave(editing.next)
     -- Normal, Cat Form, then bear form's list, named for Dire Bear Form,
@@ -2082,18 +2093,18 @@ end
 for _, case in ipairs({
     { "ROGUE", { { "Sinister Strike", 1752, "Rank 1" }, { "Stealth", 1784, "Rank 1" } }, "Swap when in Stealth",
         "Stealth gets its own icons on this bar, swapped as you go in and out of it.",
-        "Pick Stealth to set up its icons here without using it. Normal is for the rest of the time.",
+        "Set up Stealth's icons without using it. The bar shows it until you close this window.",
         "Not in a fight: your bars follow Stealth until it ends.",
         step = "Ticked, Stealth gets its own icons on this bar, swapped in combat too."
             .. " Use Editing below to set them up without using Stealth." },
     { "WARRIOR", { { "Heroic Strike", 78, "Rank 1" }, { "Battle Stance", 2457 }, { "Defensive Stance", 71 } },
         "Swap with my stance", "Each stance gets its own icons on this bar, swapped as you change.",
-        "Pick a stance to set up its icons here without changing stance. Normal is for no stance.",
+        "Set up a stance's icons without changing stance. The bar shows it until you close this window.",
         "Not in a fight: your bars follow your stance until it ends.",
         step = "Ticked, each stance gets its own icons on this bar, swapped in combat too."
             .. " Use Editing below to set up another stance's without changing stance." },
     { "DRUID", DRUID, "Swap with my form", "Each form gets its own icons on this bar, swapped as you change.",
-        "Pick a form to set up its icons here without changing form. Normal is for no form.",
+        "Set up a form's icons without changing form. The bar shows it until you close this window.",
         "Not in a fight: your bars follow your form until it ends.",
         step = "Ticked, each form gets its own icons on this bar, swapped in combat too."
             .. " Use Editing below to set up another form's without changing form." },

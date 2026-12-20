@@ -691,6 +691,8 @@ function L:Stack()
     local function Room(key, data)
         local bar = B:Get(key)
         if not (bar and (bar.count > 0 or B:IsUnlocked())) then return nil end
+        -- A bar by your cursor takes no room in its row (BarExtras.lua).
+        if ns.BarExtras and ns.BarExtras:Following(bar) then return nil end
         return bar:GetHeight() + Names(data)
     end
     -- The Totems bar's row, its point at y as a bar's, its own choices kept
@@ -794,7 +796,9 @@ function L:Stack()
             local top = display.y + ns.IconHeight(data, ns.IconSize(data)) / 2
             B:PlaceAt(key, side == "left" and "TOPRIGHT" or "TOPLEFT", x, top)
             local bar = B:Get(key)
-            if bar and (bar.count > 0 or B:IsUnlocked()) then Aside(span, side, x, top, bar) end
+            if bar and (bar.count > 0 or B:IsUnlocked()) and not (ns.BarExtras and ns.BarExtras:Following(bar)) then
+                Aside(span, side, x, top, bar)
+            end
         end
     end
     if held then self.totemsPlaced = true else LetGo() end

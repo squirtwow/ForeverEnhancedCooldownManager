@@ -338,6 +338,15 @@ local BAR_CHECKS = {
     hideRange = Bool,
     hideForms = function(v) return type(v) == "string" and ns.HideForms(v) == v end,
     hideMatch = function(v) return ns.HIDE_MATCH_NAMES[v] ~= nil end,
+    -- Show in full on mouseover, Follow my cursor and By my focus's
+    -- nameplate (BarExtras.lua), with their sides and offsets.
+    mouseover = Bool, followCursor = Bool, focusPlate = Bool,
+    combatMode = function(v) return ns.OUT_OF_COMBAT_NAMES[v] ~= nil end,
+    followX = function(v) return Within(v, ns.FOLLOW_X) end,
+    followY = function(v) return Within(v, ns.FOLLOW_Y) end,
+    focusSide = function(v) return ns.FOCUS_SIDE_NAMES[v] ~= nil end,
+    focusX = function(v) return Within(v, ns.FOCUS_OFFSET) end,
+    focusY = function(v) return Within(v, ns.FOCUS_OFFSET) end,
 }
 P.BAR_CHECKS = BAR_CHECKS
 local BAR_DEFAULTS = { size = ns.BAR_LIMITS.size[3], heightPct = ns.BAR_LIMITS.heightPct[3], spacing = ns.BAR_LIMITS.spacing[3],
@@ -349,7 +358,8 @@ local BAR_DEFAULTS = { size = ns.BAR_LIMITS.size[3], heightPct = ns.BAR_LIMITS.h
     glowProcs = false, onlyShort = false, keepColour = false, hidePet = false, hideOutside = false,
     missingColour = false, debuffKeys = false, anyCaster = false, closeGaps = false,
     hideMounted = false, hideTaxi = false, hideResting = false, hideForm = false, hideNoTarget = false, hideNoEnemy = false, hideRange = false,
-    hideForms = "", hideMatch = "any" }
+    hideForms = "", hideMatch = "any", mouseover = false, followCursor = false, followX = ns.FOLLOW_X[3], followY = ns.FOLLOW_Y[3],
+    focusPlate = false, focusSide = "above", focusX = ns.FOCUS_OFFSET[3], focusY = ns.FOCUS_OFFSET[3], combatMode = "show" }
 -- A bar setting only some bars have, and which: Glow for more procs and Show
 -- only when I can't afford it are a cooldown bar's (Cooldowns, Utility, and
 -- their extra bars). On any other bar a string's is left out and counted,
@@ -363,6 +373,14 @@ local BAR_FITS = { glowProcs = function(key) return not ns.AURA_BARS[key] end,
     missingColour = function(key) return ns.AURA_BARS[key] ~= nil end, -- (the Buffs bars' too since 24 Nov 2026)
     debuffKeys = function(key) return ns.BAR_KIND[key] == "debuff" end,
     anyCaster = function(key) return ns.BAR_KIND[key] == "debuff" end }
+-- Follow my cursor is a Buffs or Debuffs bar's; By my focus's nameplate a
+-- Cooldowns or Utility bar's.
+for _, field in ipairs({ "followCursor", "followX", "followY" }) do
+    BAR_FITS[field] = function(key) return ns.AURA_BARS[key] ~= nil end
+end
+for _, field in ipairs({ "focusPlate", "focusSide", "focusX", "focusY" }) do
+    BAR_FITS[field] = function(key) return not ns.AURA_BARS[key] end
+end
 local function Fits(field, key)
     local fits = BAR_FITS[field]
     return not fits or fits(key)

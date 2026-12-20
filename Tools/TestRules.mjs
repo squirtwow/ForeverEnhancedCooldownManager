@@ -194,7 +194,7 @@ test('/editmode runs only from the secure button, a click of yours', () => {
   assert.equal(count(page, /"\/editmode"/g), 1, 'only as the macro text');
   assert.equal(count(page, /SetAttribute\("type", "macro"\)/g), 1);
   // One secure button, UIParent's (never a child of the window).
-  assert.deepEqual(where(/SecureActionButtonTemplate|SecureActionButton|SecureHandler|SecureFrameTemplate/), ['RaidTimersPage.lua']);
+  assert.deepEqual(where(/SecureActionButtonTemplate|SecureActionButton|SecureHandler|SecureFrameTemplate/), ['BarExtras.lua', 'RaidTimersPage.lua']);
   assert.equal(count(page, /CreateFrame\("Button", "FECMEditModeButton", UIParent, "SecureActionButtonTemplate"\)/g), 1);
   assert.equal(count(page, /SecureActionButtonTemplate/g), 1);
 });
@@ -232,8 +232,15 @@ test('the only sizes set on Blizzard\'s frames are Raid Timers\' own two calls',
 test("the DoTs band is the only file that reaches for Blizzard's target frame or a nameplate", () => {
   // Every line of the DoTs part that touches a frame of Blizzard's lives in
   // DotsBand.lua, so that rule can be read in one file. (RaidTimers.lua's boss
-  // frames are its own, by name, and are checked in its own suite.)
-  assert.deepEqual(where(/_G\.TargetFrame|C_NamePlate/), ['DotsBand.lua']);
+  // frames are its own, by name, and are checked in its own suite.) Beside it
+  // BarExtras.lua finds your focus's nameplate for a bar to sit by: it only
+  // asks the plate whether it's forbidden and anchors the bar to it.
+  assert.deepEqual(where(/_G\.TargetFrame|C_NamePlate/), ['BarExtras.lua', 'DotsBand.lua']);
+  const extras = code['BarExtras.lua'];
+  assert.equal(count(extras, /_G\.TargetFrame/g), 0, 'no target frame in BarExtras.lua');
+  assert.deepEqual([...new Set((extras.match(/\bplate[:.]([A-Z]\w*)/g) || []).map(call => call.replace(/^plate[:.]/, '')))].sort(),
+    ['IsForbidden'], 'BarExtras.lua only asks a plate whether it is forbidden');
+  assert.match(extras, /bar:SetPoint\(side\[1\], plate, side\[2\]/, 'and anchors the bar (its own frame) to it');
   // And what it does with what it finds is read it. This is every call and
   // every method name it looks for on the frame, its health bar, its portrait,
   // the bar's own fill, a plate and a plate's unit frame. GetChildren is a read
@@ -527,8 +534,8 @@ test("the display's text hands your health and power straight to the game's own 
   // your power's only once both are checked plain words.
   assert.match(resource, /local function Update\(holder\)\r?\n/);
   assert.match(resource, /holder:SetScript\("OnEvent", kind == "health" and Update or PowerEvent\)/);
-  assert.equal(count(resource, /:SetScript\("OnEvent"/g), 5,
-    'the holders, the combo, energy and vertical power bar listeners and the load watcher');
+  assert.equal(count(resource, /:SetScript\("OnEvent"/g), 6,
+    'the holders, the combo, energy, vertical power bar and Show when listeners and the load watcher');
   // The vertical power bar's reads only which event came, nothing it brings.
   assert.match(resource, /vertEvents:SetScript\("OnEvent", function\(_, event\)\r?\n/);
   assert.match(resource, /local function Plain\(word\)\r?\n\s+return type\(word\) == "string" and not \(issecretvalue and issecretvalue\(word\)\)\r?\nend/);
@@ -877,9 +884,11 @@ test('Ranks.lua keeps build 71346\'s changes', () => {
 // added an Enrage buff (1311115) to the warrior's Enrage talent (12317). The
 // trap still leaves a hunter's debuff (the Layout page's search offers it) and
 // leads to every rank's fire.
-test('Ranks.lua matches build 71427', () => {
+test('Ranks.lua matches build 71542 (71427 moves kept)', () => {
   const data = readFileSync(new URL('Ranks.lua', root), 'utf8');
-  assert.match(data, /for build 1\.60\.1\.71427\./, 'generated from build 71427');
+  assert.match(data, /for build 1\.60\.1\.71542\./, 'generated from build 71542');
+  // Build 71542: Riptide 8 sec (was 12), Spearing Strike 15 (was 20).
+  for (const [id, sec] of [[408521, 8], [1239242, 8], [1239243, 8], [1310222, 15]]) assert.ok(data.includes(` [${id}]=${sec},`), `${id}: ${sec} sec in 71542`);
   const hunter = data.match(/^ HUNTER=\{(.*)\},$/m);
   assert.ok(hunter && hunter[1].split(',').includes('"Explosive Trap"'), 'Explosive Trap is still a hunter debuff');
   const auras = data.match(/^ns\.SPELL_AURAS = \{\r?\n([\s\S]*?)^\}/m);

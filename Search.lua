@@ -92,6 +92,7 @@ local PANELS = {
     combo = { page = "look", where = "Combo points, Set up", frame = "comboSetUp", open = "comboSetUpButton" },
     show = { page = "layout", where = "Show when, by Show the Personal Resource Display", frame = "displayShow", open = "pages.layout.showWhen" },
     hide = { where = "Hide when", frame = "hideWhenPanel", open = "pages.bar.hideWhen" },
+    follow = { where = "Follow", frame = "followPanel", open = "pages.bar.follow" },
     spell = { where = "click a spell's icon", frame = "spellPanel", spot = "pages.bar.tray",
         say = "Click a spell's icon on the bar: %s is in the box it opens." },
     dots = { page = "dots", where = "Choose spells", frame = "dotsPanel", open = "pages.dots.choose" },
@@ -191,6 +192,8 @@ Add({ "buff" }, "Only in instances", "instance instances dungeon raid battlegrou
 Add({ "cd", "util", "debuff" }, "Count ticks", "ticks tick count counting dot dots hot hots number", Spell())
 Add(AURA, "Glow while active", "@glow active up running on proc procs", Spell())
 Add(AURA, "Glow size", "@glow @size active", Spell())
+Add({ "buff" }, "Glow my action bars", "@glow action bar bars button buttons proc ability spell up active",
+    Spell({ label = "Action bars" }))
 Add(COOL, "Show reagent count", "reagent reagents count components component items left how many soul shard shards", Spell())
 Add({ "buff" }, "Others only", "others other players hand blessing given on others", Spell())
 Add(COOL, "Show the trap I last laid", "trap traps hunter laid last freezing frost immolation explosive", Spell())
@@ -227,6 +230,16 @@ Add(ALL, "Target out of range", "target out of range reach distance far close ya
 Add(ALL, "In a form", "form forms stance stances stealth shapeshift bear cat travel ghost wolf @hide",
     { panel = "hide", label = "In a form", only = "Only for classes with forms or stances." })
 Add(ALL, "Hide when any or all", "any all of these match @hide", { panel = "hide", label = "Hide when", nth = 2 })
+Add(ALL, "Show in full on mouseover", "mouse mouseover hover over cursor faded full @hide", { panel = "hide" })
+Add(ALL, "In combat", "combat fight hide fade in combat hidden during @hide", { panel = "hide" })
+-- Follow, beside New rows.
+Add(AURA, "Follow my cursor", "follow cursor mouse pointer move with stick buffs at cursor @move", { panel = "follow" })
+Add(COOL, "By my focus's nameplate", "focus nameplate plate kick interrupt counterspell pummel bar beside @move",
+    { panel = "follow" })
+Add(COOL, "Which side of the nameplate", "side above below left right focus nameplate @spot",
+    { panel = "follow", label = "Side", needs = "By my focus's nameplate" })
+Add(ALL, "How far it sits", "right left up down offset distance pixels away from cursor nameplate @spot",
+    { panel = "follow", label = { "Right", "Up" } })
 
 -- Look.
 Add("look", "Design", "design style bars tracked glass split outline block shape")
@@ -274,6 +287,10 @@ Add("look", "Edge line", "edge line border swipe bright", { panel = "icon" })
 Add("look", "Big stacks in the middle", "stacks stack charges count counts big middle centre center", { panel = "icon" })
 Add("look", "Key press glow", "@keybind press pressed keypress click clicked @glow", { panel = "icon" })
 Add("look", "Totem time", "totem totems shaman time timer", { panel = "icon" })
+Add("look", "Click a buff to cast it", "click cast buff missing recast inner fire self buff button mouse", { panel = "icon" })
+Add("look", "Tooltips on icons", "tooltip tooltips tip hover mouse over spell description info name", { panel = "icon" })
+Add("look", "Tooltips in combat", "tooltip tooltips tip hover @combat", { panel = "icon", label = "In combat too",
+    needs = "Tooltips on icons" })
 
 -- Health and power text, from the Look page.
 Add("look", "Which bar's text", "bar health power mana energy extra which", { panel = "text", label = "Bar" })
@@ -288,6 +305,7 @@ Add("look", "Colour by amount", "@colour health power text red green low", { pan
 Add("look", "Show queued swing cost", "queue queued swing heroic strike maul cleave raptor rage cost next", { panel = "text" })
 Add("look", "Show queued spell", "queue queued next cast spell icon", { panel = "text" })
 Add("look", "Highlight power", "@colour highlight power rage energy mana level threshold 60 stand out", { panel = "text" })
+Add("look", "Show spell cost", "spell cost costs casts left oom mana power form shift count marks", { panel = "text" })
 Add("look", "Highlight power levels", "highlight power rage energy mana level levels threshold percent 30 60 80 colours",
     { panel = "text", label = "At", covers = { "Level 1", "Level 2", "Level 3", "Own colour at full" },
         only = "Tick Highlight power first, then click Levels beside it." })

@@ -12,7 +12,7 @@
 // one learns as a spell, which no one sees on a cooldown bar.
 // And the buff each consumable puts on you, by name, so an elixir, a flask or
 // a world buff scroll can be added by name as a spell can.
-// Reads Blizzard's own game tables for build 1.60.1.71427 (wago.tools db2
+// Reads Blizzard's own game tables for build 1.60.1.71542 (wago.tools db2
 // exports of SpellName, Spell, SpellEffect, SpellMisc, SpellDuration,
 // SpellCategories, SkillLineAbility, ChrRaces, SpellAuraRestrictions,
 // SpellPower, SpellCooldowns, TraitDefinition, Item, ItemSparse, ItemEffect
@@ -25,7 +25,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
-const BUILD = '1.60.1.71427';
+const BUILD = '1.60.1.71542';
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const cache = process.argv[2];
 assert(cache, 'Pass a cache directory');
