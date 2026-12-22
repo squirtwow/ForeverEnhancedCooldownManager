@@ -4935,6 +4935,26 @@ ns.TalentSpells = function() return { Moonfire = true } end
 ns.Spells:Stale()
 B:Changed()
 Equal(table.concat((B:Mine("cd")), ",") .. " | " .. B:Get("cd").count, "Moonfire,Rake | 1", "taken, it's back")
+-- Only with talent and Hide with talent (Zero's idea, 21 Dec 2026): an
+-- entry shown only while a talent is taken, or left off while it is; still
+-- in the page's tray then, so its panel opens; a name not a talent refused.
+ns.TalentSpells = function() return { Moonfire = true, ["Improved Succubus"] = true } end
+ns.Spells:Stale()
+local ruleOk, ruleSaid = B:SetTalentRule("cd", "Rake", "improved succubus")
+Equal(tostring(ruleOk) .. " " .. tostring(ruleSaid) .. " | " .. tostring(ns.TalentRules("cd").Rake) .. " | "
+    .. table.concat((B:Mine("cd")), ","), "true Improved Succubus | +Improved Succubus | Moonfire,Rake",
+    "Only with a talent you have: shown, kept as the talent spells it")
+B:SetTalentWay("cd", "Rake", "hide")
+Equal(table.concat((B:Mine("cd")), ",") .. " | " .. table.concat((B:Mine("cd", true)), ",") .. " | "
+    .. tostring(ns.Spells:TalentAway("Rake", "cd")) .. " " .. select(2, B:TalentRule("cd", "Rake")),
+    "Moonfire | Moonfire,Rake | true hide", "Hide with it: left off the bar, still in the page's tray")
+ns.TalentSpells = function() return { Moonfire = true, ["Improved Succubus"] = false } end
+ns.Spells:Stale()
+Equal(table.concat((B:Mine("cd")), ","), "Moonfire,Rake", "Hide with a talent you haven't got: shown")
+ruleOk, ruleSaid = B:SetTalentRule("cd", "Rake", "Nope")
+Equal(tostring(ruleOk) .. " " .. ruleSaid, "false None of your talents is called Nope.", "a name not one of your talents: refused")
+B:SetTalentRule("cd", "Rake", "")
+Equal(tostring(ns.TalentRules("cd").Rake) .. " " .. tostring(ns.ProfileLists().talentRule), "nil nil", "emptied: cleared")
 ns.TalentSpells = talentsWere
 ns.Spells:Stale()
 B:Changed()
@@ -12488,9 +12508,11 @@ end)()
     for _, step in ipairs(nextSteps) do
         -- (The newest update's come last: 1.11.0's, or the next update's while
         -- they wait for their number.)
-        if step.version == ns.UNRELEASED or step.version == "1.11.0" or step.version == "1.13.0" then waiting[#waiting + 1] = step end
-        -- (1.13.0's are the newest, after 1.11.0's; the next update's would follow.)
-        if step.version == ns.UNRELEASED or step.version == "1.13.0" then unreleased[#unreleased + 1] = step end
+        if step.version == ns.UNRELEASED or step.version == "1.11.0" or step.version == "1.13.0" or step.version == "1.14.1" then
+            waiting[#waiting + 1] = step
+        end
+        -- (1.14.1's are the newest, after 1.13.0's; the next update's would follow.)
+        if step.version == ns.UNRELEASED or step.version == "1.14.1" then unreleased[#unreleased + 1] = step end
         if step.version == "1.9.0" then latest[#latest + 1] = step end
         if step.version == "1.9.1" then nine[#nine + 1] = step end
         if step.version == "1.10.0" then newest[#newest + 1] = step end

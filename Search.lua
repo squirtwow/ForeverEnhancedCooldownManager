@@ -77,6 +77,7 @@ local PAGES = {
     totems = { "Totems", "totems totem shaman" },
     fill = { "Resource fill", "resource fill" },
     dots = { "DoTs", "dots dot damage over time" },
+    announce = { "Announce", "announce announcing chat call out" },
     presets = { "Presets", "presets preset" },
 }
 
@@ -185,10 +186,12 @@ Add(ALL, "Add a bar", "add extra another second third new more bars cooldowns 2 
 Add(ALL, "Its own font", "@font countdown numbers per spell this spell one spell", Spell({ label = "Font" }))
 Add(ALL, "Its own countdown size", "@size @timer per spell this spell one spell", Spell({ label = "Size", covers = { "Its own" } }))
 Add(ALL, "Its own icon size", "icon @size per spell this spell one spell single", Spell({ label = "Icon size" }))
+Add(ALL, "Only with talent", "talent talents spec specs build taken picked only with hide with @hide", Spell({ label = "Talent" }))
 Add(AURA, "Glow when missing", "@glow missing absent reminder fell off gone", Spell())
 Add({ "buff" }, "Only when missing", "missing only reminder absent not up @hide", Spell())
 Add({ "buff" }, "Hide with my pet", "pet pets demon minion summon @hide", Spell({ label = "Hide with my pet" }))
 Add({ "buff" }, "Only in instances", "instance instances dungeon raid battleground bg pvp inside @hide", Spell())
+Add({ "buff" }, "Show each proc", "each every copy copies twice both two double dual weapons crusader holy strength proc procs", Spell())
 Add({ "cd", "util", "debuff" }, "Count ticks", "ticks tick count counting dot dots hot hots number", Spell())
 Add(AURA, "Glow while active", "@glow active up running on proc procs", Spell())
 Add(AURA, "Glow size", "@glow @size active", Spell())
@@ -199,6 +202,8 @@ Add({ "buff" }, "Others only", "others other players hand blessing given on othe
 Add(COOL, "Show the trap I last laid", "trap traps hunter laid last freezing frost immolation explosive", Spell())
 Add(COOL, "Lit in any stance", "stance stances form any battle defensive berserker lit warrior", Spell())
 Add(COOL, "Cooldown only", "cooldown only no aura buff debuff time ignore", Spell())
+Add(COOL, "Ignore range", "range out of range red tint far melee distance ignore", Spell())
+Add(COOL, "Whole bar","range out of range red tint far melee distance ignore whole bar every icon", Spell())
 Add(COOL, "Combo points", "combo points point cp finisher builder light lit up rogue druid eviscerate rip minimum or less more fewer", Spell())
 Add(COOL, "Health under", "health hp percent execute low target light lit up below under", Spell())
 Add(COOL, "Mana under", "mana percent low evocation light lit up below under", Spell())
@@ -288,7 +293,7 @@ Add("look", "Big stacks in the middle", "stacks stack charges count counts big m
 Add("look", "Key press glow", "@keybind press pressed keypress click clicked @glow", { panel = "icon" })
 Add("look", "Totem time", "totem totems shaman time timer", { panel = "icon" })
 Add("look", "Click a buff to cast it", "click cast buff missing recast inner fire self buff button mouse", { panel = "icon" })
-Add("look", "Tooltips on icons", "tooltip tooltips tip hover mouse over spell description info name", { panel = "icon" })
+Add("look", "Tooltips on icons","tooltip tooltips tip hover mouse over spell description info name", { panel = "icon" })
 Add("look", "Tooltips in combat", "tooltip tooltips tip hover @combat", { panel = "icon", label = "In combat too",
     needs = "Tooltips on icons" })
 
@@ -498,6 +503,20 @@ Add("dots", "Move the DoTs list", "dot dots list @move reset", { label = "Place"
 Add("dots", "Band colour", "band @colour", { label = "Band" })
 Add("dots", "Line colour", "line @colour", { label = "Line" })
 Add("dots", "Choose spells", "choose which spells untick dot dots list", { panel = "dots", label = "Which spells" })
+Add("announce", "Say in", "chat announce where channel say", { label = "Say in", covers = { "Say" } })
+Add("announce", "Yell", "yell shout chat announce dungeon", { label = "Yell" })
+Add("announce", "Emote", "emote emotes /e chat announce dungeon", { label = "Emote" })
+Add("announce", "Party", "party group chat announce", { label = "Party" })
+Add("announce", "Raid", "raid chat announce", { label = "Raid" })
+Add("announce", "When cast", "words wording message line text custom own used cast announce", { label = "When cast" })
+Add("announce", "When ready", "words wording message line text custom own ready cooldown announce", { label = "When ready" })
+Add("announce", "Add a spell", "add spell own custom extra missing name type announce", { label = "YOUR SPELLS" })
+Add("announce", "When I'm sapped", "sap sapped rogue stun cc crowd control announce", { label = "When I'm sapped" })
+-- (Every class's spells on the list: the page shows only yours, AnnouncePage.lua.)
+local announced = {}
+for _, list in pairs(ns.ANNOUNCE_SPELLS or {}) do for _, name in ipairs(list) do announced[#announced + 1] = name end end
+for _, list in pairs(ns.ANNOUNCE_PORTALS or {}) do for _, name in ipairs(list) do announced[#announced + 1] = name end end
+Add("announce", "Your spells", "spell spells innervate rebirth kick counterspell cooldown used ready announce", { label = "YOUR SPELLS", covers = announced })
 
 -- Profiles, from your profile's name in the title bar.
 Add("profiles", "Profiles", "profile profiles switch change character characters alt alts", { panel = "profiles", label = "Profiles" })

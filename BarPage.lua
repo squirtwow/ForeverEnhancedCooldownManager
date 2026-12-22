@@ -180,7 +180,7 @@ end
 -- each control still says what it does there. Made the first time it opens.
 -- (tight: the closest its rows go, from row, in a box too tall for the
 -- window; endAt: Sound when the buff ends' own sound, past its longer words.)
-local PANEL = { width = 470, at = 96, row = 26, tight = 22, own = 84, tray = { 42, 64 }, soundAt = 150, sound = 160, mineAt = 324,
+local PANEL = { width = 470, at = 96, row = 26, tight = 21, own = 84, tray = { 42, 64 }, soundAt = 150, sound = 160, mineAt = 324,
     endAt = 236, away = { 168, 316 }, squeeze = 6, light = 180, unit = 104 }
 local PANEL_TIME = 75 -- the preview's cooldown, round and round: past a minute, then seconds
 local PANEL_NOTE = "On every bar it's on, and on Blizzard's icon for it while the look is on the Cooldown Manager."
@@ -618,7 +618,36 @@ local function PanelAway(window, dialog, shade, Changed)
         Changed()
     end)
     window:Hint(inside, "Shows this buff only in dungeons, raids and battlegrounds, and hides it everywhere else." .. AWAY_AFTER)
-    return pet, inside
+    -- Show each proc (was Show every copy; a player's report: Crusader on both weapons, two Holy
+    -- Strengths, one icon), on Dim until Warn at's row: a Buffs bar's alone.
+    -- Always clickable; ticked on a bar with Only show missing (which hides
+    -- the buff while it's up), it asks first to turn that off (Squirt, 22
+    -- Dec 2026: "a pop up pops up"), and Cancel leaves both as they were.
+    local every = T:Check(dialog, "Show each proc", function(self)
+        local bar, name = shade.bar, shade.name
+        if self:GetChecked() and not B:EveryCopyUsable(bar) then
+            self:SetChecked(false)
+            window:Ask("Turn off Only show missing?", "Show each proc needs it off on this bar, so this buff shows while"
+                .. " it's on you. Your other buffs then show while they're up too.", "Turn off", function()
+                B:SetOption(bar, "onlyMissing", false)
+                B:SetEveryCopy(bar, name, true)
+                window:Refresh()
+            end)
+            return
+        end
+        B:SetEveryCopy(bar, name, self:GetChecked())
+        Changed()
+    end)
+    window:Hint(every, function()
+        local note = "Two icons when this buff is on you twice, like Holy Strength from Crusader on both weapons."
+        if not B:EveryCopyUsable(shade.bar) then
+            note = note .. " Ticking it asks to turn off Only show missing on this bar."
+        elseif not ns.BuffBar:Packed(ns.BarData(shade.bar)) then
+            note = note .. " It gets a second spot beside it for the other copy."
+        end
+        return note
+    end)
+    return pet, inside, every
 end
 
 -- A Cooldowns or Utility bar's tick count (Count ticks on a spell's icon,
@@ -1159,6 +1188,75 @@ local function PanelCast(window, dialog, shade, Changed)
     return label, box, found
 end
 
+-- Ignore range (Cptn's idea; Squirt, 22 Dec 2026: per icon, and the whole
+-- bar from the same box): a spell's, on a Cooldowns or Utility bar, a row
+-- of its own (shade:Refresh). This icon, then Whole bar beside it, which
+-- ticks every icon on the bar (Bars.lua SpellState); while that's on,
+-- this icon's own shows ticked and greyed.
+local function PanelRange(window, dialog, shade, Changed)
+    local B = ns.Bars
+    local icon = T:Check(dialog, "Ignore range", function(self)
+        B:SetRangeOff(shade.bar, shade.name, self:GetChecked())
+        B:RefreshAll()
+        Changed()
+    end)
+    window:Hint(icon, "This icon doesn't turn red while your target is out of its range.")
+    local whole = T:Check(dialog, "Whole bar", function(self)
+        B:SetOption(shade.bar, "ignoreRange", self:GetChecked())
+        B:RefreshAll()
+        Changed()
+    end)
+    window:Hint(whole, "No icon on this bar turns red while your target is out of range.")
+    return icon, whole
+end
+
+-- Only with talent and Hide with talent (Zero's idea, Squirt's yes 21 Dec
+-- 2026; Bars.lua B:SetTalentRule): a row of its own under Icon size, on
+-- every bar: which way, then the talent typed by name, Enter to keep it,
+-- emptied to clear it. The way is greyed until a talent is kept.
+local TALENT = { way = 170, box = 170, gap = 8 }
+local function PanelTalent(window, dialog, shade, Changed)
+    local B = ns.Bars
+    local label = T:Text(dialog, "GameFontHighlight")
+    label:SetText("Talent")
+    window:Hint(label, "Show this icon only while you have a talent, or hide it while you do.")
+    local way = T:Segmented(dialog, { { key = "only", label = "Only with" }, { key = "hide", label = "Hide with" } }, TALENT.way,
+        function(key)
+            B:SetTalentWay(shade.bar, shade.name, key)
+            Changed()
+        end)
+    for _, button in ipairs(way.buttons) do
+        window:Hint(button, function()
+            if not B:TalentRule(shade.bar, shade.name) then return "Type a talent beside this first." end
+            return button.key == "only" and "Shows this icon only while your spec has the talent."
+                or "Hides this icon while your spec has the talent."
+        end)
+    end
+    local box = T:Input(dialog, "Talent name", TALENT.box)
+    local function Typed(self)
+        if not shade.bar then return end
+        local text = (self:GetText() or ""):match("^%s*(.-)%s*$")
+        if text == (B:TalentRule(shade.bar, shade.name) or "") then return end
+        local ok, said = B:SetTalentRule(shade.bar, shade.name, text)
+        if not ok then window:Say(said) end
+        Changed()
+    end
+    box:HookScript("OnEnterPressed", Typed)
+    box:HookScript("OnEditFocusLost", Typed)
+    window:Hint(box, "Type one of your talents, like Improved Succubus, then press Enter. Empty it to stop.")
+    -- What's kept now.
+    function box:Paint(bar, name)
+        local talent, kept = B:TalentRule(bar, name)
+        if not self:HasFocus() then
+            self:SetText(talent or "")
+            self.placeholder:SetShown(talent == nil)
+        end
+        way:SetSelected(kept)
+        way:SetUsable(talent ~= nil)
+    end
+    return label, way, box
+end
+
 local function SpellPanel(window)
     local B = ns.Bars
     local shade = CreateFrame("Frame", nil, window)
@@ -1215,7 +1313,8 @@ local function SpellPanel(window)
     At(shade.iconSize, PANEL.at + PANEL.own, 2)
     shade.glow, shade.only, shade.ticks, shade.active, shade.reagents, shade.others, shade.trap, shade.stance, shade.coolOnly =
         PanelTicks(window, dialog, shade, Changed)
-    shade.pet, shade.inside = PanelAway(window, dialog, shade, Changed)
+    shade.pet, shade.inside, shade.every = PanelAway(window, dialog, shade, Changed)
+    shade.range, shade.rangeBar = PanelRange(window, dialog, shade, Changed)
     shade.sound, shade.soundPick, shade.mine = PanelSound(window, dialog, shade, Changed)
     shade.endSound, shade.endPick = PanelEndSound(window, dialog, shade, Changed)
     shade.tickLook = PanelTickLook(window, dialog, shade, Changed)
@@ -1225,6 +1324,7 @@ local function SpellPanel(window)
     shade.time = PanelTime(window, dialog, shade, Changed)
     shade.light = PanelLight(window, dialog, shade, Changed)
     shade.castLabel, shade.cast, shade.castFound = PanelCast(window, dialog, shade, Changed)
+    shade.talentLabel, shade.talentWay, shade.talent = PanelTalent(window, dialog, shade, Changed)
     local note = T:Text(dialog, "GameFontHighlightSmall", T.MUTED)
     note:SetWidth(PANEL.width - 32)
     shade.note = note
@@ -1275,13 +1375,19 @@ local function SpellPanel(window)
         self.iconSize:Set(ownSize or ns.ICON_SIZE[3])
         self.iconSize:SetUsable(sizable and ownSize ~= nil)
         local shown = PaintTicks(self, bar, name)
-        local rows = 3
+        -- Its talent (Only with, Hide with) in a row of its own under Icon size.
+        At(self.talentLabel, 16, 3, 4)
+        At(self.talentWay, PANEL.at, 3)
+        At(self.talent, PANEL.at + TALENT.way + TALENT.gap, 3)
+        self.talent:Paint(bar, name)
+        local rows = 4
         -- Warn at, on the Buffs and Debuffs pages, under the size, and Dim
         -- until Warn at right under it.
         local aura = ns.AURA_BARS[bar] ~= nil
         self.warnLabel:SetShown(aura)
         self.warn:SetShown(aura)
         self.dim:SetShown(aura)
+        self.every:SetShown(false) -- (shown below, on a Buffs bar)
         -- Colour by time left wherever Warn at is: its tick on Glow when
         -- missing's row (on Dim until Warn at's while that one isn't
         -- shown), and its colours and times right under it while ticked.
@@ -1297,8 +1403,31 @@ local function SpellPanel(window)
             At(self.dim, 16, rows, 2)
             self.dim:SetChecked(B:DimsUntilWarn(bar, name))
             self.dim:SetUsable(B:DimUsable(bar, name))
+            -- Show every copy at the end of Dim until Warn at's row, a Buffs bar's.
+            local buff = ns.BAR_KIND[bar] == "buff"
+            self.every:SetShown(buff)
+            if buff then
+                At(self.every, PANEL.away[2], rows, 2)
+                self.every:SetChecked(B:EveryCopy(bar, name))
+                self.every:SetUsable(true) -- (with Only show missing on, a tick asks first: PanelAway)
+            end
             rows = rows + 1
             if shown[1] ~= self.glow then rows = rows + time:Place(At, rows - 1) end
+        end
+        -- Ignore range, on a Cooldowns or Utility page, in the row under the
+        -- talent: this icon, then the whole bar beside it.
+        local found = ns.Spells:Find(name)
+        local ranged = not aura and found ~= nil and (found.kind == "spell" or found.kind == "rank")
+        self.range:SetShown(ranged)
+        self.rangeBar:SetShown(ranged)
+        if ranged then
+            At(self.range, 16, rows, 2)
+            At(self.rangeBar, PANEL.away[2], rows, 2)
+            local whole = ns.BarData(bar).ignoreRange == true
+            self.range:SetChecked(whole or B:RangeOff(bar, name))
+            self.range:SetUsable(not whole)
+            self.rangeBar:SetChecked(whole)
+            rows = rows + 1
         end
         -- (Which of them this entry has, as PaintTicks gives them back: in
         -- any of its places, and it leaves gaps for the ones it hasn't.)
@@ -2906,6 +3035,10 @@ function ns.BuildBarPage(window, page, width)
                 row.where:SetText("shows while a pet that knows it is out")
             end
         end
+        -- Left off the bar by its talent rule (Spells.lua S:TalentAway): listed, saying so.
+        if (row.where:GetText() or "") == "" and ns.Spells:TalentAway(entry.key, state.bar) then
+            row.where:SetText("hidden by its talent")
+        end
     end
 
     -- What this bar can hold: procs have no cooldown of their own and are
@@ -2975,7 +3108,8 @@ function ns.BuildBarPage(window, page, width)
                 and not B:HasAura(state.bar, entry.key)
             local lower = listRanks and entry.lower or {}
             local ranks = Fits(entry, onlyTicked) and not elsewhere
-                and (ns.Spells:ForMe(entry.key, state.bar) or ns.Spells:PetAway(entry.key, state.bar))
+                and (ns.Spells:ForMe(entry.key, state.bar) or ns.Spells:PetAway(entry.key, state.bar)
+                    or ns.Spells:TalentAway(entry.key, state.bar))
                 and (text == "" or entry.name:lower():find(text, 1, true) or (id and entry.spellID == id))
                 and Listed(entry, lower, onlyTicked)
             if ranks then
@@ -3052,7 +3186,7 @@ function ns.BuildBarPage(window, page, width)
     local function RefreshTray()
         local aura = ns.AURA_BARS[state.bar] ~= nil
         -- Your own entries: another class's, in a shared profile, stay hidden.
-        local names, places = B:Mine(state.bar)
+        local names, places = B:Mine(state.bar, true)
         -- Closer on the Cooldowns and Utility bars (TIGHT), with no join buttons.
         local cols, gap = aura and perRow or perRowTight, aura and GAP or TIGHT
         for n, key in ipairs(names) do
@@ -3063,9 +3197,10 @@ function ns.BuildBarPage(window, page, width)
             -- Named as in the list (two of one name read "Name (ID n)"); the
             -- self-debuff check below goes by the spell's own name.
             icon.index, icon.name, icon.spellName = i, entry and (entry.shown or entry.name) or key, entry and entry.name or key
-            -- A spell you haven't learned yet shows greyed, in its own icon.
+            -- A spell you haven't learned yet shows greyed, in its own icon,
+            -- as does one its talent rule leaves off the bar now.
             icon.texture:SetTexture(ns.Spells:Icon(key))
-            icon.texture:SetDesaturated(entry == nil)
+            icon.texture:SetDesaturated(entry == nil or ns.Spells:TalentHides(key, state.bar))
             -- An entry joins the one just before it, so only to one you can see.
             local follows = aura and n > 1 and places[n - 1] == i - 1
             local joined = follows and B:Joined(state.bar, i)

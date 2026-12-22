@@ -1724,7 +1724,8 @@ function H.Sane(ns, shared)
     local kinds = { countTicks = { debuff = true, cd = true, util = true }, glowMissing = { buff = true, debuff = true },
         glowActive = { buff = true, debuff = true }, handOthers = { buff = true }, dimUntilWarn = { buff = true, debuff = true },
         missingPicks = { buff = true, debuff = true }, hideWithPet = { buff = true }, onlyInInstances = { buff = true },
-        cooldownOnly = { cd = true, util = true }, mineOnly = { buff = true } }
+        cooldownOnly = { cd = true, util = true }, mineOnly = { buff = true }, everyCopy = { buff = true },
+        rangeOff = { cd = true, util = true } }
     for field, sets in pairs(shared.options) do
         if not kinds[field] or type(sets) ~= "table" then return "an option " .. tostring(field) end
         for key, set in pairs(sets) do
@@ -1742,6 +1743,7 @@ function H.Sane(ns, shared)
                 if field == "countTicks" and not ns.TICK_PERIODS[name:match("^[^@#]+")] then return "ticks counted for " .. name end
                 if field == "handOthers" and name ~= "hand:main" and name ~= "hand:off" then return "others only on " .. name end
                 if field == "mineOnly" and name:find("^hand:") then return "mine only on " .. name end
+                if field == "everyCopy" and name:find("^hand:") then return "every copy on " .. name end
             end
         end
     end
@@ -1896,6 +1898,7 @@ end
 -- switches on are ns.SHARE_PARTS.)
 H.NOT_SHARED = { "prdByAmount", "prdQueued", -- (28 Nov 2026: not in strings yet; a part each, with a letter, later)
     "queuedSpell", -- (Show queued spell, 6 Dec 2026: kept out like Show queued swing cost)
+    "announceSay", "announceYell", "announceEmote", "announceParty", "announceRaid", "announceSapped", "announceUsed", "announceReady", -- (Announce's channels, 22 Dec 2026: where you talk, not the look)
     "iconTips", "iconTipsCombat", "buffClickCast", -- (Tooltips on icons, 19 Dec 2026, and Click a buff to cast it: how you use your mouse, not the look)
     "prdHighlight", -- (Highlight power and its three levels, 9 Dec 2026: kept out like Colour by amount)
     "prdHigh1", "prdHigh1At", "prdHigh1Colour", "prdHigh1ColourCustom", "prdHigh1Glow",
@@ -1965,7 +1968,7 @@ do
         .. "onlyMissing,greyedNoTarget,showNames,showTimer,showAuras,showGCD,selfDebuffs,grow,wrap,point,x,y,tickAt,tickSize,tickColour,"
         .. "tickFrom,tickEdge,tickCustom,glowProcs,onlyShort,keepColour,hidePet,hideOutside,missingColour,debuffKeys,anyCaster,closeGaps,"
         .. "hideMounted,hideTaxi,hideResting,hideForm,hideForms,hideNoTarget,hideNoEnemy,hideRange,hideMatch,"
-        .. "mouseover,followCursor,followX,followY,focusPlate,focusSide,focusX,focusY,combatMode",
+        .. "mouseover,followCursor,followX,followY,focusPlate,focusSide,focusX,focusY,combatMode,ignoreRange",
         "each bar setting shared has its own check, and only those; Swap with my form isn't one (it's the profile's)")
     -- Every bar setting a bar keeps is shared (ns.BarData), Glow for more
     -- procs too since 15 Nov 2026: none left behind.
@@ -2570,7 +2573,7 @@ do
     local codes = {}
     for _, tick in ipairs(ns.SHARE_TICKS) do codes[#codes + 1] = tick.code .. "=" .. tick.field end
     Equal(table.concat(codes, " "), "k=countTicks o=glowMissing v=glowActive h=handOthers d=dimUntilWarn e=missingPicks"
-        .. " u=hideWithPet b=onlyInInstances C=cooldownOnly M=mineOnly", "each entry's own ticks, each under the letter it has always had")
+        .. " u=hideWithPet b=onlyInInstances C=cooldownOnly M=mineOnly E=everyCopy R=rangeOff", "each entry's own ticks, each under the letter it has always had")
     local MINE = '{["cd"]={["Lacerate"]=true,["Moonfire"]=true},["util"]={["Rake"]=true}}'
     Equal(H.Text(db.profiles.Mine.cooldownOnly) .. " | " .. tostring(B:CooldownOnly("cd", "Moonfire")) .. " "
         .. tostring(B:CooldownOnly("cd", "Wrath")) .. " " .. tostring(B:CooldownOnly("debuff", "Moonfire")), MINE .. " | true false false",

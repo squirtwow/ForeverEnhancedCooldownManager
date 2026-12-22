@@ -774,10 +774,414 @@ function X:Shown()
         castDriver:SetScript("OnUpdate", casts and CastTick or nil)
     end
     if casts or #casters > 0 then self:PlaceCasters() end
+    self:HearCasts()
+    self:HearSap()
 end
 
 -- Tooltips on icons ticked or unticked (Icon details).
 function X:SetTips(on)
     ns.Set("iconTips", on == true)
     self:Shown()
+end
+
+-- Announce (Hail's idea, Squirt's yes 22 Dec 2026: Innervate, and any
+-- class's spells, the player's own pick): a spell ticked on the Announce
+-- page (AnnouncePage.lua; on a bar or not) says "<spell> used!" as you cast
+-- it, and "<spell> is ready again." once its cooldown is over, in each chat
+-- picked there (Say, Yell, Party, Raid: Channels). Never while the game
+-- keeps addons from chat:
+-- a "used" line that can't go then is dropped (it would come too late); a
+-- "ready" line waits until chat is free (up to HOLD). When it's ready comes
+-- from the game's cooldown when it says, else the spell's own cooldown.
+-- Nothing hidden (a secret value) is compared, used or sent. The cast is
+-- heard only while some spell is ticked (X:HearCasts, from X:Shown).
+local GCD = 1.6 -- seconds: a cooldown this short is only the global cooldown
+local RETRY, HOLD = 2, 300 -- seconds between tries while chat is locked, and how long a ready line keeps trying
+local castEar
+local waiting = {} -- spell name (lower case) -> the newest cast's token
+X.waiting = waiting -- (for the tests)
+
+-- The spells ticked on the Announce page, by name in lower case. Nil when none.
+local function Announced()
+    local names
+    for name, on in pairs(ns.AnnounceSpells and ns.AnnounceSpells() or {}) do
+        if on == true and type(name) == "string" then
+            names = names or {}
+            names[name:lower()] = true
+        end
+    end
+    return names
+end
+
+-- The chats to speak in now, by the channels picked (Core.lua announceSay,
+-- announceYell, announceEmote, announceParty, announceRaid), each once:
+-- * Say, Yell and Emote inside an instance (a dungeon, raid or
+--   battleground). Outside one the game blocks an addon saying, yelling
+--   or emoting on its own (Squirt's test, 22 Dec 2026: "Interface action
+--   failed"; in the Deadmines, Say went), so there they go to your
+--   party's or raid's chat instead, and nowhere while you're on your own.
+-- * Party while in a party and Raid while in a raid, each its instance
+--   chat in an instance group.
+-- Empty when none of the picked ones can hear it.
+local function Asked(fn, ...)
+    if type(fn) ~= "function" then return false end
+    local ok, value = pcall(fn, ...)
+    return ok and Open(value) and value == true
+end
+
+local function Channels()
+    local list, seen = {}, {}
+    local function Add(channel)
+        if not seen[channel] then
+            seen[channel] = true
+            list[#list + 1] = channel
+        end
+    end
+    local raid = Asked(IsInRaid)
+    local grouped = raid or Asked(IsInGroup)
+    local instance = LE_PARTY_CATEGORY_INSTANCE and Asked(IsInGroup, LE_PARTY_CATEGORY_INSTANCE)
+    local groupChat = grouped and (instance and "INSTANCE_CHAT" or raid and "RAID" or "PARTY") or nil
+    local inside = Asked(IsInInstance)
+    for _, pick in ipairs({ { "announceSay", "SAY" }, { "announceYell", "YELL" }, { "announceEmote", "EMOTE" } }) do
+        if ns.Get(pick[1]) == true then
+            if inside then Add(pick[2]) elseif groupChat then Add(groupChat) end
+        end
+    end
+    if raid and ns.Get("announceRaid") ~= false then
+        Add(groupChat)
+    elseif grouped and not raid and ns.Get("announceParty") ~= false then
+        Add(groupChat)
+    end
+    return list
+end
+
+-- Whether the game won't let addons send chat now (a hidden answer counts as yes).
+local function ChatLocked()
+    local info = C_ChatInfo
+    if type(info) ~= "table" or type(info.InChatMessagingLockdown) ~= "function" then return false end
+    local ok, locked = pcall(info.InChatMessagingLockdown)
+    return ok and (not Open(locked) or locked == true)
+end
+
+-- One line in every picked chat that can hear it now: true when it went,
+-- or none can hear it. An emote has its own words (emote), as the game
+-- puts your name before it ("Squirt used Kick!").
+function X:Say(text, emote)
+    local channels = Channels()
+    if #channels == 0 then return true end
+    if ChatLocked() then return false end
+    local say = type(C_ChatInfo) == "table" and C_ChatInfo.SendChatMessage or SendChatMessage
+    if type(say) ~= "function" then return true end
+    for _, channel in ipairs(channels) do
+        pcall(say, channel == "EMOTE" and emote or text, channel)
+    end
+    return true
+end
+
+-- A line in your own words (the Announce page's When cast and When ready),
+-- %spell% the spell's name; empty is the default. No | (the game's own
+-- marks), and no longer than the game sends.
+function X:Line(key, spell)
+    local text = tostring(ns.Get(key) or ""):match("^%s*(.-)%s*$")
+    if text == "" then text = ns.DEFAULTS[key] or "" end
+    text = text:gsub("%%spell%%", function() return spell end):gsub("|", "")
+    if #text > 250 then text = text:sub(1, 250) end
+    return text
+end
+
+local function SpellName(id)
+    local api = C_Spell
+    if type(api) ~= "table" or type(api.GetSpellName) ~= "function" then return nil end
+    local ok, name = pcall(api.GetSpellName, id)
+    if ok and Open(name) and type(name) == "string" and name ~= "" then return name end
+    return nil
+end
+
+-- Seconds left on the spell's cooldown as the game says it (0 when ready),
+-- or nil when it won't say. The global cooldown alone counts as ready.
+local function Left(id)
+    local api = C_Spell
+    if type(api) ~= "table" or type(api.GetSpellCooldown) ~= "function" then return nil end
+    local ok, info = pcall(api.GetSpellCooldown, id)
+    if not (ok and Open(info) and type(info) == "table") then return nil end
+    local start, duration = info.startTime, info.duration
+    if not (Open(start) and Open(duration)) or type(start) ~= "number" or type(duration) ~= "number" then return nil end
+    if duration <= GCD or start <= 0 then return 0 end
+    return math.max(0, start + duration - GetTime())
+end
+
+-- The spell's own cooldown in seconds, or nil.
+local function Base(id)
+    if type(GetSpellBaseCooldown) ~= "function" then return nil end
+    local ok, ms = pcall(GetSpellBaseCooldown, id)
+    if ok and Open(ms) and type(ms) == "number" and ms / 1000 > GCD then return ms / 1000 end
+    return nil
+end
+
+-- The ready line, tried again while chat is locked, unless the spell's been cast again meanwhile.
+local function SayReady(key, spell, token, since)
+    if waiting[key] ~= token then return end
+    if X:Say(X:Line("announceReady", spell), "has " .. spell .. " ready again.") then
+        waiting[key] = nil
+        return
+    end
+    since = since or GetTime()
+    if GetTime() - since >= HOLD then return end
+    C_Timer.After(RETRY, function() SayReady(key, spell, token, since) end)
+end
+
+-- Waits out the cooldown, then says it's ready (asking the game first, when it says).
+local function WaitReady(id, key, spell, token, wait)
+    C_Timer.After(wait, function()
+        if waiting[key] ~= token then return end
+        local left = Left(id)
+        if left and left > .5 then return WaitReady(id, key, spell, token, left) end
+        SayReady(key, spell, token)
+    end)
+end
+
+function X:Cast(id)
+    if not Open(id) or type(id) ~= "number" then return end
+    local names = Announced()
+    if not names then return end
+    local spell = SpellName(id)
+    if not spell or not names[spell:lower()] then return end
+    local key = spell:lower()
+    self:Say(X:Line("announceUsed", spell), "used " .. spell .. "!")
+    local token = {}
+    waiting[key] = token
+    -- The game may not have started the cooldown yet as the cast lands, so a moment first.
+    C_Timer.After(.2, function()
+        if waiting[key] ~= token then return end
+        local wait = Left(id)
+        if not wait or wait <= 0 then wait = Base(id) end
+        if not wait then
+            waiting[key] = nil
+            return
+        end
+        WaitReady(id, key, spell, token, wait)
+    end)
+end
+
+-- Your casts heard only while some spell is ticked to announce.
+function X:HearCasts()
+    local wanted = Announced() ~= nil
+    if wanted and not castEar then
+        castEar = CreateFrame("Frame")
+        X.castEar = castEar -- (for the tests)
+        castEar:SetScript("OnEvent", function(_, _, unit, _, id)
+            if unit == "player" then X:Cast(id) end
+        end)
+    end
+    if castEar and castEar.on ~= wanted then
+        castEar.on = wanted
+        if wanted then
+            if not pcall(castEar.RegisterUnitEvent, castEar, "UNIT_SPELLCAST_SUCCEEDED", "player") then
+                pcall(castEar.RegisterEvent, castEar, "UNIT_SPELLCAST_SUCCEEDED")
+            end
+        else
+            pcall(castEar.UnregisterEvent, castEar, "UNIT_SPELLCAST_SUCCEEDED")
+            wipe(waiting)
+        end
+    end
+end
+
+-- When I'm sapped (Squirt's ask, 23 Dec 2026, on the Announce page): "I want
+-- anyone near me to know I was sapped, to help." Spotted by the game's own
+-- loss of control alert (the red "Sapped" banner): its spell is Sap, read
+-- only where the game leaves it open. Then:
+-- * "Sapped!" goes at once to the chats the game lets an addon post to on
+--   its own (X:Say: your party's or raid's, and inside a dungeon, raid or
+--   battleground Say, Yell or Emote as picked).
+-- * Outside an instance the game blocks an addon saying anything nearby on
+--   its own (Squirt's tests, 22 Dec 2026), so a button comes up in the
+--   middle of the screen instead: a click is yours, which the game allows,
+--   and it says "Sapped!" in /say (and /yell or as an emote, as picked).
+--   Gone after the click, when the Sap ends, or after HELP_FOR seconds.
+-- Heard only while ticked.
+local SAP = { [2070] = true, [6770] = true, [11297] = true, [1324482] = true, [1324483] = true, [1324484] = true }
+X.SAP = SAP -- (for the tests)
+local HELP_FOR = 60
+local sapEar, sapped, helpButton
+
+-- Whether the game's loss of control alert says you're sapped now. Nil when
+-- it won't say (its answers hidden).
+local function Sapped()
+    local api = C_LossOfControl
+    if type(api) ~= "table" or type(api.GetActiveLossOfControlDataCount) ~= "function" then return nil end
+    local ok, count = pcall(api.GetActiveLossOfControlDataCount)
+    if not (ok and Open(count) and type(count) == "number") then return nil end
+    -- (By its words as well as its spell: on Forever the alert's spell ID
+    -- came back 0 with "Sapped" as its words, Squirt's check 23 Dec 2026.)
+    local unknown = false
+    for i = 1, count do
+        local got, data = pcall(api.GetActiveLossOfControlData, i)
+        local entry = got and Open(data) and type(data) == "table" and data or nil
+        local id, text = entry and entry.spellID, entry and entry.displayText
+        local idOpen, textOpen = id ~= nil and Open(id), text ~= nil and Open(text)
+        if idOpen and SAP[id] then return true end
+        if textOpen and type(text) == "string" and text:lower() == "sapped" then return true end
+        if not (idOpen or textOpen) then unknown = true end
+    end
+    -- Hidden from addons (its spell and words came back secret, Squirt's
+    -- check 23 Dec 2026): Sap is the one loss of control that leaves you out
+    -- of combat (a stun, Polymorph, Blind or Gouge each starts a fight), so
+    -- one you're under out of combat is taken as Sap.
+    if unknown then
+        local fine, fighting = pcall(UnitAffectingCombat, "player")
+        if fine and Open(fighting) then return fighting ~= true end
+        return nil
+    end
+    return false
+end
+
+-- The button, made the first time it's wanted: a plain one of the addon's
+-- own, never a secure one, so it works in a fight too.
+-- Its look (Squirt, 23 Dec 2026: "i dont like the box"): an alert of its
+-- own, a dark box with a red edge, the Sap icon, SAPPED! in red and what a
+-- click does under it; the edge brightens under the mouse.
+local SAP_ICON = 132310 -- Sap's icon, if the game won't say
+local function HelpButton()
+    if helpButton then return helpButton end
+    helpButton = CreateFrame("Button", nil, UIParent, "BackdropTemplate")
+    helpButton:SetSize(250, 54)
+    helpButton:SetFrameStrata("FULLSCREEN_DIALOG") -- (over the /ccm window too, for Move the alert)
+    helpButton:SetToplevel(true)
+    helpButton:HookScript("OnShow", function(self) self:Raise() end)
+    -- Where you put it (Move the alert, on the Announce page: X:MoveSap),
+    -- else a little over the middle of the screen.
+    function helpButton:Place()
+        local x, y = ns.SapSpot()
+        self:ClearAllPoints()
+        self:SetPoint("CENTER", UIParent, "CENTER", x or 0, y or 150)
+    end
+    helpButton:Place()
+    helpButton:SetMovable(true)
+    helpButton:RegisterForDrag("LeftButton")
+    helpButton:SetScript("OnDragStart", function(self) if self.moving then self:StartMoving() end end)
+    helpButton:SetScript("OnDragStop", function(self)
+        if not self.moving then return end
+        self:StopMovingOrSizing()
+        local x, y = self:GetCenter()
+        local cx, cy = UIParent:GetCenter()
+        local scale = self:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        ns.SetSapSpot(math.floor(x * scale - cx + .5), math.floor(y * scale - cy + .5))
+        self:Place()
+    end)
+    helpButton:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 2 })
+    helpButton:SetBackdropColor(.06, .04, .04, .92)
+    helpButton:SetBackdropBorderColor(.75, .12, .1, 1)
+    local icon = helpButton:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(38, 38)
+    icon:SetPoint("LEFT", 8, 0)
+    local ok, art = pcall(C_Spell.GetSpellTexture, 11297)
+    icon:SetTexture(ok and Open(art) and art or SAP_ICON)
+    icon:SetTexCoord(.08, .92, .08, .92)
+    local title = helpButton:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 10, -3)
+    title:SetText("SAPPED!")
+    title:SetTextColor(1, .22, .18)
+    local hint = helpButton:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hint:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 10, 3)
+    hint:SetText("Click to tell people near you")
+    hint:SetTextColor(.85, .85, .85)
+    helpButton.hint = hint
+    helpButton:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(1, .3, .25, 1) end)
+    helpButton:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(.75, .12, .1, 1) end)
+    helpButton:SetScript("OnClick", function(self)
+        -- Being placed: a click puts it away, nothing said.
+        if self.moving then return X:MoveSap(false) end
+        local say = type(C_ChatInfo) == "table" and C_ChatInfo.SendChatMessage or SendChatMessage
+        if type(say) == "function" then
+            local any = false
+            for _, pick in ipairs({ { "announceSay", "SAY", "Sapped!" }, { "announceYell", "YELL", "Sapped!" },
+                { "announceEmote", "EMOTE", "is sapped!" } }) do
+                if ns.Get(pick[1]) == true then
+                    any = true
+                    pcall(say, pick[3], pick[2])
+                end
+            end
+            if not any then pcall(say, "Sapped!", "SAY") end
+        end
+        self:Hide()
+    end)
+    helpButton:Hide()
+    X.helpButton = helpButton -- (for the tests)
+    return helpButton
+end
+
+-- Move the alert (the Announce page): shown so it can be dragged, saying so,
+-- until it's clicked or this is called with false. Never while you're
+-- really sapped: then a click on it always speaks.
+function X:MoveSap(on)
+    local button = HelpButton()
+    if on and sapped then return end
+    button.moving = on and true or nil
+    button.hint:SetText(on and "Drag to move, then click to finish" or "Click to tell people near you")
+    button:Place()
+    button:SetShown(on and true or false)
+end
+
+local function SapCheck()
+    local on = Sapped()
+    if on == true and not sapped then
+        sapped = true
+        X:Say("Sapped!", "is sapped!")
+        local inside = false
+        local ok, value = pcall(IsInInstance)
+        if ok and Open(value) then inside = value == true end
+        if not inside then
+            local button = HelpButton()
+            button:Show()
+            local shown = button
+            C_Timer.After(HELP_FOR, function() if helpButton == shown then shown:Hide() end end)
+        end
+    elseif on == false and sapped then
+        sapped = false
+        if helpButton then helpButton:Hide() end
+    end
+end
+
+function X:HearSap()
+    local wanted = ns.Get("announceSapped") == true
+    if wanted and not sapEar then
+        sapEar = CreateFrame("Frame")
+        X.sapEar = sapEar -- (for the tests)
+        sapEar:SetScript("OnEvent", SapCheck)
+    end
+    if sapEar and sapEar.on ~= wanted then
+        sapEar.on = wanted
+        -- (Yours alone, as the game's own alert listens: LossOfControlFrame.lua.)
+        for _, event in ipairs({ "LOSS_OF_CONTROL_ADDED", "LOSS_OF_CONTROL_UPDATE" }) do
+            if wanted then
+                if not pcall(sapEar.RegisterUnitEvent, sapEar, event, "player") then pcall(sapEar.RegisterEvent, sapEar, event) end
+            else
+                pcall(sapEar.UnregisterEvent, sapEar, event)
+            end
+        end
+        if not wanted then
+            sapped = nil
+            if helpButton then helpButton:Hide() end
+        end
+    end
+end
+
+-- Announce's listeners on from the start, whatever the bars are doing: at
+-- login and after each loading screen (X:Shown sets them again as you change
+-- anything).
+local start = CreateFrame("Frame")
+start:RegisterEvent("PLAYER_ENTERING_WORLD")
+start:SetScript("OnEvent", function()
+    if not ns.AnnounceSpells then return end
+    X:HearCasts()
+    X:HearSap()
+end)
+
+-- Tell people I'm sapped, a key of the player's own in Key Bindings
+-- (Bindings.xml; Squirt's ask, 23 Dec 2026): while the sapped alert is up,
+-- as a click on it. Nothing otherwise, so a stray press never speaks.
+BINDING_HEADER_FECM = "Forever Enhanced Cooldown Manager"
+BINDING_NAME_FECM_SAPPED = "Tell people I'm sapped"
+function FECM_TellSapped()
+    if helpButton and helpButton:IsShown() and not helpButton.moving then helpButton:Click() end
 end

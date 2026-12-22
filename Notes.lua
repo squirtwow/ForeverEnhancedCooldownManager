@@ -10,6 +10,20 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.14.1",
+        sections = {
+            { "Added", {
+                "Added support for tracking multiple instances of the same proc.",
+                "Added Ignore Range: Prevent an icon or bar from turning red when out of range.",
+                "Added Show or hide an icon based on active talents.",
+                "Added Announce: Call out your spells in chat when used and when ready.",
+            } },
+            { "Fixed", {
+                "Fixed an error when tabbing between targets with the DoTs band on nameplates.",
+            } },
+        },
+    },
+    {
         version = "1.14.0",
         sections = {
             { "Added", {

@@ -928,7 +928,13 @@ local function SpellState(icon, hasTarget, data)
     local id = icon.spellID
     local usable, noMana = C_Spell.IsSpellUsable(id)
     local inRange
-    if hasTarget and C_Spell.IsSpellInRange then inRange = C_Spell.IsSpellInRange(id, "target") end
+    -- (Ignore range, a player's idea, Squirt's yes 21 Dec 2026: never red
+    -- out of range, so a cooldown stays easy to read.) Per icon
+    -- (icon.rangeOff), or the whole bar (data.ignoreRange), both ticked in
+    -- an icon's box (Squirt, 22 Dec 2026).
+    if hasTarget and C_Spell.IsSpellInRange and not (data and data.ignoreRange) and not icon.rangeOff then
+        inRange = C_Spell.IsSpellInRange(id, "target")
+    end
     local tint = TINT.ready
     if Open(inRange) and inRange == false then
         tint = TINT.range
@@ -1768,6 +1774,7 @@ local function Layout(bar)
             if icon.name ~= name then icon.gapHidden = nil end
             icon.spellID, icon.name, icon.reactive = entry.spellID, name, B:Reactive(entry)
             icon.anyStance = B:AnyStance(entry) or nil
+            icon.rangeOff = B:RangeOff(bar.key, name) or nil -- (Ignore range, this icon's own: SpellState)
             icon.kind, icon.itemID, icon.slot, icon.current = entry.kind, entry.itemID, entry.slot, entry.current
             -- A spot that showed a spell's global cooldown and now holds an item.
             if icon.gcdShown and ITEM_KINDS[entry.kind] then NoGlobal(icon) end
@@ -2556,10 +2563,12 @@ end
 
 -- The entries on a bar that are for you, in order, and where each one is in
 -- the list: a profile shared with another class keeps its spells too.
-function B:Mine(key)
+-- (ruled: with those left off only by their talent rule too, for the bar
+-- page's tray, so their panel can still be opened: Spells.lua S:TalentAway.)
+function B:Mine(key, ruled)
     local names, places = {}, {}
     for i, name in ipairs(ns.BarData(key).spells) do
-        if ns.Spells:ForMe(name, key) then
+        if ns.Spells:ForMe(name, key) or (ruled and ns.Spells:TalentAway(name, key)) then
             names[#names + 1], places[#places + 1] = name, i
         end
     end
@@ -2770,6 +2779,7 @@ local function Forget(key, name)
         ns.ForgetLastTrap(key, name)
         ns.ForgetCountTicks(key, name)
         ns.ForgetCooldownOnly(key, name)
+        ns.ForgetTalentRule(key, name) -- (Only with talent, Hide with talent)
     end
     if not (ns.AURA_BARS[key] and name) then return name end
     -- (Still on another of the bar's lists, a form's on a Debuffs bar
@@ -2783,7 +2793,9 @@ local function Forget(key, name)
         ns.OnlyWhenMissing(key)[name], ns.HandOthers(key)[name] = nil, nil
         ns.HideWithPet(key)[name], ns.OnlyInInstances(key)[name] = nil, nil -- (Hide with my pet, Only in instances)
         ns.MineOnly(key)[name] = nil -- (Mine only)
+        ns.EveryCopy(key)[name] = nil -- (Show every copy)
     end
+    if not ns.AURA_BARS[key] then ns.RangeOff(key)[name] = nil end -- (Ignore range, one icon's)
     ns.SetWarnAt(key, name, nil)
     ns.DimUntilWarn(key)[name] = nil
     ns.SetTimeColours(key, name, nil) -- (Colour by time left)
@@ -3443,6 +3455,40 @@ function B:SetOnlyInInstances(key, name, on)
     return SetAway(key, name, ns.OnlyInInstances, on)
 end
 
+-- Show every copy (a player's report, 22 Dec 2026: Crusader on both weapons,
+-- two Holy Strengths, one icon): a buff on a Buffs bar shows up to two icons,
+-- one for each copy on you. Only while the bar packs its icons (Show missing
+-- buffs greyed and Only show missing off): a fixed spot holds one. Out of a
+-- fight the bar is laid out again at once; in one, as it ends.
+function B:SetEveryCopy(key, name, on)
+    return SetAway(key, name, ns.EveryCopy, on)
+end
+
+function B:EveryCopy(key, name)
+    return ns.BAR_KIND[key] == "buff" and ns.Ticked("everyCopy", key, name)
+end
+
+-- Ignore range for one icon (Squirt, 22 Dec 2026: the Look page's Ignore
+-- range is every icon's; this is one spell's, on a Cooldowns or Utility
+-- bar): never red while the target is out of its range.
+function B:SetRangeOff(key, name, on)
+    if ns.AURA_BARS[key] or not IndexOf(key, name) then return false end
+    ns.RangeOff(key)[name] = on and true or nil
+    self:Changed()
+    return true
+end
+
+function B:RangeOff(key, name)
+    return not ns.AURA_BARS[key] and ns.Ticked("rangeOff", key, name)
+end
+
+-- Whether Show every copy can work on this bar now.
+function B:EveryCopyUsable(key)
+    -- Packed, or fixed spots with Show missing greyed (a second spot beside
+    -- it: Buffs.lua Copies); not Only show missing, which hides it while up.
+    return ns.BAR_KIND[key] == "buff" and ns.BuffBar ~= nil and not ns.BuffBar:OnlyMissing(ns.BarData(key))
+end
+
 function B:OnlyInInstances(key, name)
     return ns.BAR_KIND[key] == "buff" and ns.Ticked("onlyInInstances", key, name)
 end
@@ -3603,6 +3649,41 @@ function B:SetCastGlow(key, name, text)
     if not ns.CastGlowValue(spell) then return false, "Type a spell's name, like Overpower." end
     if ns.SetCastGlow(key, name, spell) then self:Changed() end
     return true, spell
+end
+
+-- Only with talent and Hide with talent (Zero's idea, Squirt's yes 21 Dec
+-- 2026; Core.lua ns.TalentRules, Spells.lua S:TalentHides): an entry's
+-- talent and which way, "only" or "hide"; nil, "only" with none set.
+function B:TalentRule(key, name)
+    local rule = ns.TalentRules(key)[name]
+    if type(rule) ~= "string" then return nil, "only" end
+    return rule:sub(2), rule:sub(1, 1) == "-" and "hide" or "only"
+end
+
+-- Sets an entry's talent, typed (any capitals; emptied clears it), the way
+-- kept as it was. True and the talent's name, or false and why not.
+function B:SetTalentRule(key, name, text)
+    text = type(text) == "string" and text:match("^%s*(.-)%s*$") or ""
+    local _, way = self:TalentRule(key, name)
+    if text == "" then
+        if ns.SetTalentRule(key, name, nil) then self:Changed() end
+        return true, nil
+    end
+    local talent = ns.Spells:TalentName(text)
+    if not talent then
+        if ns.Spells:IsTalent(text) == nil then return false, "Your talents can't be read right now. Try again out of a fight." end
+        return false, "None of your talents is called " .. text .. "."
+    end
+    if ns.SetTalentRule(key, name, (way == "hide" and "-" or "+") .. talent) then self:Changed() end
+    return true, talent
+end
+
+-- Which way an entry's talent works: "only" (shown only with it) or "hide".
+function B:SetTalentWay(key, name, way)
+    local talent = self:TalentRule(key, name)
+    if not talent then return false end
+    if ns.SetTalentRule(key, name, (way == "hide" and "-" or "+") .. talent) then self:Changed() end
+    return true
 end
 
 -- Play a sound (a player's idea): an entry on a Buffs or Debuffs bar that plays
@@ -3801,7 +3882,7 @@ end
 -- a joined icon's faded pick (right-click, its own dot). Makes no table.
 B.OWN_FIELDS = { "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "glowMissing", "countTicks",
     "onlyWhenMissing", "glowActive", "handOthers", "dimUntilWarn", "hideWithPet", "onlyInInstances", "cooldownOnly", "mineOnly",
-    "castGlow" }
+    "castGlow", "talentRule", "everyCopy", "rangeOff" }
 function B:OwnSettings(key, name)
     if type(name) ~= "string" then return false end
     for _, value in pairs(ns.SpellLook(name) or {}) do

@@ -326,6 +326,20 @@ ns.DEFAULTS = {
     -- Click a buff to cast it (Icon details, a player's idea): the game's own
     -- spell buttons over your Buffs bars' spots, placed out of a fight (BarExtras.lua).
     buffClickCast = false,
+    -- Announce (the Announce page, BarExtras.lua): where its lines go, any
+    -- of them: Say, Yell and Emote inside an instance (outside one, your
+    -- group's chat instead: the game blocks them there), Party while in a
+    -- party, Raid while in a raid (each its instance chat in an instance
+    -- group). Party and Raid unless picked otherwise (Squirt, 22 Dec 2026).
+    announceSay = false,
+    announceYell = false,
+    announceEmote = false,
+    announceParty = true,
+    announceRaid = true,
+    announceSapped = false, -- and "Sapped!" when Sap lands on you (Squirt, 23 Dec 2026), off unless ticked
+    -- Its lines in your own words (%spell% is the spell's name); empty is these.
+    announceUsed = "%spell% used!",
+    announceReady = "%spell% is ready again.",
     totemTime = false, -- a totem's icon on a Cooldowns/Utility bar shows its totem's time while it stands (IconAuras.lua, Icon details)
     anyStance = false, -- Overpower lit after a dodge in any stance, not just Battle Stance (Bars.lua; a player's idea, 23 Nov 2026)
     layoutPreview = true, -- the Layout page draws your icons with the Look page's border, shadow and keybinds
@@ -810,6 +824,11 @@ ns.SHARE_TICKS = {
     -- (Mine only, since the update after 1.10.23: an older FECM leaves it
     -- out and says so. A capital too.)
     { field = "mineOnly", code = "M", kinds = { buff = true } }, -- Mine only, under Play a sound
+    -- (Show every copy, since the update after 1.14.0: an older FECM leaves
+    -- it out and says so. A capital too.)
+    { field = "everyCopy", code = "E", kinds = { buff = true } }, -- Show every copy (both Crusader procs)
+    -- (Ignore range on one icon, since the update after 1.14.0. A capital too.)
+    { field = "rangeOff", code = "R", kinds = { cd = true, util = true } }, -- Ignore range, one icon's
 }
 
 -- Bars: each bar lists spells by name, so the highest known rank is
@@ -900,7 +919,7 @@ ns.SHARE_BAR_FIELDS = { "size", "heightPct", "spacing", "perRow", "whenReady", "
     "x", "y", "tickAt", "tickSize", "tickColour", "tickFrom", "tickEdge", "tickCustom", "glowProcs", "onlyShort",
     "keepColour", "hidePet", "hideOutside", "missingColour", "debuffKeys", "anyCaster", "closeGaps",
     "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideForms", "hideNoTarget", "hideNoEnemy", "hideRange", "hideMatch",
-    "mouseover", "followCursor", "followX", "followY", "focusPlate", "focusSide", "focusX", "focusY", "combatMode" }
+    "mouseover", "followCursor", "followX", "followY", "focusPlate", "focusSide", "focusX", "focusY", "combatMode", "ignoreRange" }
 -- Show in full on mouseover (BarExtras.lua): a bar faded or hidden out of
 -- combat shows in full while your mouse is over its spot. Follow my cursor
 -- (a Buffs or Debuffs bar's): the bar sits by your cursor, this far from
@@ -1284,10 +1303,10 @@ local function RenameSpells(profile)
     -- trap I last laid, Play a sound, Sound when the buff ends, Colour by
     -- time left, Cooldown only, and its ticks (Count ticks, the glows, Only
     -- when missing, Others only, Dim until Warn at, a joined icon's shown
-    -- entry, Hide with my pet, Only in instances, Mine only).
+    -- entry, Hide with my pet, Only in instances, Mine only, a talent rule).
     for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "missingPicks", "glowMissing",
         "countTicks", "onlyWhenMissing", "glowActive", "handOthers", "dimUntilWarn", "hideWithPet", "onlyInInstances", "cooldownOnly",
-        "mineOnly", "castGlow" }) do
+        "mineOnly", "castGlow", "talentRule", "everyCopy", "rangeOff" }) do
         for _, set in pairs(type(profile[field]) == "table" and profile[field] or {}) do
             if type(set) == "table" then RenameSet(set) end
         end
@@ -1475,6 +1494,57 @@ function ns.SetCastGlow(key, name, spell)
     return true
 end
 
+-- Only with talent and Hide with talent (Zero's idea, Squirt's yes 21 Dec
+-- 2026; Spells.lua S:ForMe): an entry on any bar shown only while you have
+-- a talent, or left off while you have it, kept by bar and entry as the
+-- talent's name with its way in front (profile.talentRule[key][name] =
+-- "+Improved Succubus" for Only with, "-Improved Succubus" for Hide with).
+-- Only names on the bar's lists. Not carried in share strings: talents are
+-- your own.
+function ns.TalentRuleValue(rule)
+    return type(rule) == "string" and rule:find("^[%+%-]") ~= nil and ns.CastGlowValue(rule:sub(2)) == true
+end
+local function RepairTalentRules(profile)
+    if profile.talentRule == nil then return end
+    local sets, kept = type(profile.talentRule) == "table" and profile.talentRule or {}, {}
+    for key, set in pairs(sets) do
+        if ns.BAR_KIND[key] and Present(profile, key) and type(set) == "table" then
+            local listed, own = BarNames(profile, key), {}
+            for name, rule in pairs(set) do
+                if listed[name] and ns.TalentRuleValue(rule) then own[name] = rule end
+            end
+            if next(own) ~= nil then kept[key] = own end
+        end
+    end
+    profile.talentRule = next(kept) ~= nil and kept or nil
+end
+
+-- A bar's entries with a talent rule (name -> "+talent" or "-talent"), to
+-- read: none kept gives an empty table of its own.
+function ns.TalentRules(key)
+    local sets = ns.ProfileLists().talentRule
+    local set = type(sets) == "table" and sets[key]
+    return type(set) == "table" and set or {}
+end
+
+-- Sets (or with nil, clears) an entry's talent rule. True when it changed.
+function ns.SetTalentRule(key, name, rule)
+    local store = ns.ProfileLists()
+    if not (ns.BAR_KIND[key] and Present(store, key)) or type(name) ~= "string"
+        or (rule ~= nil and not ns.TalentRuleValue(rule)) then
+        return false
+    end
+    if ns.TalentRules(key)[name] == rule then return false end
+    if rule ~= nil and type(store.talentRule) ~= "table" then store.talentRule = {} end
+    local sets = store.talentRule
+    if type(sets) ~= "table" then return false end
+    if type(sets[key]) ~= "table" then sets[key] = {} end
+    sets[key][name] = rule
+    if next(sets[key]) == nil then sets[key] = nil end
+    if next(sets) == nil then store.talentRule = nil end
+    return true
+end
+
 -- An icon's own size (settings per spell): a whole percent of its bar's
 -- icon size that can be kept.
 function ns.SizeValue(value)
@@ -1585,12 +1655,19 @@ local function Lists(profile)
     -- debuff's ticks, IconAuras.lua): names on its lists, a form's too.
     -- Only when missing, Others only, Hide with my pet, Only in instances
     -- and Mine only are a Buffs bar's alone.
-    local buffsOnly = { onlyWhenMissing = true, handOthers = true, hideWithPet = true, onlyInInstances = true, mineOnly = true }
+    local buffsOnly = { onlyWhenMissing = true, handOthers = true, hideWithPet = true, onlyInInstances = true, mineOnly = true,
+        everyCopy = true }
+    -- Ignore range on one icon is a Cooldowns or Utility bar's alone: names
+    -- on its lists, as a cooldown bar's Count ticks are.
     for _, field in ipairs({ "missingPicks", "glowMissing", "countTicks", "onlyWhenMissing", "glowActive", "handOthers",
-        "dimUntilWarn", "hideWithPet", "onlyInInstances", "mineOnly" }) do
+        "dimUntilWarn", "hideWithPet", "onlyInInstances", "mineOnly", "everyCopy", "rangeOff" }) do
         if type(profile[field]) ~= "table" then profile[field] = {} end
         for key, set in pairs(profile[field]) do
-            if field == "countTicks" and not ns.AURA_BARS[key] and Present(profile, key) and type(set) == "table" then
+            local cooldownBars = field == "rangeOff" -- (a Cooldowns or Utility bar's alone)
+            if cooldownBars and ns.AURA_BARS[key] then
+                profile[field][key] = nil
+            elseif (field == "countTicks" or cooldownBars) and not ns.AURA_BARS[key] and Present(profile, key)
+                and type(set) == "table" then
                 for name, on in pairs(set) do
                     if on ~= true or not OnBarLists(profile, key, name) then set[name] = nil end
                 end
@@ -1639,6 +1716,7 @@ local function Lists(profile)
     RepairTimes(profile)
     RepairSounds(profile)
     RepairCastGlows(profile)
+    RepairTalentRules(profile)
     RepairSizes(profile)
     RepairTraps(profile)
     RepairCooldownOnly(profile)
@@ -2209,6 +2287,66 @@ function ns.OnlyInInstances(key)
     return Choices("onlyInInstances", key)
 end
 
+-- This character's buffs on a Buffs bar ticked Show every copy (a player's
+-- report, 22 Dec 2026: Crusader on both weapons procs two Holy Strengths,
+-- only one showed): up to two icons while the bar packs its icons
+-- (Buffs.lua). By name, true each.
+function ns.EveryCopy(key)
+    return Choices("everyCopy", key)
+end
+
+-- This character's icons on a Cooldowns or Utility bar ticked Ignore range
+-- (Squirt, 22 Dec 2026: per icon, Cptn's Strider Kick): never red while the
+-- target is out of that spell's range (Bars.lua SpellState). The whole
+-- bar's is a bar setting (ignoreRange). By name, true each.
+function ns.RangeOff(key)
+    return Choices("rangeOff", key)
+end
+
+-- The spells ticked on the Announce page (Hail's idea, Squirt's yes 22 Dec
+-- 2026; AnnouncePage.lua, BarExtras.lua): "used" and "ready again" in the
+-- chats picked there. The account's, by name, true each (each class sees
+-- only its own on the page). Not in shared strings: a profile someone
+-- imports never starts talking in their chat. Nil-safe before login.
+-- Where the sapped alert sits (Squirt, 23 Dec 2026: "can the box be
+-- moved?"): its centre from the screen's, { x, y }, or nil for the spot it
+-- starts in (BarExtras.lua). The account's.
+function ns.SapSpot()
+    local spot = db and db.sapSpot
+    if type(spot) == "table" and type(spot.x) == "number" and type(spot.y) == "number" then return spot.x, spot.y end
+    return nil
+end
+
+function ns.SetSapSpot(x, y)
+    if not db then return end
+    db.sapSpot = type(x) == "number" and type(y) == "number" and { x = x, y = y } or nil
+end
+
+-- Spells added by name on the Announce page beyond your class's list
+-- (Squirt, 23 Dec 2026): the account's, in the order added, each a name
+-- once. Whether each is called out is ns.AnnounceSpells, as for the list's.
+function ns.AnnounceCustom()
+    if not db then return {} end
+    local kept, seen = {}, {}
+    for _, name in ipairs(type(db.announceCustom) == "table" and db.announceCustom or {}) do
+        if type(name) == "string" and name ~= "" and not seen[name:lower()] then
+            seen[name:lower()] = true
+            kept[#kept + 1] = name
+        end
+    end
+    db.announceCustom = kept
+    return kept
+end
+
+function ns.AnnounceSpells()
+    if not db then return {} end
+    if type(db.announceSpells) ~= "table" then db.announceSpells = {} end
+    for name, on in pairs(db.announceSpells) do
+        if type(name) ~= "string" or on ~= true then db.announceSpells[name] = nil end
+    end
+    return db.announceSpells
+end
+
 -- Whether an entry on a bar is ticked under field (or, with no name, any
 -- entry there), read without making a table for that bar: each Buffs bar
 -- asks as it's laid out, and as your pet or zone changes.
@@ -2599,6 +2737,11 @@ function ns.ForgetCooldownOnly(key, name)
     if ns.CooldownOnly(key, name) and not OnBarLists(ns.ProfileLists(), key, name) then ns.SetCooldownOnly(key, name, false) end
 end
 
+-- And its talent rule, once none of the bar's lists has it.
+function ns.ForgetTalentRule(key, name)
+    if ns.TalentRules(key)[name] ~= nil and not OnBarLists(ns.ProfileLists(), key, name) then ns.SetTalentRule(key, name, nil) end
+end
+
 -- Extra bars ---------------------------------------------------------------------
 -- Another bar of a kind (Cooldowns 2 and 3, Utility 2 and 3, Buffs 2 and 3,
 -- Debuffs 2 and 3), a copy of it in everything but Swap with my form (an
@@ -2799,11 +2942,12 @@ function ns.RemoveBar(key)
     end
     for _, field in ipairs({ "joins", "missingPicks", "glowMissing", "countTicks", "onlyWhenMissing", "glowActive", "handOthers", "warnAt",
         "iconSize", "dimUntilWarn", "lastTrap", "auraSound", "endSound", "hideWithPet", "onlyInInstances", "timeColours", "cooldownOnly",
-        "mineOnly", "castGlow" }) do
+        "mineOnly", "castGlow", "talentRule", "everyCopy", "rangeOff" }) do
         local sets = store[field]
         if type(sets) == "table" then sets[key] = nil end
     end
-    for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "cooldownOnly", "castGlow" }) do
+    for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "cooldownOnly", "castGlow",
+        "talentRule" }) do
         if type(store[field]) == "table" and next(store[field]) == nil then store[field] = nil end
     end
     for _, name in ipairs(names) do ns.ForgetSpellLook(name) end
@@ -3059,9 +3203,9 @@ local function Duplicate(from)
     -- which buffs show only while they're missing and which glow while up,
     -- which entries stay dim until their Warn at time, and which buffs go
     -- while your pet is out or show only in instances, and which buffs' sounds
-    -- are Mine only.
+    -- are Mine only, and which show every copy, and which ignore range.
     for _, field in ipairs({ "missingPicks", "glowMissing", "countTicks", "onlyWhenMissing", "glowActive", "handOthers",
-        "dimUntilWarn", "hideWithPet", "onlyInInstances", "mineOnly" }) do
+        "dimUntilWarn", "hideWithPet", "onlyInInstances", "mineOnly", "everyCopy", "rangeOff" }) do
         profile[field] = {}
         for key, set in pairs(type(from[field]) == "table" and from[field] or {}) do
             profile[field][key] = {}
@@ -3082,8 +3226,9 @@ local function Duplicate(from)
     -- And each warned entry's seconds (Warn at N seconds left), each icon's
     -- own size, each trap ticked Show the trap I last laid, each entry's
     -- sound (Play a sound, Sound when the buff ends) and each icon ticked
-    -- Cooldown only (Lists checks them), and each buff's Glow my action bars.
-    for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "cooldownOnly", "castGlow" }) do
+    -- Cooldown only (Lists checks them), each buff's Glow my action bars,
+    -- and each entry's talent rule.
+    for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "cooldownOnly", "castGlow", "talentRule" }) do
         if type(from[field]) == "table" then
             profile[field] = {}
             for key, set in pairs(from[field]) do
@@ -4305,6 +4450,10 @@ function ns.BarData(key)
     -- Close up gaps: out of combat, an icon hidden by When ready or On
     -- cooldown gives up its spot. A cooldown bar's only, off unless ticked.
     bar.closeGaps = not ns.AURA_BARS[key] and bar.closeGaps == true
+    -- Ignore range for the whole bar (Squirt, 22 Dec 2026; ticked from any
+    -- icon's box, beside that icon's own): never red out of range. A
+    -- cooldown bar's only, off unless ticked (Bars.lua SpellState).
+    bar.ignoreRange = not ns.AURA_BARS[key] and bar.ignoreRange == true
     bar.selfDebuffs = bar.selfDebuffs == true -- the Buffs and Debuffs bars: debuffs you put on yourself, off unless ticked
     -- The tick count of the Debuffs bar, and of the Cooldowns and Utility
     -- bars (Count ticks on a spell's icon, IconAuras.lua), each bar its own:

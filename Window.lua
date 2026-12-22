@@ -4197,7 +4197,9 @@ local function BuildWindow()
     -- are back on, the fill seen in game and the DoTs list's row fixed.
     local fillPage = ns.FILL_PAGE_READY == true and ns.BuildFillPage ~= nil and ns.Fill ~= nil
     local dotsPage = ns.DOTS_PAGE_READY == true and ns.BuildDotsPage ~= nil and ns.Dots ~= nil
-    if raidPage or pulsePage or totemsPage or fillPage or dotsPage then
+    -- Announce (22 Dec 2026), last: a new file, so after a full restart.
+    local announcePage = ns.BuildAnnouncePage ~= nil
+    if raidPage or pulsePage or totemsPage or fillPage or dotsPage or announcePage then
         local moreRule = nav:CreateTexture(nil, "BORDER")
         moreRule:SetPoint("TOPLEFT", 12, -(y + 3))
         moreRule:SetPoint("RIGHT", -12, 0)
@@ -4214,6 +4216,7 @@ local function BuildWindow()
         if totemsPage then Listed("totems", "Totems") end
         if fillPage then Listed("fill", "Resource fill") end
         if dotsPage then Listed("dots", "DoTs") end
+        if announcePage then Listed("announce", "Announce") end
         EndRow()
     end
     -- The bars' room (LayBars): the list's height (489) less What's new at
@@ -4268,6 +4271,10 @@ local function BuildWindow()
     if dotsPage then
         window.pages.dots = Page()
         ns.BuildDotsPage(window, window.pages.dots, WIDTH - NAV - 2)
+    end
+    if announcePage then
+        window.pages.announce = Page()
+        ns.BuildAnnouncePage(window, window.pages.announce, WIDTH - NAV - 2)
     end
     BuildGeneral(window, window.pages.general)
     ns.BuildBarPage(window, window.pages.bar, WIDTH - NAV - 2)

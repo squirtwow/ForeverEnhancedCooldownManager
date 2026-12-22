@@ -341,6 +341,7 @@ local BAR_CHECKS = {
     -- Show in full on mouseover, Follow my cursor and By my focus's
     -- nameplate (BarExtras.lua), with their sides and offsets.
     mouseover = Bool, followCursor = Bool, focusPlate = Bool,
+    ignoreRange = Bool, -- (Ignore range for the whole bar, a cooldown bar's)
     combatMode = function(v) return ns.OUT_OF_COMBAT_NAMES[v] ~= nil end,
     followX = function(v) return Within(v, ns.FOLLOW_X) end,
     followY = function(v) return Within(v, ns.FOLLOW_Y) end,
@@ -359,7 +360,8 @@ local BAR_DEFAULTS = { size = ns.BAR_LIMITS.size[3], heightPct = ns.BAR_LIMITS.h
     missingColour = false, debuffKeys = false, anyCaster = false, closeGaps = false,
     hideMounted = false, hideTaxi = false, hideResting = false, hideForm = false, hideNoTarget = false, hideNoEnemy = false, hideRange = false,
     hideForms = "", hideMatch = "any", mouseover = false, followCursor = false, followX = ns.FOLLOW_X[3], followY = ns.FOLLOW_Y[3],
-    focusPlate = false, focusSide = "above", focusX = ns.FOCUS_OFFSET[3], focusY = ns.FOCUS_OFFSET[3], combatMode = "show" }
+    focusPlate = false, focusSide = "above", focusX = ns.FOCUS_OFFSET[3], focusY = ns.FOCUS_OFFSET[3], combatMode = "show",
+    ignoreRange = false }
 -- A bar setting only some bars have, and which: Glow for more procs and Show
 -- only when I can't afford it are a cooldown bar's (Cooldowns, Utility, and
 -- their extra bars). On any other bar a string's is left out and counted,
@@ -368,6 +370,7 @@ local BAR_FITS = { glowProcs = function(key) return not ns.AURA_BARS[key] end,
     onlyShort = function(key) return not ns.AURA_BARS[key] end,
     keepColour = function(key) return not ns.AURA_BARS[key] end,
     closeGaps = function(key) return not ns.AURA_BARS[key] end,
+    ignoreRange = function(key) return not ns.AURA_BARS[key] end,
     hidePet = function(key) return ns.BAR_KIND[key] == "buff" end,
     hideOutside = function(key) return ns.BAR_KIND[key] == "buff" end,
     missingColour = function(key) return ns.AURA_BARS[key] ~= nil end, -- (the Buffs bars' too since 24 Nov 2026)
@@ -484,6 +487,7 @@ local NEEDS = {
     countTicks = function(name) return ns.Bars ~= nil and ns.Bars:TickPace(name) ~= nil end,
     handOthers = function(name) return ns.Spells.HAND_KEYS ~= nil and ns.Spells.HAND_KEYS[name] == true end,
     mineOnly = function(name) return not Enchant(name) end,
+    everyCopy = function(name) return not Enchant(name) end, -- (Show every copy: a weapon enchant has its own spot)
     glowActive = function(name, key, list, joins) return ns.BAR_KIND[key] ~= "buff" or IconHasBuff(list, joins, name) end,
     dimUntilWarn = function(name, key, list, joins) return ns.BAR_KIND[key] ~= "buff" or IconHasBuff(list, joins, name) end,
 }

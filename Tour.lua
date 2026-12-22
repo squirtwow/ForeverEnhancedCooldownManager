@@ -764,6 +764,42 @@ local NEWS = {
         target = function(w) return w.pages.cast.swing end,
         side = "below",
     },
+    -- 1.14.1's (Squirt: "what's new walkthrough done?", 23 Dec 2026).
+    {
+        version = "1.14.1",
+        page = "buff",
+        bars = { buff = true },
+        title = "Show each proc",
+        text = "Click a buff's icon for Show each proc: two icons when the same buff is on you twice.",
+        target = function(w) return w.pages.bar.tray end,
+        side = "below",
+    },
+    {
+        version = "1.14.1",
+        page = "cd",
+        bars = SPELL_BARS,
+        title = "Ignore range",
+        text = "Click a spell's icon for Ignore range, so it never turns red out of range. Whole bar does every icon.",
+        target = function(w) return w.pages.bar.tray end,
+        side = "below",
+    },
+    {
+        version = "1.14.1",
+        page = "cd",
+        title = "Talent",
+        text = "Click a spell's icon for Talent: show it only while you have a talent, or hide it while you do.",
+        target = function(w) return w.pages.bar.tray end,
+        side = "below",
+    },
+    {
+        version = "1.14.1",
+        page = "announce",
+        when = function(w) return w ~= nil and w.pages.announce ~= nil end,
+        title = "Announce",
+        text = "Pick spells to call out in chat when you use them and when they're ready, and get a Sapped! alert.",
+        target = function(w) return w.pages.announce.channels[1] end,
+        side = "below",
+    },
 }
 
 -- Steps only a page's own walkthrough shows (the ? in the title bar), for
@@ -909,6 +945,29 @@ local HELP = {
         text = "Copy a string on the site, click your profile name, then Import. Paste it and click Make new profile: yours stays as it is.",
         target = function(w) return w.pages.presets.steps end,
         side = "right",
+    },
+    -- The Announce page's own (23 Dec 2026).
+    {
+        page = "announce",
+        title = "When I'm sapped",
+        text = "Says Sapped! when a rogue saps you. Outside dungeons an alert comes up: click it to tell people near you.",
+        target = function(w) return w.pages.announce.sap end,
+        side = "below",
+    },
+    {
+        page = "announce",
+        title = "Your words",
+        text = "Write the lines in your own words. %spell% is the spell's name, and the right side shows how it looks in chat.",
+        target = function(w) return w.pages.announce.lines[1] end,
+        side = "below",
+    },
+    {
+        page = "announce",
+        title = "Add a spell",
+        text = "Type a spell that isn't on your list and press Enter. It's added ticked, with an x to take it off.",
+        target = function(w) return w.pages.announce.add end,
+        side = "below",
+        align = "end",
     },
 }
 

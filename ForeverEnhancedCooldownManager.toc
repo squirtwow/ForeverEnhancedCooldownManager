@@ -40,6 +40,7 @@ PulsePage.lua
 TotemsPage.lua
 FillPage.lua
 DotsPage.lua
+AnnouncePage.lua
 ComboSetUp.lua
 ProfileShare.lua
 ProfileMenu.lua

@@ -1,0 +1,7 @@
+<Bindings>
+	<!-- Key Bindings, AddOns section: one entry the player sets a key on in the game's own menu, with no default key.
+	     The addon never sets or changes a key. Tell people I'm sapped: while the sapped alert is up (Announce page,
+	     When I'm sapped; BarExtras.lua), says "Sapped!" as a click on it does; a key press is the player's own, which
+	     the game allows to speak. Does nothing while the alert isn't up. The names shown are set in BarExtras.lua. -->
+	<Binding name="FECM_SAPPED" header="FECM" category="ADDONS">FECM_TellSapped()</Binding>
+</Bindings>

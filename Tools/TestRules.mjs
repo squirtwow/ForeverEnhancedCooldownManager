@@ -582,21 +582,23 @@ test("Blizzard's aura containers never run the addon's code while they update", 
     ['Buffs.lua', 'Dots.lua', 'IconAuras.lua', 'Pulse.lua', 'Totems.lua'], 'the only containers');
   assert.deepEqual(where(/:AddAura(Slot|Group)\(/), [], 'no slot or group added but through F.Add');
   const looks = files.flatMap(name => (code[name].match(/initializeFrame\s*=\s*[^,}]+/g) || []).map(look => `${name}: ${look.trim()}`));
-  assert.equal(looks.length, 12,
-    "twelve looks: Buffs bar spots, their edges (Warn at), the anyone's debuffs set's spots and its edges, packed entries,"
+  assert.equal(looks.length, 13,
+    "thirteen looks: Buffs bar spots, their edges (Warn at), the anyone's debuffs set's spots and its edges, packed entries,"
     + " your debuffs, buff and debuff times, proc pulses, glows for more procs, tick counts on cooldown icons, the Totems"
-    + " bar's range warning, the DoTs list's icons");
+    + " bar's range warning, the DoTs list's icons, and Show each proc's two icons on a fixed spot");
   assert.deepEqual(looks.filter(look => !/: initializeFrame = (F|ns\.BuffBar)\.Guard\(/.test(look)), [], 'every look guarded');
   const buffs = code['Buffs.lua'];
   assert.match(buffs, /function F\.Add\(container, method, \.\.\.\)\r?\n\s+adding = true\r?\n\s+local ok, result = pcall\(container\[method\], container, \.\.\.\)\r?\n\s+adding = false\r?\n/);
   assert.match(buffs, /function F\.Guard\(look\)\r?\n\s+return function\(button\)\r?\n\s+if adding then look\(button\) end/);
   assert.equal(count(buffs, /\badding = true/g), 1, 'looks opened in F.Add only');
-  assert.deepEqual([...buffs.matchAll(/maxFrameCount = (\w+)/g)].map(match => match[1]).sort(), ['1', 'SELF_MAX']);
+  // (2: Show each proc's two icons on a fixed spot, Buffs.lua CopyContainer.)
+  assert.deepEqual([...buffs.matchAll(/maxFrameCount = (\w+)/g)].map(match => match[1]).sort(), ['1', '2', 'SELF_MAX']);
   assert.ok(Number(buffs.match(/local SELF_MAX = (\d+)/)[1]) <= 10, 'your debuffs: no more than the ten made up front');
   assert.match(buffs, /local function AddGroup\(container, key, filter, options\)\r?\n\s+F\.Add\(container, "AddAuraGroup", key, filter, options\)[\s\S]*?container:SetAuraGroupMaxFrameCount\(key, made\)/);
   // (A packed entry's key carries the set's letter: "g1" or, with Light up
   // for anyone's debuffs on, "ag1".)
-  assert.equal(count(buffs, /AddGroup\(container, (letter \.\. )?"/g), 2, 'both kinds of group added through AddGroup');
+  // (And Show each proc's "c" on a fixed spot, CopyContainer.)
+  assert.equal(count(buffs, /AddGroup\(container, (letter \.\. )?"/g), 3, 'all three kinds of group added through AddGroup');
 });
 
 // The addon reads your buffs in two places only, both in Buffs.lua: OnYou,

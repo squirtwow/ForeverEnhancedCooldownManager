@@ -1536,11 +1536,14 @@ end
 -- your pet don't know yet (a talent not taken, a demon's spell while
 -- another demon is out, a pet's ability with no pet out) still goes on,
 -- and shows once you do, as it always did.
-function S:ForMe(key, bar, remember)
+function S:ForMe(key, bar, remember, ruled)
     if type(key) ~= "string" then return false end
     if key == "ammo" then return self:UsesAmmo() end
     if key == "shards" then return self:UsesShards() end
     Ready()
+    -- Only with talent or Hide with talent (S:TalentHides): left off the
+    -- bar, kept in the profile. (ruled: judged as if it had none, S:TalentAway.)
+    if not (remember or ruled) and self:TalentHides(key, bar) then return false end
     -- A talent your spec has no point in leaves the cooldown bars, kept in
     -- the profile for the spec that has it (terninn, 18 Dec 2026: Preparation
     -- stayed on the bar after a dual spec swap). About to be added, it goes
@@ -1637,6 +1640,47 @@ end
 -- no icon and no Clear to take it off. A pet's ability no class list names
 -- (the voidwalker's Consume Shadows) isn't one: as before, it could be
 -- another character's.
+-- Only with talent and Hide with talent (Zero's idea, Squirt's yes 21 Dec
+-- 2026; Core.lua ns.TalentRules): whether an entry's talent rule leaves it
+-- off its bar now. Only with: while your active spec hasn't got the talent.
+-- Hide with: while it has. While your talents can't be read, or the talent
+-- isn't one of your class's, it shows.
+function S:TalentHides(key, bar)
+    if type(key) ~= "string" or bar == nil or not ns.TalentRules then return false end
+    local rule = ns.TalentRules(bar)[key]
+    if type(rule) ~= "string" then return false end
+    Ready()
+    local has = talents and talents[rule:sub(2)]
+    if has == nil then return false end
+    if rule:sub(1, 1) == "+" then return has == false end
+    return has == true
+end
+
+-- Whether an entry is off its bar only for its talent rule, so the bar's
+-- page still lists it, to be changed back.
+function S:TalentAway(key, bar)
+    return self:TalentHides(key, bar) and self:ForMe(key, bar, nil, true)
+end
+
+-- Whether a name is one of your class's talents as last read: true or
+-- false, or nil while your talents can't be read.
+function S:IsTalent(name)
+    Ready()
+    if not talents then return nil end
+    return type(name) == "string" and talents[name] ~= nil
+end
+
+-- The talent's name as your talents spell it (any capitals typed), or nil.
+function S:TalentName(name)
+    Ready()
+    if not (talents and type(name) == "string") then return nil end
+    if talents[name] ~= nil then return name end
+    local lower = name:lower()
+    for known in pairs(talents) do
+        if known:lower() == lower then return known end
+    end
+end
+
 function S:PetAway(key, bar)
     if type(key) ~= "string" or (ns.AURA_BARS and ns.AURA_BARS[bar]) then return false end
     if not PetSpells(Base(key)) or self:PassiveNote(key, bar) then return false end

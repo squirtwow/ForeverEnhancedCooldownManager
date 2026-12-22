@@ -3089,14 +3089,14 @@ end
     -- (The next update's steps, 3 Dec 2026: Hide when on every bar's page,
     -- My layouts, Window size, Bar options per profile, Vertical power bar.)
     local SPELL = BAR .. ", HEALTHSTONES AND POTIONS, DIM WHEN READY, DIM ON COOLDOWN, SWAP YOUR ICONS, AN ICON'S OWN SETTINGS, EXTRA BARS,"
-        .. " HIDE WHEN, MORE HIDE WHEN | 10"
+        .. " HIDE WHEN, MORE HIDE WHEN, IGNORE RANGE, TALENT | 12" -- (1.14.1: Ignore range and Talent, 23 Dec 2026)
     local expected = {
         cd = SPELL .. " | cd true",
         util = SPELL .. " | util true",
         buff = BAR .. ", GLOW WHEN MISSING, ONLY WHEN MISSING, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MORE HIDE WHEN,"
-            .. " MISSING ONES GREYED, ONLY MISSING ONES, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 12 | buff true",
-        debuff = BAR .. ", COUNT TICKS, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MORE HIDE WHEN, MISSING ONES GREYED,"
-            .. " JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 10 | debuff true",
+            .. " SHOW EACH PROC, TALENT, MISSING ONES GREYED, ONLY MISSING ONES, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 14 | buff true",
+        debuff = BAR .. ", COUNT TICKS, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MORE HIDE WHEN, TALENT, MISSING ONES GREYED,"
+            .. " JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 11 | debuff true",
         look = "THE LOOK, KEYBINDS ON ICONS, FONT AND BAR TEXTURE, READY GLOW, COLOUR SWATCH, ICON DETAILS, BLOCK DESIGN,"
             .. " COLOUR FADE, VERTICAL POWER BAR, HIGHLIGHT POWER, COUNTDOWN COLOURS | 11 | look true",
         layout = "LAYOUTS, LIVE PREVIEW, ALL BARS, GROW ARROWS, MY LAYOUTS | 5 | layout true",
@@ -3237,7 +3237,8 @@ end)()
     local plus = w.navPlus.buff
     -- (The next update's Hide when, at its button, after Extra bars.)
     local parts = { bp.listPanel, bp.optionsArea, bp.listPanel, bp.listPanel, bp.tray, plus:IsShown() and plus or w.nav.buff,
-        bp.hideWhen, bp.hideWhen, bp.options.showMissing, bp.options.onlyMissing, bp.tray, bp.options.showSelf }
+        bp.hideWhen, bp.hideWhen, bp.tray, bp.tray, bp.options.showMissing, bp.options.onlyMissing, bp.tray, bp.options.showSelf }
+    -- (1.14.1's Show each proc and Talent, at the tray, after Hide when: 23 Dec 2026.)
     local right = 0
     for i, part in ipairs(parts) do
         local o, p = S[box.outline].points, S[box].points[1]
@@ -3257,19 +3258,23 @@ end)()
         elseif i == 8 then
             Equal(S[box.title].text, "MORE HIDE WHEN", "the next update's two new Hide when ticks, at the same button")
         elseif i == 9 then
+            Equal(S[box.title].text, "SHOW EACH PROC", "1.14.1's Show each proc, at the tray")
+        elseif i == 10 then
+            Equal(S[box.title].text, "TALENT", "1.14.1's Talent, at the tray")
+        elseif i == 11 then
             Equal(S[box.text].text, "Ticked, each buff keeps its spot, greyed while it's missing from you. Unticked, only the ones up show, in one row.",
                 "the Buffs bar's missing ones: from you")
-        elseif i == 10 then
+        elseif i == 12 then
             Equal(S[box.title].text .. " | " .. S[box.text].text, "ONLY MISSING ONES | Ticked, a buff shows only while it's not on you,"
                 .. " so you see what to cast again. Changes in a fight show once it ends.",
                 "then Only show missing, in plain words, with its in-combat limit")
-        elseif i == 12 then
+        elseif i == 14 then
             Equal(S[box.text].text, "Shows debuffs you put on yourself, like Weakened Soul or Recently Bandaged, after your buffs."
                 .. " Not with missing buffs greyed or Only show missing.", "the Buffs bar's debuffs on you: not with either")
         end
         box.next:Click()
     end
-    Equal(right, 12, "every Buffs step outlines its own part, there to see, the box hung from it")
+    Equal(right, 14, "every Buffs step outlines its own part, there to see, the box hung from it")
     -- Look: 1.9.0's four each outline their own part (the colour's swatch,
     -- Icon details, the designs, Colour fade), the box hung from it.
     w:Select("look")
@@ -3288,8 +3293,8 @@ end)()
         "on the Look page, 1.9.0's steps each outline their own part, the box hung from it, inside the page and clear of it")
     w:Select("debuff")
     help:Click()
-    -- Past Add spells, This bar's options, 1.8.1's Count ticks, 1.10.0's two, 1.11.0's Hide when and the next update's More Hide when.
-    for _ = 1, 7 do box.next:Click() end
+    -- Past Add spells, This bar's options, 1.8.1's Count ticks, 1.10.0's two, 1.11.0's Hide when, More Hide when and 1.14.1's Talent.
+    for _ = 1, 8 do box.next:Click() end
     Equal(S[box.text].text, "Ticked, each debuff keeps its spot, greyed while it's missing from your target."
         .. " Unticked, only the ones up show, in one row.", "the Debuffs bar's: from your target")
     -- Its own Your debuffs on you, at the end of the bar.
@@ -3531,7 +3536,9 @@ end)()
     local added = {}
     for _, name in ipairs(ADDED_GLOBALS) do
         -- Its saved settings, and its API for other addons (ForeverEnhancedCooldownManagerAPI, RaidTimers.lua).
-        if not (name:match("^FECM") or name:match("^SLASH_FECM%d$") or name:match("^ForeverEnhancedCooldownManager%u%u")) then
+        -- And its key binding's names, which the game reads by these exact names (Bindings.xml, 23 Dec 2026).
+        if not (name:match("^FECM") or name:match("^SLASH_FECM%d$") or name:match("^ForeverEnhancedCooldownManager%u%u")
+            or name:match("^BINDING_HEADER_FECM$") or name:match("^BINDING_NAME_FECM_")) then
             added[#added + 1] = name
         end
     end

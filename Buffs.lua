@@ -1701,6 +1701,38 @@ local function Own(bar, i, packed)
     return not packed or bar.only[i] == true or bar.imbues[i] ~= nil
 end
 
+-- Show every copy on a bar with fixed spots (Squirt's ask, 22 Dec 2026: the
+-- greyed buffs kept, Crusader's two Holy Strengths shown too). The entry
+-- keeps its spot and gets a spare one beside it, empty, which its second
+-- copy fills: the two icons are a group of the entry's own container
+-- (CopyContainer, F:Apply) held by its spot. Not on a spot shown only while
+-- it's missing, nor a weapon enchant's own.
+local function Copies(bar, i)
+    return not F:Packed(bar.data) and bar.every ~= nil and bar.every[i] == true and not F:Hides(bar, i)
+        and not bar.imbues[i]
+end
+
+-- The spare spot beside entry i: the addon's own empty frame, as big as the
+-- entry's spot, placed with the rest (F:Spots). Nil when it has none.
+local function Spare(bar, i, shown)
+    bar.spares = bar.spares or {}
+    local spare = bar.spares[i]
+    if not (shown and Copies(bar, i)) then
+        if spare then spare:Hide() end
+        return nil
+    end
+    if not spare then
+        spare = CreateFrame("Frame", nil, bar)
+        spare:EnableMouse(false)
+        bar.spares[i] = spare
+    end
+    local holder = bar.holders[i]
+    spare:SetSize(holder:GetWidth(), holder:GetHeight())
+    spare.ownSize = holder.ownSize
+    spare:Show()
+    return spare
+end
+
 -- A packed bar's spots (Only when missing) in one row, side by side: from
 -- the edge it grows from, or centred as if alone, and the game's packed
 -- icons just past them (bar.leadPoint, bar.leadX: the container's point and
@@ -1773,11 +1805,14 @@ function F:Spots(bar)
         bar.spots, bar.leadPoint, bar.leadX = spots, nil, 0
         return spots
     end
-    for i = 1, bar.count do
+    for i = 1, ns.BUFF_SLOTS do
         local holder = bar.holders[i]
-        local shown = Own(bar, i, packed) and Spot(bar, i)
-        holder:SetShown(shown)
+        local shown = i <= bar.count and Own(bar, i, packed) and Spot(bar, i)
+        if i <= bar.count then holder:SetShown(shown) end
         if shown then spots[#spots + 1] = holder end
+        -- Show every copy on fixed spots: its spare spot right after it.
+        local spare = Spare(bar, i, shown)
+        if spare then spots[#spots + 1] = spare end
     end
     bar.spots = spots
     if packed then
@@ -1951,6 +1986,13 @@ function F:Layout(bar, data)
             bar.names[count] = table.concat(group, "+")
             bar.tickPaces[count], bar.tickShows[count] = pace, shows
             bar.only[count] = only or nil
+            -- Show every copy: any of the icon's entries ticked (F:Apply).
+            local every = false
+            for _, member in ipairs(group) do
+                if ns.Ticked("everyCopy", bar.key, member) then every = true end
+            end
+            bar.every = bar.every or {}
+            bar.every[count] = every or nil
             bar.imbues[count] = allEnchants and next(enchants) and enchants or nil
             bar.bare[count] = nil -- (read below: F:Check)
             bar.trinkets[count] = trinket -- (its slot as read, for /ccm debug)
@@ -1979,6 +2021,7 @@ function F:Layout(bar, data)
         bar.holders[i]:Hide()
         MissingGlow(bar.holders[i], false)
         bar.slotIDs[i], bar.names[i], bar.tickPaces[i], bar.tickShows[i], bar.only[i] = nil, nil, nil, nil, nil
+        if bar.every then bar.every[i] = nil end
         bar.looks[i], bar.holders[i].look, bar.warns[i], bar.holders[i].ownSize = nil, nil, nil, nil
         bar.imbues[i], bar.bare[i], bar.actives[i], bar.dims[i], bar.trinkets[i] = nil, nil, nil, nil, nil
         bar.times[i], bar.castGlows[i] = nil, nil
@@ -2293,6 +2336,70 @@ function F:Flow(bar, data, packed, spacing)
     return bar.flowOn == true and wrapping
 end
 
+-- Show every copy on fixed spots (Copies): entry i's own small container
+-- watching what the bar watches, one group of two icons in it, held by the
+-- entry's spot and growing into its spare one. A slot shows one aura only,
+-- and two slots on the same spell would both show a lone copy, so it's a
+-- group. Made the first time it's wanted, out of a fight (F:Apply), on a
+-- bar already holding its container (as SelfContainer). If the game turns
+-- one down, none are tried again and those entries keep their one-icon slot.
+local function CopyContainer(bar, i)
+    bar.copies = bar.copies or {}
+    if bar.copies[i] or bar.copyFailed then return bar.copies[i] end
+    ns.Bars:Hold(bar)
+    local ok, err = pcall(function()
+        local container = CreateFrame("AuraContainer", nil, bar, "CustomAuraContainerTemplate")
+        container:SetPoint("TOPLEFT", bar.holders[i], "TOPLEFT")
+        container:SetSize(BASE, BASE)
+        container:EnableMouse(false)
+        container:SetFrameLevel(bar:GetFrameLevel() + 5)
+        container:SetEditModePreviewEnabled(false)
+        container:SetUnit(bar.watching or ns.AURA_BARS[bar.key].unit)
+        AddGroup(container, "c", ns.AURA_BARS[bar.key].filter, { initializeFrame = F.Guard(GroupLook(bar, i)),
+            maxFrameCount = 2, candidateFilters = Filters(bar, bar.slotIDs[i] or {}, false), layout = { layoutIndex = 1 } })
+        container:SetAuraGroupEnabled("c", false)
+        bar.copies[i] = container
+    end)
+    if not ok then
+        bar.copyFailed = true
+        if not F.lastError then F.lastError = tostring(err) end
+    end
+    return bar.copies[i]
+end
+
+-- Each copy container on its entry's spot, sized as that spot is (the
+-- group's icons are BASE across, so the container is scaled), filling
+-- toward the spare spot: right, or left when the bar grows left. Sent only
+-- as it changes, out of a fight.
+local function ApplyCopies(bar, wanted, tall)
+    bar.appliedCopies = bar.appliedCopies or {}
+    local data = bar.data
+    for i, container in pairs(bar.copies or {}) do
+        local ids = wanted[i] and bar.slotIDs[i] or nil
+        local holder = bar.holders[i]
+        local corner = data.grow == "left" and "TOPRIGHT" or "TOPLEFT"
+        local scale = (holder.ownSize or ns.IconSize(data)) / BASE
+        local signature = ids and (Signature(ids) .. "|" .. corner .. "|" .. scale .. "|" .. data.spacing .. tall) or ""
+        if bar.appliedCopies[i] ~= signature then
+            bar.appliedCopies[i] = signature
+            if ids then
+                container:ClearAllPoints()
+                container:SetPoint(corner, holder, corner)
+                container:SetScale(scale)
+                pcall(function()
+                    container:SetFlowLayoutAnchorPoint(corner)
+                    container:SetFlowLayoutGrowthDirection(corner == "TOPRIGHT" and -1 or 1, -1)
+                end)
+                container:SetAuraGroupCandidateFilters("c", Filters(bar, ids, false))
+                container:SetAuraGroupLayout("c", { layoutIndex = 1, elementSpacing = data.spacing / scale })
+                container:SetAuraGroupEnabled("c", true)
+            else
+                container:SetAuraGroupEnabled("c", false)
+            end
+        end
+    end
+end
+
 function F:Apply(bar)
     local container = bar.container
     if not container then return end
@@ -2308,6 +2415,7 @@ function F:Apply(bar)
     if unit and bar.watching ~= unit then
         bar.watching = unit
         pcall(container.SetUnit, container, unit)
+        for _, copies in pairs(bar.copies or {}) do pcall(copies.SetUnit, copies, unit) end
     end
     -- (An extra bar you don't have now: everything off, your debuffs on you too.)
     local on = ns.Bars:Enabled() and ns.HasBar(bar.key)
@@ -2343,10 +2451,17 @@ function F:Apply(bar)
         SwapSets(bar, any)
         Live(bar, any)
     end
+    -- Show every copy on fixed spots: those entries' own containers, made
+    -- now if new (CopyContainer); their slots go off while those show them.
+    local copied = {}
+    for i = 1, ns.BUFF_SLOTS do
+        local ids = on and not any and Copies(bar, i) and Spot(bar, i) and bar.slotIDs[i] or nil
+        copied[i] = ids and next(ids) ~= nil and CopyContainer(bar, i) ~= nil or nil
+    end
     for i = 1, ns.BUFF_SLOTS do
         -- Fixed slots: every entry's, or on a packed bar those ticked Only
         -- when missing.
-        local ids = on and Own(bar, i, packed) and bar.slotIDs[i] or nil
+        local ids = on and Own(bar, i, packed) and not copied[i] and bar.slotIDs[i] or nil
         -- Only show missing or Only when missing: a buff on you has no spot,
         -- and its slot is off. So is a hand entry's: it has no spells.
         if ids and (next(ids) == nil or not Spot(bar, i)) then ids = nil end
@@ -2393,8 +2508,10 @@ function F:Apply(bar)
         return data.grow == "left" and not bar.flowLeft and ns.BUFF_SLOTS + 1 - i or i
     end
     -- (Between rows, the bar's spacing, as between icons.)
+    -- (elementSpacing: between a group's own icons, Show every copy's two.)
     local function GroupLayout(i)
-        return { layoutIndex = Index(i), groupSpacing = spacing, groupLineSpacing = spacing, lineSpacing = spacing }
+        return { layoutIndex = Index(i), groupSpacing = spacing, groupLineSpacing = spacing, lineSpacing = spacing,
+            elementSpacing = spacing }
     end
     -- (The set in use keeps its own count of the groups made for it.)
     local made = any and (bar.anyGroups or 0) or bar.groups
@@ -2413,11 +2530,17 @@ function F:Apply(bar)
         -- (Not one ticked Only when missing: its own slot shows it. Nor a
         -- weapon enchant: its own spot.)
         local ids = on and packed and bar.only[i] ~= true and not bar.imbues[i] and bar.slotIDs[i] or nil
-        local signature = ids and (Signature(ids) .. "|" .. spacing .. "|" .. Index(i) .. tall) or ""
+        -- Show every copy: two icons (both Crusader procs), never more than
+        -- the game made for the group as it was added (AddGroup).
+        local copies = ids and bar.every and bar.every[i] and 2 or 1
+        local signature = ids and (Signature(ids) .. "|" .. spacing .. "|" .. Index(i) .. tall .. "|" .. copies) or ""
         if bar.appliedGroups[i] ~= signature then
             bar.appliedGroups[i] = signature
             local key = letter .. "g" .. i
             if ids then
+                local made = container:GetAuraGroupFrameCount(key)
+                if Open(made) and type(made) == "number" and made < copies then copies = made end
+                container:SetAuraGroupMaxFrameCount(key, copies)
                 container:SetAuraGroupCandidateFilters(key, Filters(bar, ids, any))
                 container:SetAuraGroupLayout(key, GroupLayout(i))
                 container:SetAuraGroupEnabled(key, true)
@@ -2427,6 +2550,7 @@ function F:Apply(bar)
         end
     end
     self:ApplySelf(bar, on and packed, spacing, scale, tall)
+    ApplyCopies(bar, copied, tall)
     if bar.appliedScale ~= scale then
         bar.appliedScale = scale
         container:SetScale(scale)

@@ -1586,6 +1586,28 @@ do
     end)
     Equal(Tint(moon) .. " | " .. Counts(game, "GetSpellCooldownDuration", "IsSpellInRange"), "0.64 0.15 0.15 | 0 3",
         "a new target out of range: red at once")
+    -- Ignore range (22 Dec 2026: per icon, and the whole bar): ticked on
+    -- Moonfire's icon, white at once and its range never asked; unticked,
+    -- red again. Then the whole bar's the same way.
+    B:SetRangeOff("cd", "Moonfire", true)
+    game = Measure(function()
+        B:RefreshAll()
+        NextFrame(ns)
+    end)
+    local ignored = Tint(moon) .. " | " .. Counts(game, "IsSpellInRange")
+    B:SetRangeOff("cd", "Moonfire", false)
+    B:RefreshAll()
+    NextFrame(ns)
+    Equal(ignored .. " | " .. Tint(moon), "1 1 1 | 2 | 0.64 0.15 0.15",
+        "Ignore range, the icon's: white, its range not asked (Wrath's and Overpower's still are); off again: red")
+    B:SetOption("cd", "ignoreRange", true)
+    B:RefreshAll()
+    NextFrame(ns)
+    ignored = Tint(moon)
+    B:SetOption("cd", "ignoreRange", false)
+    B:RefreshAll()
+    NextFrame(ns)
+    Equal(ignored .. " | " .. Tint(moon), "1 1 1 | 0.64 0.15 0.15", "Ignore range, the whole bar's: white; off again: red")
     range[8924] = nil
     Fire("SPELL_RANGE_CHECK_UPDATE", 8924, true, true)
     NextFrame(ns)

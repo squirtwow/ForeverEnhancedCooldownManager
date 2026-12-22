@@ -1349,7 +1349,7 @@ local FILES = { "Core.lua", "SquirtVersions.lua", "Style.lua", "Skin.lua", "Reso
     "Forms.lua", "Spells.lua", "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "BarExtras.lua", "Pulse.lua", "Fill.lua", "FillBars.lua",
     "Dots.lua", "DotsBand.lua", "Layout.lua",
     "Theme.lua", "BarPage.lua", "LayoutPage.lua", "CastBarPage.lua", "RaidTimersPage.lua", "PulsePage.lua", "FillPage.lua",
-    "DotsPage.lua", "ProfileShare.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
+    "DotsPage.lua", "AnnouncePage.lua", "ProfileShare.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
 
 -- A fresh game, logged in, with the DoTs part as it comes out of the box.
 local function Fresh(saved)

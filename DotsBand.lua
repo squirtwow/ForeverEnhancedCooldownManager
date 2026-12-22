@@ -636,6 +636,13 @@ local function Point(parts, bar, fill)
     -- at full opacity and needed none of this).
     local seen = Visible(bar)
     local host = not seen and type(bar.GetParent) == "function" and ({ pcall(bar.GetParent, bar) })[2] or nil
+    -- The bands inside let go of the last bar's fill first (Squirt's report,
+    -- 23 Dec 2026, tabbing to a new target: "SetPoint would result in anchor
+    -- family connection"): pointing the clip at this plate while the band
+    -- inside it still hung off the old plate's fill tied the two plates
+    -- together, which the game refuses. They're pointed again below.
+    parts.band:ClearAllPoints()
+    parts.back:ClearAllPoints()
     clip:SetParent(type(host) == "table" and host or bar)
     clip:ClearAllPoints()
     clip:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)

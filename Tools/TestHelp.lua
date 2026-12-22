@@ -1311,7 +1311,7 @@ end
 local FILES = { "Core.lua", "SquirtVersions.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "RaidTimers.lua", "Ranks.lua", "Forms.lua", "Spells.lua",
     "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "BarExtras.lua", "Pulse.lua", "Fill.lua", "FillBars.lua", "Dots.lua", "DotsBand.lua",
     "Layout.lua", "Theme.lua", "BarPage.lua",
-    "LayoutPage.lua", "CastBarPage.lua", "RaidTimersPage.lua", "PulsePage.lua", "FillPage.lua", "DotsPage.lua", "ComboSetUp.lua", "ProfileShare.lua", "ProfileMenu.lua", "Search.lua", "Window.lua",
+    "LayoutPage.lua", "CastBarPage.lua", "RaidTimersPage.lua", "PulsePage.lua", "FillPage.lua", "DotsPage.lua", "AnnouncePage.lua", "ComboSetUp.lua", "ProfileShare.lua", "ProfileMenu.lua", "Search.lua", "Window.lua",
     "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
 -- A fresh game, logged in with these saved settings (nil: a first install).
 local function Start(saved)
@@ -2564,7 +2564,7 @@ end)()
         end
         return lowest, 489 - S[w.news].points[1][3] - S[w.news].height
     end
-    local ALL = { "look", "layout", "cast", "general", "raid", "pulse", "totems", "fill", "dots" }
+    local ALL = { "look", "layout", "cast", "general", "raid", "pulse", "totems", "fill", "dots", "announce" }
     local function Spells(ns, on)
         ns.Bars:Assign("Moonfire", on and "cd" or nil)
         ns.Bars:Assign("Thorns", on and "util" or nil)
@@ -2581,10 +2581,10 @@ end)()
     local lowest, news = Lowest(w)
     Equal(Tiles(w, ALL) .. " | " .. tostring(w.barScrolls) .. " " .. w.barRoom .. " " .. w.barHeight .. " | " .. lowest .. " " .. news
         .. " | " .. Fit.Problems(w.navFrame) .. Fit.BarList(w),
-        "look 8,312 80x26, layout 92,312 80x26, cast 8,340 80x26, general 92,340 80x26, raid 8,391 80x26, pulse 92,391 80x26,"
-        .. " fill 8,419 80x26, dots 92,419 80x26 | false 227 220 | 445 455 | ",
-        "no Totems: two tiles to a row, Fill and DoTs flowing into its place with no gap; the four bars and their + lines fit"
-        .. " (220 in 227, under the search box), nothing scrolls, all clear of What's new")
+        "look 8,291 80x26, layout 92,291 80x26, cast 8,319 80x26, general 92,319 80x26, raid 8,370 80x26, pulse 92,370 80x26,"
+        .. " fill 8,398 80x26, dots 92,398 80x26, announce 8,426 80x26 | false 199 196 | 452 455 | ",
+        "no Totems: two tiles to a row, Fill and DoTs flowing into its place with no gap, Announce (22 Dec 2026) a row under;"
+        .. " the four bars and their + lines fit (196 in 199, under the search box), nothing scrolls, all clear of What's new")
     Equal(#printed, 0, "no errors")
 
     -- (a) A shaman: all five pages under More.
@@ -2616,7 +2616,7 @@ end)()
         .. " | " .. table.concat(plus, " ") .. " | " .. lowest .. " " .. news .. " " .. (lowest + 489 - news + 3) .. " | "
         .. Fit.Problems(w.navFrame) .. Fit.BarList(w),
         "look 8,291 80x26, layout 92,291 80x26, cast 8,319 80x26, general 92,319 80x26, raid 8,370 80x26, pulse 92,370 80x26,"
-        .. " totems 8,398 80x26, fill 92,398 80x26, dots 8,426 80x26 | false 199 196 33 | true true true true | 452 455 489 | ",
+        .. " totems 8,398 80x26, fill 92,398 80x26, dots 8,426 80x26, announce 92,426 80x26 | false 199 196 33 | true true true true | 452 455 489 | ",
         "a shaman with all five pages under More and a + under each bar, under the search box: rows a little shorter (33),"
         .. " three rows of tiles, 489 of 489, nothing scrolls, nothing on What's new or on anything else")
 
@@ -4746,24 +4746,27 @@ end)()
     -- page its hover says another player's same debuff plays it too. With
     -- Count ticks, Glow while active, Glow size and Sound when the debuff
     -- ends showing too: eleven rows (the note's), and the panel still fits.
+    -- (Twelve since the Talent row, 21 Dec 2026: laid out a little closer
+    -- to fit, so 11.08 of the usual rows down.)
     local noteRow = ("%.2f"):format((-S[panel.note].points[1][3] - (42 + 64 + 14) - 4) / 26)
     Equal(table.concat({ tostring(panel.sound:IsVisible()), tostring(panel.sound:GetChecked()), tostring(panel.soundPick:IsVisible()),
-        noteRow }, " ") .. " | " .. Note(panel.sound), "true false true 11.00 | Plays a sound when this debuff lands on your"
+        noteRow }, " ") .. " | " .. Note(panel.sound), "true false true 11.08 | Plays a sound when this debuff lands on your"
         .. " target, in combat too. Another player's copy also sets it off.",
         "Play a sound on the Debuffs page too, saying any player's same debuff plays it; eleven rows")
     Check(panel, "Debuffs, Play a sound")
     -- Sound when the debuff ends (a player's idea, 6 Dec 2026) in its own
     -- row right under Play a sound, its words saying debuff, off, its sound
     -- greyed beside it saying so; its hover says it's on your target and any
-    -- player's same debuff can play it.
+    -- player's same debuff can play it. (Rows 24 apart here since the Talent
+    -- row, 21 Dec 2026: the panel lays them out closer to fit.)
     do
         local ends, endPick = panel.endSound, panel.endPick
         local soundY = S[panel.sound].points[1][3]
         Equal(table.concat({ tostring(ends:IsVisible()), S[ends.text].text, tostring(ends:GetChecked()), tostring(endPick:IsVisible()),
             tostring(endPick.usable), S[endPick.name].text, S[ends].points[1][2] .. "," .. S[ends].points[1][3],
             S[endPick].points[1][2] .. "," .. S[endPick].points[1][3], tostring(Fit.Clear(ends, endPick)) }, " ") .. " | " .. Note(ends)
-            .. " | " .. Note(endPick.next), "true Sound when the debuff ends false true false Chime 16," .. (soundY - 26) .. " 236,"
-            .. (soundY - 24) .. " true | Plays a sound when this debuff ends on your target, in combat too. Another player's copy"
+            .. " | " .. Note(endPick.next), "true Sound when the debuff ends false true false Chime 16," .. (soundY - 24) .. " 236,"
+            .. (soundY - 22) .. " true | Plays a sound when this debuff ends on your target, in combat too. Another player's copy"
             .. " also sets it off. | Tick Sound when the debuff ends first, then pick its sound"
             .. " here.", "Sound when the debuff ends in the row under Play a sound, off, its sound greyed beside it saying so")
         Check(panel, "Debuffs, Sound when the debuff ends")
@@ -4809,7 +4812,7 @@ end)()
     local warnY, dimY = S[panel.warn].points[1][3], S[panel.dim].points[1][3]
     Equal(table.concat({ tostring(panel.dim:IsVisible()), S[panel.dim.text].text, tostring(panel.dim:GetChecked()), tostring(panel.dim.usable),
         tostring(warnY - dimY), S[panel.dim].points[1][2], tostring(Fits(Note(panel.dim))) }, " ") .. " | " .. Note(panel.dim),
-        "true Dim until Warn at false true 28 16 true | Its icon stays dark while the buff is up, then lights up with its countdown"
+        "true Dim until Warn at false true 26 16 true | Its icon stays dark while the buff is up, then lights up with its countdown"
         .. " at the Warn at time.",
         "Dim until Warn at in the row under Warn at, usable, saying what it does in two lines")
     panel.dim:Click()
@@ -4874,7 +4877,8 @@ end)()
         local function At(region) return S[region].points[1][2] .. "," .. S[region].points[1][3] end
         -- (The rows' pitch now: 26, closer in a box too tall for the window.
         -- The note's row counted at that pitch.)
-        local function Pitch() return math.floor((S[panel.font].points[1][3] - S[panel.warn].points[1][3]) / 3 + .5) end
+        -- (Warn at four rows under the font since the Talent row, 21 Dec 2026.)
+        local function Pitch() return math.floor((S[panel.font].points[1][3] - S[panel.warn].points[1][3]) / 4 + .5) end
         local function NoteRow() return ("%.2f"):format((-S[panel.note].points[1][3] - (42 + 64 + 14) - 4) / Pitch()) end
         local long = {}
         local function Said(control)
@@ -4889,7 +4893,7 @@ end)()
         for _, part in ipairs(parts) do if part:IsVisible() then shownParts = shownParts + 1 end end
         Equal(table.concat({ tostring(tick:IsVisible()), S[tick.text].text, tostring(tick:GetChecked()), tostring(tick.usable), At(tick),
             tostring(shownParts), NoteRow(), tostring(B:TimeColours("debuff", "Moonfire")), Rules(preview.cooldown) }, " ") .. " | " .. Said(tick),
-            "true Colour by time left false true 168," .. glowY .. " 0 11.00 nil - | Its countdown changes colour at the two"
+            "true Colour by time left false true 168," .. glowY .. " 0 12.00 nil - | Its countdown changes colour at the two"
             .. " times you pick below. Warn at's red takes over if set.",
             "the tick on Glow when missing's row, right of it, off: nothing under it and the box no taller (the note's still on row eleven)")
         Check(panel, "Debuffs, Colour by time left off")
@@ -4911,10 +4915,10 @@ end)()
         Equal(table.concat({ tostring(tick:GetChecked()), table.concat(rows, " "), tostring(order), tostring(last <= dialogRight - 16),
             S[parts[2].value].text, S[parts[4].value].text, NoteRow(), tostring(pitch) }, " ") .. " | " .. table.concat({ Kept(),
             tostring(S[panel].shown), Rules(preview.cooldown) }, " | "),
-            "true 96," .. rowY .. " 134," .. rowY .. " 244," .. rowY .. " 282," .. rowY .. " 392," .. rowY .. " true true 10s 5s 12.00 24 | 10 5"
+            "true 96," .. rowY .. " 134," .. rowY .. " 244," .. rowY .. " 282," .. rowY .. " 392," .. rowY .. " true true 10s 5s 13.00 22 | 10 5"
             .. " green yellow red | true | 0=red(%d) 5=yellow(%d) 10=green(%d) 60=green(%dm) 3600=green(%dh)",
             "ticked: 10 and 5 seconds, green, yellow and red kept for Moonfire; the colours and times in the row right under it, left to"
-            .. " right inside the box; the preview red under 5, yellow under 10, green above; twelve rows, 24 apart")
+            .. " right inside the box; the preview red under 5, yellow under 10, green above; thirteen rows (the Talent row too), 22 apart")
         Check(panel, "Debuffs, Colour by time left ticked (the fullest box)")
         -- (The fullest box, every option open: its rows closer, then 4 pixels
         -- given up under its note, so it fits exactly. Every piece still
@@ -4925,7 +4929,9 @@ end)()
             local _, doneTop = Fit.Rect(panel.done)
             return ("%g to %g, %g under the note"):format(top, bottom, doneTop - noteBottom)
         end
-        Equal(Room(), "42 to 532, 6 under the note", "the fullest box, ticked: inside the window, its rows closer, 4 pixels less under its note")
+        -- (Since the Talent row, 21 Dec 2026, its rows 22 apart, the closest,
+        -- leave the usual 8 under the note.)
+        Equal(Room(), "42 to 532, 8 under the note", "the fullest box, ticked: inside the window, its rows at the closest")
         local _, _, popupRight = Fit.Rect(parts[5].popup)
         Equal(Said(parts[1]) .. " | " .. Said(parts[2]) .. " | " .. Said(parts[3]) .. " | " .. Said(parts[4]) .. " | " .. Said(parts[5])
             .. " | " .. Said(parts[3].swatches[3]) .. " | " .. tostring(popupRight <= 820),
@@ -4998,18 +5004,19 @@ end)()
         Check(panel, "Debuffs, Colour by time left ticked, countdown numbers off")
         B:SetOption("debuff", "showTimer", true)
         w:Refresh()
-        Equal(off .. " || " .. tostring(parts[1]:IsVisible()) .. " " .. NoteRow(), "true true 0 11.00 12 3 green orange #00ffff | Show"
-            .. " countdown numbers is off on this bar, so no countdown to colour. || true 12.00", "the bar's countdown numbers off: the"
+        Equal(off .. " || " .. tostring(parts[1]:IsVisible()) .. " " .. NoteRow(), "true true 0 12.00 12 3 green orange #00ffff | Show"
+            .. " countdown numbers is off on this bar, so no countdown to colour. || true 13.00", "the bar's countdown numbers off: the"
             .. " row shut, the box no taller, the tick still there to untick, saying why; numbers back on: the row again")
         -- Unticked: none kept, the row gone, the box back as it was, the preview plain.
         tick:Click()
         shownParts = 0
         for _, part in ipairs(parts) do if part:IsVisible() then shownParts = shownParts + 1 end end
         Equal(table.concat({ tostring(tick:GetChecked()), tostring(B:TimeColours("debuff", "Moonfire")), tostring(ns.ProfileLists().timeColours),
-            tostring(shownParts), NoteRow(), Rules(preview.cooldown) }, " "), "false nil nil 0 11.00 -",
+            tostring(shownParts), NoteRow(), Rules(preview.cooldown) }, " "), "false nil nil 0 12.00 -",
             "unticked: none kept, the row gone, the box back to eleven rows, the preview's countdown plain")
         Check(panel, "Debuffs, Colour by time left unticked")
-        Equal(Room() .. " " .. Pitch(), "42 to 532, 8 under the note 26", "unticked: the box as before, its rows 26 apart again")
+        Equal(Room() .. " " .. Pitch(), "42 to 532, 6 under the note 24", "unticked: the box as before, its rows 24 apart again"
+            .. " (closer than 26 since the Talent row, 21 Dec 2026)")
         Equal(table.concat(long, " | "), "", "every hover: two lines of the footer at most, plain, none marked experimental")
         _G.C_StringUtil, _G.Enum = util, enum
     end
@@ -5099,13 +5106,14 @@ end)()
         .. " so nothing to glow.", "Glow while active on the Buffs page, greyed with Only when missing, saying why, not marked experimental")
     -- Glow size in the row right under it, shown with it: the label at the
     -- left, the slider from the choices' column, at 100% (the usual size),
-    -- greyed while the tick is greyed, saying the tick's reason.
+    -- greyed while the tick is greyed, saying the tick's reason. (Rows 24
+    -- apart since the Talent row, 21 Dec 2026: this box goes closer to fit.)
     local function Row(region) return S[region].points[1][2] .. "," .. S[region].points[1][3] end
     local tickY = S[panel.active].points[1][3]
     Equal(table.concat({ tostring(panel.glowSize:IsVisible()), tostring(panel.glowSizeLabel:IsVisible()), S[panel.glowSizeLabel].text,
         S[panel.glowSize.value].text, tostring(panel.glowSize.usable), tostring(S[panel.glowSize].alpha), Row(panel.glowSizeLabel),
-        Row(panel.glowSize) }, " ") .. " | " .. Note(panel.glowSize), "true true Glow size 100% false 0.35 16," .. (tickY - 2 - 26)
-        .. " 96," .. (tickY + 2 - 26) .. " | Not for a buff shown Only when missing: it has no icon while it's on you, so nothing to glow.",
+        Row(panel.glowSize) }, " ") .. " | " .. Note(panel.glowSize), "true true Glow size 100% false 0.35 16," .. (tickY - 2 - 24)
+        .. " 96," .. (tickY + 2 - 24) .. " | Not for a buff shown Only when missing: it has no icon while it's on you, so nothing to glow.",
         "Glow size right under Glow while active, at 100%, greyed with the tick, saying why")
     panel.only:Click()
     local usable = tostring(panel.active.usable) .. " " .. Note(panel.active)
@@ -5144,7 +5152,7 @@ end)()
     Equal(table.concat({ tostring(panel.sound:IsVisible()), S[panel.sound.text].text, tostring(panel.sound:GetChecked()), tostring(pick:IsVisible()),
         S[pick.name].text, tostring(S[pick].alpha), Row(panel.sound), Row(pick), tostring(Fit.Clear(panel.sound, pick)), #heard,
         tostring(B:AuraSound("buff", "Thorns")) }, " ") .. " | " .. Note(panel.sound) .. " | " .. Note(pick.next),
-        "true Play a sound false true Chime 0.45 16," .. (glowY - 28) .. " 150," .. (glowY - 26) .. " true 0 nil | Plays a sound when"
+        "true Play a sound false true Chime 0.45 16," .. (glowY - 26) .. " 150," .. (glowY - 24) .. " true 0 nil | Plays a sound when"
         .. " this buff lands on you, in combat too. Another player's copy also sets it off."
         .. " | Tick Play a sound first, then pick its sound here.",
         "Play a sound under Glow size, unticked, saying any player's same buff plays it; its sound greyed beside it saying so; the arrows do nothing yet")
@@ -5177,7 +5185,7 @@ end)()
     mine:Click()
     local WHY = " It only works out of combat, since the addon can't see your own buffs during a fight."
     Equal(mineGreyed .. " | " .. mineShown .. " | " .. mineTicked .. " | " .. tostring(B:MineOnly("buff", "Thorns")),
-        "true false | Tick Play a sound or Sound when the buff ends first." .. WHY .. " | true Mine only false true 324," .. (glowY - 28)
+        "true false | Tick Play a sound or Sound when the buff ends first." .. WHY .. " | true Mine only false true 324," .. (glowY - 26)
         .. " true | Plays the sound"
         .. " only when the buff is yours, never for another player's same buff." .. WHY .. " | true true | Plays a sound when you"
         .. " put this buff on yourself. With Mine only ticked, out of combat only. | false",
@@ -5239,7 +5247,7 @@ end)()
         end
         panel.mine:Click()
         Equal(table.concat({ shown, idle, ticked, stepped, table.concat(played, ","), mineNote, tostring(plainNotes) }, " || "),
-            "true Sound when the buff ends false true false Chime 16," .. (soundY - 26) .. " 236," .. (soundY - 24) .. " true nil | Plays a"
+            "true Sound when the buff ends false true false Chime 16," .. (soundY - 24) .. " 236," .. (soundY - 22) .. " true nil | Plays a"
             .. " sound when this buff ends on you, in combat too. Another player's copy also sets it off. | Tick Sound when the buff ends first, then pick its sound here. || 0 nil || chime chime nil false true 1 true "
             .. ns.Pulse.SOUNDS.chime .. " || bell Bell || " .. ns.Pulse.SOUNDS.bell .. "," .. ns.Pulse.SOUNDS.bell .. " || Plays a sound when"
             .. " your own buff ends. With Mine only ticked, out of combat only. || 5",
@@ -5478,7 +5486,9 @@ end)()
         tostring(look.from:IsVisible()), tostring(look.edge:IsVisible()), tostring(look.size:IsVisible()), tostring(look.choice:IsVisible()),
         tostring(Y(look.from) == tickY and Y(look.edge) == tickY), tostring(tickY + 2 - Y(look.at)), tostring(Y(look.at) - Y(look.size)),
         tostring(X(look.at)), tostring(S[look.at].width), tostring(opts.tickAt:IsVisible()), tostring(math.floor(S[bp.optionsArea].height)) }, " "),
-        "false false true true true true true true true true 26 26 16 438 false 189",
+        -- (Rows 25 apart since the Talent row, 21 Dec 2026, and 23 since the
+        -- Ignore range row, 22 Dec 2026: closer to fit.)
+        "false false true true true true true true true true 23 23 16 438 false 189",
         "ticked: kept; its bar's tick count beside and under the tick, the spots across the panel; none on the page, its options as before")
     Equal(look.at.selected .. " " .. tostring(look.from:GetChecked()) .. " " .. tostring(look.edge:GetChecked()) .. " " .. S[look.size.value].text
         .. " " .. S[look.sizeLabel].text .. " " .. S[look.colour].text .. " " .. S[look.at.buttons[4].label].text,
@@ -5715,7 +5725,7 @@ end)()
     Equal(tostring(panel.ticks:GetChecked()) .. " " .. tostring(panel.ticks.usable) .. " " .. tostring(panel.coolOnly:GetChecked())
         .. " | " .. Note(panel.ticks) .. " | " .. tostring(Y(panel.coolOnly) - Y(panel.ticks)) .. " "
         .. tostring(Y(panel.ticks) > Y(look.at)) .. " " .. tostring(Y(look.at) > Y(look.size)),
-        "true true true | " .. CLASH .. " | 26 true true",
+        "true true true | " .. CLASH .. " | 23 true true", -- (25 apart since the Talent row, 21 Dec 2026; 23 since Ignore range's, 22 Dec)
         "both ticked: both as the player left them, Count ticks still clickable, and its rows under it, below both ticks")
     Check(panel, "Cooldowns, both ticked")
     -- Cooldown only unticked: Count ticks counts again, its hover its own.
