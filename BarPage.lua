@@ -1210,6 +1210,25 @@ local function PanelRange(window, dialog, shade, Changed)
     return icon, whole
 end
 
+-- Glow when ready (a CurseForge player's idea, 22 Dec 2026; Bars.lua
+-- B:SetGlowReady): on a Cooldowns or Utility bar, between Ignore range and
+-- Whole bar; on a Debuffs bar, beside Glow when missing, greyed till that's on.
+local function PanelReady(window, dialog, shade, Changed)
+    local B = ns.Bars
+    local tick = T:Check(dialog, "Glow when ready", function(self)
+        B:SetGlowReady(shade.bar, shade.name, self:GetChecked())
+        B:RefreshAll()
+        Changed()
+    end)
+    window:Hint(tick, function()
+        if ns.BAR_KIND[shade.bar] == "debuff" then
+            return "Glow when missing waits until this spell is off cooldown."
+        end
+        return "This icon glows while its spell is off cooldown."
+    end)
+    return tick
+end
+
 -- Only with talent and Hide with talent (Zero's idea, Squirt's yes 21 Dec
 -- 2026; Bars.lua B:SetTalentRule): a row of its own under Icon size, on
 -- every bar: which way, then the talent typed by name, Enter to keep it,
@@ -1315,6 +1334,7 @@ local function SpellPanel(window)
         PanelTicks(window, dialog, shade, Changed)
     shade.pet, shade.inside, shade.every = PanelAway(window, dialog, shade, Changed)
     shade.range, shade.rangeBar = PanelRange(window, dialog, shade, Changed)
+    shade.ready = PanelReady(window, dialog, shade, Changed)
     shade.sound, shade.soundPick, shade.mine = PanelSound(window, dialog, shade, Changed)
     shade.endSound, shade.endPick = PanelEndSound(window, dialog, shade, Changed)
     shade.tickLook = PanelTickLook(window, dialog, shade, Changed)
@@ -1411,6 +1431,12 @@ local function SpellPanel(window)
                 self.every:SetChecked(B:EveryCopy(bar, name))
                 self.every:SetUsable(true) -- (with Only show missing on, a tick asks first: PanelAway)
             end
+            -- Glow when ready in the same spot on a Debuffs bar, greyed till Glow when missing is on.
+            if ns.BAR_KIND[bar] == "debuff" then
+                At(self.ready, PANEL.away[2], rows, 2)
+                self.ready:SetChecked(B:GlowReady(bar, name))
+                self.ready:SetUsable(B:GlowsMissing(bar, name) or B:GlowReady(bar, name))
+            end
             rows = rows + 1
             if shown[1] ~= self.glow then rows = rows + time:Place(At, rows - 1) end
         end
@@ -1427,8 +1453,13 @@ local function SpellPanel(window)
             self.range:SetChecked(whole or B:RangeOff(bar, name))
             self.range:SetUsable(not whole)
             self.rangeBar:SetChecked(whole)
+            At(self.ready, PANEL.away[1], rows, 2)
+            self.ready:SetChecked(B:GlowReady(bar, name))
+            self.ready:SetUsable(true)
             rows = rows + 1
         end
+        -- (Glow when ready: a Debuffs bar's in Dim until Warn at's row, above.)
+        self.ready:SetShown(ranged or ns.BAR_KIND[bar] == "debuff")
         -- (Which of them this entry has, as PaintTicks gives them back: in
         -- any of its places, and it leaves gaps for the ones it hasn't.)
         local has = {}

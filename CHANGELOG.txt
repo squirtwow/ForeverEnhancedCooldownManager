@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.2
+
+### Added
+- Added Glow when ready: An icon glows while its spell is off cooldown, or on Debuffs, glows when missing only while it's ready.
+
 ## 1.14.1
 
 ### Added

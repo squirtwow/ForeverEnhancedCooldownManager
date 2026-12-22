@@ -203,6 +203,7 @@ Add(COOL, "Show the trap I last laid", "trap traps hunter laid last freezing fro
 Add(COOL, "Lit in any stance", "stance stances form any battle defensive berserker lit warrior", Spell())
 Add(COOL, "Cooldown only", "cooldown only no aura buff debuff time ignore", Spell())
 Add(COOL, "Ignore range", "range out of range red tint far melee distance ignore", Spell())
+Add({ "cd", "util", "debuff" }, "Glow when ready", "glow ready off cooldown available usable devouring plague missing resist", Spell())
 Add(COOL, "Whole bar","range out of range red tint far melee distance ignore whole bar every icon", Spell())
 Add(COOL, "Combo points", "combo points point cp finisher builder light lit up rogue druid eviscerate rip minimum or less more fewer", Spell())
 Add(COOL, "Health under", "health hp percent execute low target light lit up below under", Spell())

@@ -10,6 +10,14 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.14.2",
+        sections = {
+            { "Added", {
+                "Added Glow when ready: An icon glows while its spell is off cooldown, or on Debuffs, glows when missing only while it's ready.",
+            } },
+        },
+    },
+    {
         version = "1.14.1",
         sections = {
             { "Added", {

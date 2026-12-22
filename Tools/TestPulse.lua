@@ -3089,7 +3089,7 @@ end
     -- (The next update's steps, 3 Dec 2026: Hide when on every bar's page,
     -- My layouts, Window size, Bar options per profile, Vertical power bar.)
     local SPELL = BAR .. ", HEALTHSTONES AND POTIONS, DIM WHEN READY, DIM ON COOLDOWN, SWAP YOUR ICONS, AN ICON'S OWN SETTINGS, EXTRA BARS,"
-        .. " HIDE WHEN, MORE HIDE WHEN, IGNORE RANGE, TALENT | 12" -- (1.14.1: Ignore range and Talent, 23 Dec 2026)
+        .. " HIDE WHEN, MORE HIDE WHEN, IGNORE RANGE, TALENT, GLOW WHEN READY | 13" -- (1.14.1: Ignore range and Talent; then Glow when ready, 23 Dec 2026)
     local expected = {
         cd = SPELL .. " | cd true",
         util = SPELL .. " | util true",

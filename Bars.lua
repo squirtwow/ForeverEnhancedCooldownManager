@@ -593,7 +593,7 @@ local function WandWorn()
     return Open(class) and Open(subclass) and class == WEAPON and subclass == WAND
 end
 
-local function SpellCooldown(icon, data)
+local function SpellCooldownOnly(icon, data)
     local id = icon.spellID
     if wanding and icon.readID == id then
         -- (Show only when I can't afford it never waits on the cooldown.)
@@ -650,6 +650,40 @@ local function SpellCooldown(icon, data)
     elseif icon.gcdShown then
         NoGlobal(icon)
     end
+end
+
+-- Glow when ready on a Cooldowns or Utility bar (a player's idea, 22 Dec
+-- 2026): the icon's own glow, shown while its spell is off cooldown. The
+-- game's answer (secret in a fight) goes to the glow's visibility as it is,
+-- never tested here; read again each time the icon's cooldown is.
+local function ReadyGlow(icon)
+    local host = icon.readyHost
+    if not icon.readyGlow or not icon.spellID or ITEM_KINDS[icon.kind] then
+        if host then ns.SetGlow(host, false) end
+        return
+    end
+    if not host then
+        host = CreateFrame("Frame", nil, icon)
+        host:SetAllPoints(icon)
+        host:SetFrameLevel(icon:GetFrameLevel() + 3)
+        host.top, host.glows = host, {}
+        icon.readyHost = host
+    end
+    ns.UseGlow(host)
+    ns.SetGlow(host, true)
+    local duration = C_Spell.GetSpellCooldownDuration and C_Spell.GetSpellCooldownDuration(icon.spellID, true)
+    if not duration then return host:SetAlpha(1) end
+    local active = duration:IsActive()
+    if host.SetAlphaFromBoolean then
+        host:SetAlphaFromBoolean(active, 0, 1)
+    else
+        host:SetAlpha(Open(active) and not active and 1 or 0)
+    end
+end
+
+local function SpellCooldown(icon, data)
+    SpellCooldownOnly(icon, data)
+    ReadyGlow(icon)
 end
 
 -- A spell's colour and glow: whether it can be used, has the mana, reaches
@@ -1775,6 +1809,7 @@ local function Layout(bar)
             icon.spellID, icon.name, icon.reactive = entry.spellID, name, B:Reactive(entry)
             icon.anyStance = B:AnyStance(entry) or nil
             icon.rangeOff = B:RangeOff(bar.key, name) or nil -- (Ignore range, this icon's own: SpellState)
+            icon.readyGlow = B:GlowReady(bar.key, name) or nil -- (Glow when ready: ReadyGlow)
             icon.kind, icon.itemID, icon.slot, icon.current = entry.kind, entry.itemID, entry.slot, entry.current
             -- A spot that showed a spell's global cooldown and now holds an item.
             if icon.gcdShown and ITEM_KINDS[entry.kind] then NoGlobal(icon) end
@@ -2796,6 +2831,7 @@ local function Forget(key, name)
         ns.EveryCopy(key)[name] = nil -- (Show every copy)
     end
     if not ns.AURA_BARS[key] then ns.RangeOff(key)[name] = nil end -- (Ignore range, one icon's)
+    if ns.BAR_KIND[key] ~= "buff" then ns.GlowReady(key)[name] = nil end -- (Glow when ready, one icon's)
     ns.SetWarnAt(key, name, nil)
     ns.DimUntilWarn(key)[name] = nil
     ns.SetTimeColours(key, name, nil) -- (Colour by time left)
@@ -3482,6 +3518,20 @@ function B:RangeOff(key, name)
     return not ns.AURA_BARS[key] and ns.Ticked("rangeOff", key, name)
 end
 
+-- Glow when ready for one icon (a CurseForge player's idea, 22 Dec 2026): on
+-- a Cooldowns or Utility bar it glows while the spell is off cooldown; on a
+-- Debuffs bar its Glow when missing waits for the spell to be ready.
+function B:SetGlowReady(key, name, on)
+    if ns.BAR_KIND[key] == "buff" or not IndexOf(key, name) then return false end
+    ns.GlowReady(key)[name] = on and true or nil
+    self:Changed()
+    return true
+end
+
+function B:GlowReady(key, name)
+    return ns.BAR_KIND[key] ~= "buff" and ns.Ticked("glowReady", key, name)
+end
+
 -- Whether Show every copy can work on this bar now.
 function B:EveryCopyUsable(key)
     -- Packed, or fixed spots with Show missing greyed (a second spot beside
@@ -3882,7 +3932,7 @@ end
 -- a joined icon's faded pick (right-click, its own dot). Makes no table.
 B.OWN_FIELDS = { "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "glowMissing", "countTicks",
     "onlyWhenMissing", "glowActive", "handOthers", "dimUntilWarn", "hideWithPet", "onlyInInstances", "cooldownOnly", "mineOnly",
-    "castGlow", "talentRule", "everyCopy", "rangeOff" }
+    "castGlow", "talentRule", "everyCopy", "rangeOff", "glowReady" }
 function B:OwnSettings(key, name)
     if type(name) ~= "string" then return false end
     for _, value in pairs(ns.SpellLook(name) or {}) do

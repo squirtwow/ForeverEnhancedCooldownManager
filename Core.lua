@@ -829,6 +829,8 @@ ns.SHARE_TICKS = {
     { field = "everyCopy", code = "E", kinds = { buff = true } }, -- Show every copy (both Crusader procs)
     -- (Ignore range on one icon, since the update after 1.14.0. A capital too.)
     { field = "rangeOff", code = "R", kinds = { cd = true, util = true } }, -- Ignore range, one icon's
+    -- (Glow when ready, since 1.14.2. A capital too.)
+    { field = "glowReady", code = "G", kinds = { cd = true, util = true, debuff = true } }, -- Glow when ready
 }
 
 -- Bars: each bar lists spells by name, so the highest known rank is
@@ -1306,7 +1308,7 @@ local function RenameSpells(profile)
     -- entry, Hide with my pet, Only in instances, Mine only, a talent rule).
     for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "missingPicks", "glowMissing",
         "countTicks", "onlyWhenMissing", "glowActive", "handOthers", "dimUntilWarn", "hideWithPet", "onlyInInstances", "cooldownOnly",
-        "mineOnly", "castGlow", "talentRule", "everyCopy", "rangeOff" }) do
+        "mineOnly", "castGlow", "talentRule", "everyCopy", "rangeOff", "glowReady" }) do
         for _, set in pairs(type(profile[field]) == "table" and profile[field] or {}) do
             if type(set) == "table" then RenameSet(set) end
         end
@@ -1660,13 +1662,14 @@ local function Lists(profile)
     -- Ignore range on one icon is a Cooldowns or Utility bar's alone: names
     -- on its lists, as a cooldown bar's Count ticks are.
     for _, field in ipairs({ "missingPicks", "glowMissing", "countTicks", "onlyWhenMissing", "glowActive", "handOthers",
-        "dimUntilWarn", "hideWithPet", "onlyInInstances", "mineOnly", "everyCopy", "rangeOff" }) do
+        "dimUntilWarn", "hideWithPet", "onlyInInstances", "mineOnly", "everyCopy", "rangeOff", "glowReady" }) do
         if type(profile[field]) ~= "table" then profile[field] = {} end
         for key, set in pairs(profile[field]) do
             local cooldownBars = field == "rangeOff" -- (a Cooldowns or Utility bar's alone)
-            if cooldownBars and ns.AURA_BARS[key] then
+            -- (Glow when ready: a Cooldowns, Utility or Debuffs bar's, not a Buffs bar's.)
+            if cooldownBars and ns.AURA_BARS[key] or field == "glowReady" and ns.BAR_KIND[key] == "buff" then
                 profile[field][key] = nil
-            elseif (field == "countTicks" or cooldownBars) and not ns.AURA_BARS[key] and Present(profile, key)
+            elseif (field == "countTicks" or cooldownBars or field == "glowReady") and not ns.AURA_BARS[key] and Present(profile, key)
                 and type(set) == "table" then
                 for name, on in pairs(set) do
                     if on ~= true or not OnBarLists(profile, key, name) then set[name] = nil end
@@ -2301,6 +2304,16 @@ end
 -- bar's is a bar setting (ignoreRange). By name, true each.
 function ns.RangeOff(key)
     return Choices("rangeOff", key)
+end
+
+-- Glow when ready (a CurseForge player's idea, 22 Dec 2026: Devouring Plague
+-- glowing while missing for its whole 24 second cooldown after a resist): on
+-- a Cooldowns or Utility bar, the icon glows while its spell is off cooldown;
+-- on a Debuffs bar, Glow when missing shows only while the spell is ready.
+-- The game's own answer, handed to the glow's visibility, in a fight too.
+-- By name, true each.
+function ns.GlowReady(key)
+    return Choices("glowReady", key)
 end
 
 -- The spells ticked on the Announce page (Hail's idea, Squirt's yes 22 Dec
@@ -2942,7 +2955,7 @@ function ns.RemoveBar(key)
     end
     for _, field in ipairs({ "joins", "missingPicks", "glowMissing", "countTicks", "onlyWhenMissing", "glowActive", "handOthers", "warnAt",
         "iconSize", "dimUntilWarn", "lastTrap", "auraSound", "endSound", "hideWithPet", "onlyInInstances", "timeColours", "cooldownOnly",
-        "mineOnly", "castGlow", "talentRule", "everyCopy", "rangeOff" }) do
+        "mineOnly", "castGlow", "talentRule", "everyCopy", "rangeOff", "glowReady" }) do
         local sets = store[field]
         if type(sets) == "table" then sets[key] = nil end
     end
@@ -3205,7 +3218,7 @@ local function Duplicate(from)
     -- while your pet is out or show only in instances, and which buffs' sounds
     -- are Mine only, and which show every copy, and which ignore range.
     for _, field in ipairs({ "missingPicks", "glowMissing", "countTicks", "onlyWhenMissing", "glowActive", "handOthers",
-        "dimUntilWarn", "hideWithPet", "onlyInInstances", "mineOnly", "everyCopy", "rangeOff" }) do
+        "dimUntilWarn", "hideWithPet", "onlyInInstances", "mineOnly", "everyCopy", "rangeOff", "glowReady" }) do
         profile[field] = {}
         for key, set in pairs(type(from[field]) == "table" and from[field] or {}) do
             profile[field][key] = {}

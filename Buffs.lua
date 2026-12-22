@@ -1845,23 +1845,81 @@ end
 -- under the game's icon. The addon can't tell in a fight whether the buff is
 -- up, and needn't: while it's on you the game's icon covers the glow. Made
 -- the first time it's wanted. (size across, high tall: Icon height.)
-local function MissingGlow(holder, on, size, high)
+-- Glow when ready (a CurseForge player's idea, 22 Dec 2026: Devouring Plague
+-- resisted glowed for its whole cooldown): the missing glow sits in a gate
+-- that shows only while the spell is off cooldown. The game's answer (secret
+-- in a fight) goes to the gate's visibility as it is, never tested here; a
+-- hidden cooldown timer asks again the moment the cooldown ends.
+local readyHosts = {} -- (the gated glows: Glow when ready)
+
+local function KnownID(ids)
+    if not ids then return nil end
+    local best
+    for _, id in ipairs(ids) do
+        if IsPlayerSpell and IsPlayerSpell(id) and (not best or id > best) then best = id end
+    end
+    return best
+end
+
+local function ReadyGate(host)
+    local gate = host.top
+    local id = host.readyID
+    if not id then return gate:SetAlpha(1) end
+    local duration = C_Spell.GetSpellCooldownDuration and C_Spell.GetSpellCooldownDuration(id, true)
+    if not duration then return gate:SetAlpha(1) end
+    host.timer:SetCooldownFromDurationObject(duration)
+    if gate.SetAlphaFromBoolean then
+        gate:SetAlphaFromBoolean(duration:IsActive(), 0, 1)
+    else
+        gate:SetAlpha(1)
+    end
+end
+
+local function MissingGlow(holder, on, size, high, readyIDs)
     local host = holder.glowHost
     if not on then
-        if host then ns.SetGlow(host, false) end
+        if host then
+            ns.SetGlow(host, false)
+            host.readyID, readyHosts[host] = nil, nil
+        end
         return
     end
     if not host then
         host = CreateFrame("Frame", nil, holder)
         host:SetPoint("CENTER")
         host:SetClipsChildren(true)
-        host.top, host.glows = host, {}
+        local gate = CreateFrame("Frame", nil, host)
+        gate:SetAllPoints(host)
+        local timer = CreateFrame("Cooldown", nil, holder, "CooldownFrameTemplate")
+        timer:SetAllPoints(holder)
+        timer:SetDrawSwipe(false)
+        timer:SetDrawEdge(false)
+        timer:SetDrawBling(false)
+        timer:SetHideCountdownNumbers(true)
+        timer:SetScript("OnCooldownDone", function() ReadyGate(host) end)
+        host.top, host.glows, host.timer = gate, {}, timer
         holder.glowHost = host
     end
     host:SetSize(size, high or size)
+    host.readyID = KnownID(readyIDs)
+    readyHosts[host] = host.readyID and true or nil
+    -- (Asked again as cooldowns start: the listener made the first time one is gated.)
+    if host.readyID and not readyHosts.listener then
+        local listener = CreateFrame("Frame")
+        listener:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+        listener:SetScript("OnEvent", function()
+            for gated in pairs(readyHosts) do
+                if type(gated) == "table" and gated ~= listener and gated.readyID then ReadyGate(gated) end
+            end
+        end)
+        readyHosts.listener = listener
+    end
     ns.UseGlow(host)
     ns.SetGlow(host, true)
+    ReadyGate(host)
 end
+
+
 
 -- Places the holders for the bar's entries and works out each one's spell
 -- IDs; joined entries count as one, with every linked spell's IDs.
@@ -1869,6 +1927,8 @@ function F:Layout(bar, data)
     local size, spacing = ns.IconSize(data), data.spacing
     local count, packed = 0, self:Packed(data)
     local picks, glows = ns.MissingPicks(bar.key), ns.GlowMissing(bar.key)
+    -- Glow when ready (a Debuffs bar's): its glow waits for the spell's cooldown.
+    local readies = ns.BAR_KIND[bar.key] == "debuff" and ns.GlowReady(bar.key) or {}
     local counts = ns.BAR_KIND[bar.key] == "debuff" and ns.CountTicks(bar.key) or {}
     -- Only when missing: the Buffs bar's, and not with Only show missing.
     local flags = self:Flagged(bar.key, data) and ns.OnlyWhenMissing(bar.key) or {}
@@ -1907,6 +1967,7 @@ function F:Layout(bar, data)
         -- A trinket's entry (Spells.lua): its spot stays with no buff to
         -- watch (no trinket there, or one whose use buffs no one), missing.
         local trinket = nil
+        local readyIDs -- (Glow when ready: the ticked spell's IDs, MissingGlow)
         -- Weapon enchants: every one of yours in it is one (joined with a
         -- buff, it's the buff's as before: nothing tells them apart in a fight).
         -- A hand entry is any enchant on its hand (enchants.hands).
@@ -1917,6 +1978,7 @@ function F:Layout(bar, data)
                 entry = entry or found
                 if picks[name] and not picked then picked = found end -- the first picked, as B:Picked
                 glow = glow or glows[name] == true
+                if glows[name] == true and readies[name] == true then readyIDs = found.ids end
                 only = only or flags[name] == true
                 active = active or actives[name] == true
                 dim = dim or dims[name] == true
@@ -1981,7 +2043,7 @@ function F:Layout(bar, data)
             holder.restIcon, holder.restName, holder.whichIcon, holder.whichName = entry.icon, text, entry.icon, text
             -- (A packed bar offers no names: its icons have no spot for one.)
             holder.label:SetShown(data.showNames and not packed)
-            MissingGlow(holder, glow, own, ownHigh)
+            MissingGlow(holder, glow, own, ownHigh, readyIDs)
             bar.slotIDs[count] = ids
             bar.names[count] = table.concat(group, "+")
             bar.tickPaces[count], bar.tickShows[count] = pace, shows

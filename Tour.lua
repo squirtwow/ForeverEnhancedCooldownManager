@@ -800,6 +800,15 @@ local NEWS = {
         target = function(w) return w.pages.announce.channels[1] end,
         side = "below",
     },
+    {
+        version = "1.14.2",
+        page = "cd",
+        bars = SPELL_BARS,
+        title = "Glow when ready",
+        text = "Click a spell's icon for Glow when ready: it glows while off cooldown. On Debuffs, Glow when missing waits for it.",
+        target = function(w) return w.pages.bar.tray end,
+        side = "below",
+    },
 }
 
 -- Steps only a page's own walkthrough shows (the ? in the title bar), for

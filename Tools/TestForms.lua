@@ -2176,8 +2176,8 @@ do
         local done = S[FECMTour.next.label].text == "Done"
         FECMTour.next:Click()
     until done or #titles > 20
-    -- (Last: 1.14.1's Talent, after Ignore range, 23 Dec 2026.)
-    Equal(tostring(table.concat(titles, ", "):find("SWAP YOUR ICONS", 1, true)) .. " " .. titles[#titles], "nil TALENT",
+    -- (Last: Glow when ready, after 1.14.1's Talent, 23 Dec 2026.)
+    Equal(tostring(table.concat(titles, ", "):find("SWAP YOUR ICONS", 1, true)) .. " " .. titles[#titles], "nil GLOW WHEN READY",
         "and the page's walkthrough leaves its step out")
     -- As 1.6.0 was released: later versions' steps weren't out yet.
     local version = ns.Version
