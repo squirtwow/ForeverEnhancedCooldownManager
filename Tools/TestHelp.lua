@@ -1311,7 +1311,7 @@ end
 local FILES = { "Core.lua", "SquirtVersions.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "RaidTimers.lua", "Ranks.lua", "Forms.lua", "Spells.lua",
     "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "BarExtras.lua", "Pulse.lua", "Fill.lua", "FillBars.lua", "Dots.lua", "DotsBand.lua",
     "Layout.lua", "Theme.lua", "BarPage.lua",
-    "LayoutPage.lua", "CastBarPage.lua", "RaidTimersPage.lua", "PulsePage.lua", "FillPage.lua", "DotsPage.lua", "AnnouncePage.lua", "ComboSetUp.lua", "ProfileShare.lua", "ProfileMenu.lua", "Search.lua", "Window.lua",
+    "LayoutPage.lua", "CastBarPage.lua", "RaidTimersPage.lua", "PulsePage.lua", "FillPage.lua", "DotsPage.lua", "AnnouncePage.lua", "ProcAlerts.lua", "ProcAlertsPage.lua", "ComboSetUp.lua", "ProfileShare.lua", "ProfileMenu.lua", "Search.lua", "Window.lua",
     "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
 -- A fresh game, logged in with these saved settings (nil: a first install).
 local function Start(saved)
@@ -2564,7 +2564,7 @@ end)()
         end
         return lowest, 489 - S[w.news].points[1][3] - S[w.news].height
     end
-    local ALL = { "look", "layout", "cast", "general", "raid", "pulse", "totems", "fill", "dots", "announce" }
+    local ALL = { "look", "layout", "cast", "general", "raid", "pulse", "totems", "fill", "dots", "announce", "procs" }
     local function Spells(ns, on)
         ns.Bars:Assign("Moonfire", on and "cd" or nil)
         ns.Bars:Assign("Thorns", on and "util" or nil)
@@ -2582,7 +2582,7 @@ end)()
     Equal(Tiles(w, ALL) .. " | " .. tostring(w.barScrolls) .. " " .. w.barRoom .. " " .. w.barHeight .. " | " .. lowest .. " " .. news
         .. " | " .. Fit.Problems(w.navFrame) .. Fit.BarList(w),
         "look 8,291 80x26, layout 92,291 80x26, cast 8,319 80x26, general 92,319 80x26, raid 8,370 80x26, pulse 92,370 80x26,"
-        .. " fill 8,398 80x26, dots 92,398 80x26, announce 8,426 80x26 | false 199 196 | 452 455 | ",
+        .. " fill 8,398 80x26, dots 92,398 80x26, announce 8,426 80x26, procs 92,426 80x26 | false 199 196 | 452 455 | ",
         "no Totems: two tiles to a row, Fill and DoTs flowing into its place with no gap, Announce (22 Dec 2026) a row under;"
         .. " the four bars and their + lines fit (196 in 199, under the search box), nothing scrolls, all clear of What's new")
     Equal(#printed, 0, "no errors")
@@ -2615,10 +2615,10 @@ end)()
     Equal(Tiles(w, ALL) .. " | " .. tostring(w.barScrolls) .. " " .. w.barRoom .. " " .. w.barHeight .. " " .. S[w.nav.cd].height
         .. " | " .. table.concat(plus, " ") .. " | " .. lowest .. " " .. news .. " " .. (lowest + 489 - news + 3) .. " | "
         .. Fit.Problems(w.navFrame) .. Fit.BarList(w),
-        "look 8,291 80x26, layout 92,291 80x26, cast 8,319 80x26, general 92,319 80x26, raid 8,370 80x26, pulse 92,370 80x26,"
-        .. " totems 8,398 80x26, fill 92,398 80x26, dots 8,426 80x26, announce 92,426 80x26 | false 199 196 33 | true true true true | 452 455 489 | ",
-        "a shaman with all five pages under More and a + under each bar, under the search box: rows a little shorter (33),"
-        .. " three rows of tiles, 489 of 489, nothing scrolls, nothing on What's new or on anything else")
+        "look 8,263 80x26, layout 92,263 80x26, cast 8,291 80x26, general 92,291 80x26, raid 8,342 80x26, pulse 92,342 80x26,"
+        .. " totems 8,370 80x26, fill 92,370 80x26, dots 8,398 80x26, announce 92,398 80x26, procs 8,426 80x26 | true 171 192 32 | true true true true | 452 455 489 | ",
+        "a shaman with all seven pages under More and a + under each bar, under the search box: four rows of tiles since"
+        .. " Proc alerts (23 Dec 2026), the bars a little shorter (32) and scrolling the rest, 489 of 489, nothing on What's new or on anything else")
 
     -- (b, c) Each tile: centred name, the accent's mark along its foot;
     -- clicked, its page shows and only it is lit.
@@ -2667,8 +2667,9 @@ end)()
     Equal(table.concat(lines, " ") .. " | " .. five .. " | " .. table.concat(ns.BAR_KEYS, " ") .. " " .. w.selected .. " "
         .. tostring(w.barScrolls) .. " " .. S[w.nav.cd].height .. " " .. w.barHeight .. " " .. Tiles(w, { "look" }) .. " "
         .. tostring(lowest <= news) .. " " .. Fit.Problems(w.navFrame) .. Fit.BarList(w),
-        "true false false true | cd cd2 util buff debuff cd2 true false 32 32 12 198 look 8,291 80x26  | cd cd2 util buff debuff"
-        .. " debuff2 debuff2 true 32 232 look 8,291 80x26 true ",
+        -- (A shaman's five bars scroll a little too since Proc alerts' tile, 23 Dec 2026.)
+        "true false false true | cd cd2 util buff debuff cd2 true true 32 32 12 198 look 8,263 80x26  | cd cd2 util buff debuff"
+        .. " debuff2 debuff2 true 32 232 look 8,263 80x26 true ",
         "a + under the two bars with spells; clicked, Cooldowns 2 made and opened; five bars, under the search box: rows"
         .. " shorter (32, 12 px icons), all in the room, no scrolling; six: rows 32, the least, and only then the list scrolls;"
         .. " the tiles stay put, clear of What's new")

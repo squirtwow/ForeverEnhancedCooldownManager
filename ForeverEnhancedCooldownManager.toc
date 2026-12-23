@@ -41,6 +41,8 @@ TotemsPage.lua
 FillPage.lua
 DotsPage.lua
 AnnouncePage.lua
+ProcAlerts.lua
+ProcAlertsPage.lua
 ComboSetUp.lua
 ProfileShare.lua
 ProfileMenu.lua

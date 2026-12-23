@@ -809,6 +809,15 @@ local NEWS = {
         target = function(w) return w.pages.bar.tray end,
         side = "below",
     },
+    {
+        version = ns.UNRELEASED,
+        page = "procs",
+        when = function(w) return w ~= nil and w.pages.procs ~= nil end,
+        title = "Proc alerts",
+        text = "Turn on a big alert near your character while a proc is up, with its time and a sound. Tick your procs here.",
+        target = function(w) return w.pages.procs.on end,
+        side = "below",
+    },
 }
 
 -- Steps only a page's own walkthrough shows (the ? in the title bar), for
@@ -977,6 +986,22 @@ local HELP = {
         target = function(w) return w.pages.announce.add end,
         side = "below",
         align = "end",
+    },
+    -- The Proc alerts page's own (23 Dec 2026).
+    {
+        page = "procs",
+        title = "Move the alerts",
+        text = "Shows your alerts so you can drag them where you want them. Right-click them to finish.",
+        target = function(w) return w.pages.procs.move end,
+        side = "below",
+        align = "end",
+    },
+    {
+        page = "procs",
+        title = "Your procs",
+        text = "Tick the procs you want an alert for. Overpower, Revenge, Riposte, Counterattack and Mongoose Bite show while usable.",
+        target = function(w) return w.pages.procs.heading end,
+        side = "below",
     },
 }
 

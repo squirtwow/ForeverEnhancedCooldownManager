@@ -579,13 +579,13 @@ test("Escape closes the windows through the game's own list", () => {
 // Tools/TestBars.lua checks it runs that way.
 test("Blizzard's aura containers never run the addon's code while they update", () => {
   assert.deepEqual(where(/CustomAuraContainerTemplate/).sort(),
-    ['Buffs.lua', 'Dots.lua', 'IconAuras.lua', 'Pulse.lua', 'Totems.lua'], 'the only containers');
+    ['Buffs.lua', 'Dots.lua', 'IconAuras.lua', 'ProcAlerts.lua', 'Pulse.lua', 'Totems.lua'], 'the only containers');
   assert.deepEqual(where(/:AddAura(Slot|Group)\(/), [], 'no slot or group added but through F.Add');
   const looks = files.flatMap(name => (code[name].match(/initializeFrame\s*=\s*[^,}]+/g) || []).map(look => `${name}: ${look.trim()}`));
-  assert.equal(looks.length, 13,
-    "thirteen looks: Buffs bar spots, their edges (Warn at), the anyone's debuffs set's spots and its edges, packed entries,"
+  assert.equal(looks.length, 14,
+    "fourteen looks: Buffs bar spots, their edges (Warn at), the anyone's debuffs set's spots and its edges, packed entries,"
     + " your debuffs, buff and debuff times, proc pulses, glows for more procs, tick counts on cooldown icons, the Totems"
-    + " bar's range warning, the DoTs list's icons, and Show each proc's two icons on a fixed spot");
+    + " bar's range warning, the DoTs list's icons, Show each proc's two icons on a fixed spot, and the proc alerts (ProcAlerts.lua)");
   assert.deepEqual(looks.filter(look => !/: initializeFrame = (F|ns\.BuffBar)\.Guard\(/.test(look)), [], 'every look guarded');
   const buffs = code['Buffs.lua'];
   assert.match(buffs, /function F\.Add\(container, method, \.\.\.\)\r?\n\s+adding = true\r?\n\s+local ok, result = pcall\(container\[method\], container, \.\.\.\)\r?\n\s+adding = false\r?\n/);

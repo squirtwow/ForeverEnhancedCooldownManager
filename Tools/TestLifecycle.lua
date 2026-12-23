@@ -2210,6 +2210,37 @@ do
     target, hostile = false, true
 end
 
+-- Other settings per profile at login (Topo, Discord, 23 Dec): logging onto
+-- a character whose profile isn't the one on screen, when the character
+-- isn't known until PLAYER_LOGIN, brings its settings in and redraws
+-- everything already drawn with the other character's.
+do
+    Fresh()
+    local ns = Load({ useBars = true })
+    local own = ns.ProfileName()
+    ns.SetOtherPerProfile(true)
+    ns.Set("barStyle", "block")
+    ns.CopyProfile("Alt Look")
+    ns.Set("barStyle", "glass")
+    local saved = _G.ForeverEnhancedCooldownManagerDB
+    saved.chars[character.guid] = own
+    Fresh()
+    local guid = character.guid
+    character.guid = nil
+    ns = Load(saved, true)
+    local before = ns.Get("barStyle")
+    local redrawn, applied = 0, ns.OtherApplied
+    ns.OtherApplied = function(...)
+        redrawn = redrawn + 1
+        return applied(...)
+    end
+    character.guid = guid
+    Fire("PLAYER_LOGIN")
+    Fire("PLAYER_ENTERING_WORLD")
+    Equal(before .. " | " .. ns.Get("barStyle") .. " " .. redrawn, "glass | block 1",
+        "a late login swap brings this character's look in and redraws what was drawn with the other one's")
+end
+
 -- Show in full on mouseover (BarExtras.lua): a bar faded or hidden out of ---------------------------
 -- combat shows in full while the mouse is over its spot, found by numbers
 -- (a hidden frame can't say), polled only while it's needed. The bars never

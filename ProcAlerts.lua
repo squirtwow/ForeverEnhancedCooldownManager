@@ -1,0 +1,456 @@
+-- Proc alerts (Squirt, 23 Dec 2026): a big icon near your character while a
+-- proc is up, popping in with the game's proc loop round it, its time
+-- counting down and a sound as it lands. Your buffs are secret in a fight, so
+-- the game does the showing: one secure aura container for your buffs, a slot
+-- for each proc you ticked, told out of a fight which buff IDs to watch, as
+-- the Buffs bar and Glow for more procs do (Buffs.lua, IconAuras.lua). The
+-- reactive abilities (Overpower, Revenge, Riposte, Counterattack, Mongoose
+-- Bite) have no buff: their alert is the addon's own frame, shown from the
+-- game's answer to "usable, and off cooldown", handed to its visibility as it
+-- is (secret in a fight, never tested here). Off until turned on, on the Proc
+-- alerts page (ProcAlertsPage.lua), where you tick your class's procs.
+local _, ns = ...
+
+local P = {}
+ns.ProcAlerts = P
+
+local AWAY = -10000 -- out of sight, for a slot with no proc just now
+local GAP = 10 -- between two alerts
+local LOOP_SPREAD = 1.4 -- the proc loop round its icon, as the game's
+local SOUND = "chime" -- Pulse.lua's sound names
+local DEFAULT_Y = 140 -- above your character, from the middle of the screen
+
+-- Each class's procs (Squirt's list, 23 Dec 2026), checked in Forever's data
+-- (build 70425 SpellName, and Ranks.lua's passives): a buff's own IDs, and/or
+-- the talent whose buffs they are (ns.PASSIVE_BUFFS), or a reactive ability
+-- by name (its ranks: ns.RANKS).
+P.LISTS = {
+    WARRIOR = { { name = "Enrage", passive = 12317 }, { name = "Overpower", reactive = true }, { name = "Revenge", reactive = true } },
+    PALADIN = { { name = "Infusion of Light", passive = 426065 } },
+    HUNTER = { { name = "Quick Shots", ids = { 6150 } }, { name = "Rapid Killing", passive = 415405 },
+        { name = "Counterattack", reactive = true }, { name = "Mongoose Bite", reactive = true } },
+    ROGUE = { { name = "Remorseless", ids = { 14143 }, passive = 14144 }, { name = "Cutthroat", ids = { 424980, 462707, 462708, 1241810 } },
+        { name = "Riposte", reactive = true } },
+    PRIEST = { { name = "Searing Light", ids = { 14909 } } },
+    SHAMAN = { { name = "Elemental Focus", ids = { 16246 } }, { name = "Flurry", passive = 12319 }, { name = "Maelstrom Weapon", passive = 408498 } },
+    MAGE = { { name = "Clearcasting", ids = { 12536 } }, { name = "Missile Barrage", passive = 400588 }, { name = "Fingers of Frost", passive = 400647 },
+        { name = "Heating Up", passive = 400624 }, { name = "Wake of Fire", ids = { 1312934 } } },
+    WARLOCK = { { name = "Shadow Trance", ids = { 17941 } }, { name = "Decimation", passive = 440870 } },
+}
+
+local function Open(value)
+    return not (issecretvalue and issecretvalue(value))
+end
+
+function P:Class()
+    local ok, _, class = pcall(UnitClass, "player")
+    return ok and class or nil
+end
+
+-- Your class's list.
+function P:List()
+    return self.LISTS[self:Class() or ""] or {}
+end
+
+-- A proc's buff IDs, as the container wants them ({ [id] = true }), and the first.
+function P:IDs(proc)
+    local ids, first = {}, nil
+    local function Take(id)
+        if type(id) == "number" and not ids[id] then
+            ids[id] = true
+            first = first or id
+        end
+    end
+    for _, id in ipairs(proc.ids or {}) do Take(id) end
+    for _, id in ipairs(proc.passive and ns.PASSIVE_BUFFS and ns.PASSIVE_BUFFS[proc.passive] or {}) do Take(id) end
+    return ids, first
+end
+
+-- The rank of a reactive ability you know, if any.
+function P:Known(name)
+    local best
+    for _, id in ipairs(ns.RANKS and ns.RANKS[name] or {}) do
+        if IsPlayerSpell and IsPlayerSpell(id) and (not best or id > best) then best = id end
+    end
+    return best
+end
+
+-- A proc's picture, for its page and while moving: its buff's or ability's
+-- own. An ability you haven't learned yet answers only by its ID, so its
+-- first rank comes last (Squirt, 23 Dec: question marks for a warrior's
+-- Overpower and Revenge before he'd learned them).
+function P:Art(proc)
+    local _, first = self:IDs(proc)
+    local ranks = ns.RANKS and ns.RANKS[proc.name]
+    for _, ask in ipairs({ first or false, proc.reactive and self:Known(proc.name) or false, proc.name,
+        type(ranks) == "table" and ranks[1] or false }) do
+        if ask then
+            local ok, art = pcall(C_Spell.GetSpellTexture, ask)
+            if ok and art and Open(art) then return art end
+        end
+    end
+    return 134400 -- the question mark
+end
+
+-- The ticked ones of your class's list, in its order.
+function P:Ticked()
+    local picks, list = ns.ProcPicks(), {}
+    for _, proc in ipairs(self:List()) do
+        if picks[proc.name] == true then list[#list + 1] = proc end
+    end
+    return list
+end
+
+function P:On()
+    return ns.Get("procAlerts") == true
+end
+
+-- The holder, where you put it (Move the alerts), else a little over your character.
+local holder
+local function Holder()
+    if holder then return holder end
+    holder = CreateFrame("Frame", "FECMProcAlerts", UIParent)
+    holder:SetSize(64, 64)
+    holder:SetFrameStrata("MEDIUM")
+    holder:SetFrameLevel(20)
+    holder:EnableMouse(false)
+    holder:SetMovable(true)
+    holder:SetClampedToScreen(true)
+    holder:RegisterForDrag("LeftButton")
+    holder:SetScript("OnDragStart", function(self) if self.moving then self:StartMoving() end end)
+    holder:SetScript("OnDragStop", function(self)
+        if not self.moving then return end
+        self:StopMovingOrSizing()
+        local x, y = self:GetCenter()
+        local cx, cy = UIParent:GetCenter()
+        local scale = self:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        ns.SetProcSpot(math.floor(x * scale - cx + .5), math.floor(y * scale - cy + .5))
+        P:Place()
+    end)
+    holder:SetScript("OnMouseUp", function(self, button)
+        if self.moving and button == "RightButton" then P:Move(false) end
+    end)
+    holder.anchors, holder.previews, holder.reactives = {}, {}, {}
+    return holder
+end
+
+function P:Place()
+    local frame = Holder()
+    local x, y = ns.ProcSpot()
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER", UIParent, "CENTER", x or 0, y or DEFAULT_Y)
+end
+
+-- One anchor per spot in the row, the addon's own frame.
+local function Anchor(i)
+    local frame = Holder()
+    local anchor = frame.anchors[i]
+    if anchor then return anchor end
+    anchor = CreateFrame("Frame", nil, frame)
+    anchor:EnableMouse(false)
+    anchor:SetSize(1, 1)
+    anchor:SetPoint("CENTER", UIParent, "BOTTOMLEFT", AWAY, AWAY)
+    anchor.parts = {}
+    frame.anchors[i] = anchor
+    return anchor
+end
+
+-- The alert inside a container slot's icon, made as the slot is added (and
+-- never later: Buffs.lua F.Add and F.Guard): the buff's own picture over the
+-- anchor, its time counting down, its stacks, the game's proc loop round it,
+-- and a pop as it comes up, handed to the game to play as it shows.
+local function Look(anchor)
+    return function(button)
+        button:SetAllPoints(anchor)
+        button:EnableMouse(false)
+        local icon = button:CreateTexture(nil, "ARTWORK")
+        icon:SetAllPoints()
+        icon:SetTexCoord(.08, .92, .08, .92)
+        button:SetIcon(icon)
+        local cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
+        cooldown:SetAllPoints(icon)
+        cooldown:SetReverse(true)
+        cooldown:SetDrawBling(false)
+        cooldown:SetDrawEdge(false)
+        button:SetDurationCooldown(cooldown)
+        local top = CreateFrame("Frame", nil, button)
+        top:SetAllPoints()
+        top:SetFrameLevel(cooldown:GetFrameLevel() + 1)
+        local count = top:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+        count:SetPoint("BOTTOMRIGHT", -2, 2)
+        button:SetApplicationCount(count)
+        local active = ns.BuffBar.ActiveGlow(button, top)
+        if active then active.frame:Show() end
+        -- The pop: from bigger and see-through to its size, as it shows.
+        pcall(function()
+            local pop = button:CreateAnimationGroup()
+            local grow = pop:CreateAnimation("Scale")
+            grow:SetScaleFrom(1.8, 1.8)
+            grow:SetScaleTo(1, 1)
+            grow:SetDuration(.25)
+            grow:SetSmoothing("OUT")
+            local fade = pop:CreateAnimation("Alpha")
+            fade:SetFromAlpha(0)
+            fade:SetToAlpha(1)
+            fade:SetDuration(.15)
+            button.AddAuraShownAnimation(button, pop)
+        end)
+        anchor.parts[#anchor.parts + 1] = { cooldown = cooldown, count = count, active = active }
+    end
+end
+
+-- The container, made the first time it's needed: never in a fight.
+local container
+local slots = {} -- slot i's key, once added
+local applied = {} -- slot i's buff IDs as told, to skip telling it again
+local function Container()
+    if container or InCombatLockdown() then return container end
+    if not (CustomAuraContainerSlotDefaultOptions and ns.BuffBar and ns.BuffBar.Add) then return nil end
+    local ok, made = pcall(function()
+        local frame = CreateFrame("AuraContainer", nil, Holder(), "CustomAuraContainerTemplate")
+        frame:SetPoint("CENTER")
+        frame:SetSize(1, 1)
+        frame:EnableMouse(false)
+        frame:SetFrameLevel(Holder():GetFrameLevel() + 2)
+        frame:SetEditModePreviewEnabled(false)
+        frame:SetUnit("player")
+        return frame
+    end)
+    if ok then container = made elseif not P.lastError then P.lastError = tostring(made) end
+    return container
+end
+
+local function Slot(i)
+    if slots[i] then return slots[i] end
+    local key = "a" .. i
+    ns.BuffBar.Add(container, "AddAuraSlot", key, "HELPFUL", { initializeFrame = ns.BuffBar.Guard(Look(Anchor(i))) })
+    container:SetAuraSlotEnabled(key, false)
+    slots[i] = key
+    return key
+end
+
+-- Sizes an anchor's alert: its countdown and loop.
+local function Fit(anchor, size)
+    anchor:SetSize(size, size)
+    for _, parts in ipairs(anchor.parts) do
+        pcall(function()
+            parts.cooldown:SetCountdownFont(ns.Style:Countdown(math.floor(size * .55)))
+            if parts.active and parts.active.loop then parts.active.loop:SetSize(size * LOOP_SPREAD, size * LOOP_SPREAD) end
+        end)
+    end
+end
+
+-- A reactive ability's alert: the addon's own frame, the ability's picture,
+-- the game's proc glow round it. Shown while usable (the frame) and off
+-- cooldown (its inner frame), each from the game's answer as it is.
+local function Reactive(i)
+    local frame = Holder()
+    local alert = frame.reactives[i]
+    if alert then return alert end
+    alert = CreateFrame("Frame", nil, frame)
+    alert:EnableMouse(false)
+    alert:SetSize(64, 64)
+    local inner = CreateFrame("Frame", nil, alert)
+    inner:SetAllPoints()
+    alert.inner = inner
+    alert.icon = inner:CreateTexture(nil, "ARTWORK")
+    alert.icon:SetAllPoints()
+    alert.icon:SetTexCoord(.08, .92, .08, .92)
+    alert.top, alert.glows = inner, {}
+    ns.UseGlow(alert)
+    alert:SetAlpha(0)
+    frame.reactives[i] = alert
+    return alert
+end
+
+local function Lit(alert)
+    local id = alert.spellID
+    if not id then return alert:SetAlpha(0) end
+    local usable = C_Spell.IsSpellUsable and C_Spell.IsSpellUsable(id)
+    if Open(usable) and usable == nil then return alert:SetAlpha(0) end
+    if Open(usable) then
+        local now = usable == true
+        if now and not alert.was and ns.Get("procAlertSound") == true and P:On() then
+            pcall(PlaySoundFile, ns.Pulse and ns.Pulse.SOUND_FILES[SOUND], ns.Get("pulseMaster") and "Master" or "SFX")
+        end
+        alert.was = now
+        alert:SetAlpha(now and 1 or 0)
+        if now then ns.SetGlow(alert, true) end
+    elseif alert.SetAlphaFromBoolean then
+        alert:SetAlphaFromBoolean(usable, 1, 0)
+        ns.SetGlow(alert, true)
+    end
+    local duration = C_Spell.GetSpellCooldownDuration and C_Spell.GetSpellCooldownDuration(id, true)
+    if duration and alert.inner.SetAlphaFromBoolean then
+        alert.inner:SetAlphaFromBoolean(duration:IsActive(), 0, 1)
+    else
+        alert.inner:SetAlpha(1)
+    end
+end
+
+local hearing -- the reactive abilities' events, made the first time one is wanted
+local function HearReactives(on)
+    if not hearing then
+        if not on then return end
+        hearing = CreateFrame("Frame")
+        hearing:SetScript("OnEvent", function()
+            for _, alert in ipairs(Holder().reactives) do
+                if alert.spellID then Lit(alert) end
+            end
+        end)
+    end
+    for _, event in ipairs({ "SPELL_UPDATE_USABLE", "SPELL_UPDATE_COOLDOWN", "PLAYER_TARGET_CHANGED", "ACTIONBAR_UPDATE_USABLE" }) do
+        if on then hearing:RegisterEvent(event) else hearing:UnregisterEvent(event) end
+    end
+end
+
+local starter -- P:Start's listener
+
+-- Puts everything as the settings say: out of a fight only (a change asked
+-- for in one waits for it to end).
+function P:Apply()
+    if not starter and self:On() then return self:Start() end
+    if InCombatLockdown() then
+        self.pending = true
+        return
+    end
+    self.pending = nil
+    local frame = Holder()
+    self:Place()
+    local on = self:On()
+    local ticked = on and self:Ticked() or {}
+    local size = ns.Get("procAlertSize") or 64
+    if type(size) ~= "number" then size = 64 end
+    local count = #ticked
+    frame:SetSize(math.max(size, count * size + (count - 1) * GAP), size)
+    frame:SetShown(on or frame.moving == true)
+    local auras, reactives = {}, {}
+    for i, proc in ipairs(ticked) do
+        local x = (i - (count + 1) / 2) * (size + GAP)
+        if proc.reactive then reactives[#reactives + 1] = { proc = proc, x = x } else auras[#auras + 1] = { proc = proc, x = x } end
+    end
+    -- The buffs: a slot each, told its IDs.
+    local wanted = {}
+    if #auras > 0 then Container() end
+    if container then
+        for i, entry in ipairs(auras) do
+            local key = Slot(i)
+            local anchor = Anchor(i)
+            anchor:ClearAllPoints()
+            anchor:SetPoint("CENTER", frame, "CENTER", entry.x, 0)
+            Fit(anchor, size)
+            local ids = self:IDs(entry.proc)
+            local sorted = {}
+            for id in pairs(ids) do sorted[#sorted + 1] = id end
+            table.sort(sorted)
+            local signature = table.concat(sorted, ",")
+            if applied[i] ~= signature then
+                applied[i] = signature
+                container:SetAuraSlotCandidateFilters(key, { includeSpellIDs = ids, isFromPlayerOrPlayerPet = true })
+                container:SetAuraSlotEnabled(key, true)
+            end
+            if ns.Get("procAlertSound") == true then
+                for _, id in ipairs(sorted) do wanted["player:" .. id] = SOUND end
+            end
+        end
+        for i = #auras + 1, #slots do
+            if applied[i] ~= "" then
+                applied[i] = ""
+                container:SetAuraSlotEnabled(slots[i], false)
+            end
+            local anchor = Anchor(i)
+            anchor:ClearAllPoints()
+            anchor:SetPoint("CENTER", UIParent, "BOTTOMLEFT", AWAY, AWAY)
+        end
+    end
+    if ns.BuffBar and ns.BuffBar.SetSounds then ns.BuffBar:SetSounds("alerts", wanted) end
+    -- The reactive abilities: an alert each, for a rank you know.
+    for i, entry in ipairs(reactives) do
+        local alert = Reactive(i)
+        alert:ClearAllPoints()
+        alert:SetPoint("CENTER", frame, "CENTER", entry.x, 0)
+        alert:SetSize(size, size)
+        alert.spellID = self:Known(entry.proc.name)
+        alert.icon:SetTexture(self:Art(entry.proc))
+        alert:Show()
+        Lit(alert)
+    end
+    for i = #reactives + 1, #frame.reactives do
+        frame.reactives[i].spellID = nil
+        frame.reactives[i]:Hide()
+    end
+    HearReactives(#reactives > 0)
+    self:Previews(ticked, size, count)
+end
+
+-- While moving: every ticked proc's picture in its spot, to see the row.
+function P:Previews(ticked, size, count)
+    local frame = Holder()
+    local moving = frame.moving == true
+    local shown = moving and ticked or {}
+    if moving and #shown == 0 then
+        -- (Nothing ticked yet: one stand-in, so there's something to drag.)
+        shown = { self:List()[1] or { name = "?", ids = {} } }
+        count = 1
+    end
+    for i, proc in ipairs(shown) do
+        local preview = frame.previews[i]
+        if not preview then
+            preview = frame:CreateTexture(nil, "OVERLAY")
+            preview:SetTexCoord(.08, .92, .08, .92)
+            frame.previews[i] = preview
+        end
+        preview:ClearAllPoints()
+        preview:SetPoint("CENTER", frame, "CENTER", (i - (count + 1) / 2) * (size + GAP), 0)
+        preview:SetSize(size, size)
+        preview:SetTexture(self:Art(proc))
+        preview:Show()
+    end
+    for i = #shown + 1, #frame.previews do frame.previews[i]:Hide() end
+    if not frame.back then
+        frame.back = frame:CreateTexture(nil, "BACKGROUND")
+        frame.back:SetPoint("TOPLEFT", -8, 8)
+        frame.back:SetPoint("BOTTOMRIGHT", 8, -8)
+        frame.back:SetColorTexture(0, 0, 0, .55)
+        frame.hint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        frame.hint:SetPoint("TOP", frame, "BOTTOM", 0, -12)
+        frame.hint:SetText("Drag to move. Right-click to finish.")
+    end
+    frame.back:SetShown(moving)
+    frame.hint:SetShown(moving)
+end
+
+-- Move the alerts (its page): the row shown with its pictures, to drag. The
+-- /ccm window gets out of the way (it sat over them: Squirt, 23 Dec) and
+-- comes back on this page once you right-click to finish, as the DoTs list's
+-- move does.
+function P:Move(on)
+    if InCombatLockdown() then return end
+    local frame = Holder()
+    local was = frame.moving
+    frame.moving = on and true or nil
+    frame:EnableMouse(on and true or false)
+    if frame.moveButton then frame.moveButton:SetText(on and "Done" or "Move the alerts") end
+    self:Apply()
+    if on and ns.window then ns.window:Hide() end
+    if was and not on and ns.ShowWindow and not (ns.window and ns.window:IsShown()) then
+        ns.ShowWindow()
+        if ns.window and ns.window.pages and ns.window.pages.procs then ns.window:Select("procs") end
+    end
+end
+
+-- Starts as you log in (Core.lua), and again after a fight if a change
+-- waited or your spells changed: the listener made only once the alerts are on (starter, above P:Apply).
+function P:Start()
+    if not starter then
+        if not self:On() then return end
+        starter = CreateFrame("Frame")
+        starter:RegisterEvent("PLAYER_REGEN_ENABLED")
+        starter:RegisterEvent("SPELLS_CHANGED")
+        starter:SetScript("OnEvent", function(_, event)
+            if event == "PLAYER_REGEN_ENABLED" and not P.pending then return end
+            P:Apply()
+        end)
+    end
+    self:Apply()
+end

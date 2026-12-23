@@ -4199,7 +4199,9 @@ local function BuildWindow()
     local dotsPage = ns.DOTS_PAGE_READY == true and ns.BuildDotsPage ~= nil and ns.Dots ~= nil
     -- Announce (22 Dec 2026), last: a new file, so after a full restart.
     local announcePage = ns.BuildAnnouncePage ~= nil
-    if raidPage or pulsePage or totemsPage or fillPage or dotsPage or announcePage then
+    -- Proc alerts (23 Dec 2026), after it: a new file too.
+    local procsPage = ns.BuildProcAlertsPage ~= nil and ns.ProcAlerts ~= nil
+    if raidPage or pulsePage or totemsPage or fillPage or dotsPage or announcePage or procsPage then
         local moreRule = nav:CreateTexture(nil, "BORDER")
         moreRule:SetPoint("TOPLEFT", 12, -(y + 3))
         moreRule:SetPoint("RIGHT", -12, 0)
@@ -4217,6 +4219,7 @@ local function BuildWindow()
         if fillPage then Listed("fill", "Resource fill") end
         if dotsPage then Listed("dots", "DoTs") end
         if announcePage then Listed("announce", "Announce") end
+        if procsPage then Listed("procs", "Proc alerts") end
         EndRow()
     end
     -- The bars' room (LayBars): the list's height (489) less What's new at
@@ -4275,6 +4278,10 @@ local function BuildWindow()
     if announcePage then
         window.pages.announce = Page()
         ns.BuildAnnouncePage(window, window.pages.announce, WIDTH - NAV - 2)
+    end
+    if procsPage then
+        window.pages.procs = Page()
+        ns.BuildProcAlertsPage(window, window.pages.procs, WIDTH - NAV - 2)
     end
     BuildGeneral(window, window.pages.general)
     ns.BuildBarPage(window, window.pages.bar, WIDTH - NAV - 2)

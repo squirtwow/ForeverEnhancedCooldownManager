@@ -1349,7 +1349,7 @@ local FILES = { "Core.lua", "SquirtVersions.lua", "Style.lua", "Skin.lua", "Reso
     "Forms.lua", "Spells.lua", "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "BarExtras.lua", "Pulse.lua", "Fill.lua", "FillBars.lua",
     "Dots.lua", "DotsBand.lua", "Layout.lua",
     "Theme.lua", "BarPage.lua", "LayoutPage.lua", "CastBarPage.lua", "RaidTimersPage.lua", "PulsePage.lua", "FillPage.lua",
-    "DotsPage.lua", "AnnouncePage.lua", "ProfileShare.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
+    "DotsPage.lua", "AnnouncePage.lua", "ProcAlerts.lua", "ProcAlertsPage.lua", "ProfileShare.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
 
 -- A fresh game, logged in, with the DoTs part as it comes out of the box.
 local function Fresh(saved)
@@ -4002,6 +4002,25 @@ end)()
     D:Apply()
     Equal(tostring(mover:IsShown()), "false", "the part turned off mid-move: the box goes too")
     Equal(#printed, 0, "no errors")
+end)()
+
+-- Proc alerts' pictures (Squirt, 23 Dec): an ability you haven't learned
+-- answers only by its ID, so its first rank's picture shows, not a question
+-- mark; one you know shows its own rank's.
+;(function()
+    local ns = Fresh()
+    local P = ns.ProcAlerts
+    local known = {}
+    _G.IsPlayerSpell = function(id) return known[id] == true end
+    C_Spell.GetSpellTexture = function(ask)
+        return ({ [7384] = 132353, [11585] = 132354, [6572] = 132353, [12536] = 136170 })[ask]
+    end
+    local overpower, revenge = { name = "Overpower", reactive = true }, { name = "Revenge", reactive = true }
+    Equal(P:Art(overpower) .. " " .. P:Art(revenge), "132353 132353", "unlearned abilities show their first rank's picture")
+    known[11585] = true
+    Equal(tostring(P:Art(overpower)), "132354", "a learned one shows its own rank's")
+    Equal(tostring(P:Art({ name = "Clearcasting", ids = { 12536 } })), "136170", "a buff proc still shows its buff's")
+    Equal(tostring(P:Art({ name = "Nothing Here" })), "134400", "an unknown one: the question mark")
 end)()
 
 Equal(SecretMisuse[1], nil, "no secret misused anywhere")

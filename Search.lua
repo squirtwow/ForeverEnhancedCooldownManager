@@ -78,6 +78,7 @@ local PAGES = {
     fill = { "Resource fill", "resource fill" },
     dots = { "DoTs", "dots dot damage over time" },
     announce = { "Announce", "announce announcing chat call out" },
+    procs = { "Proc alerts", "proc procs alert alerts big icon character" },
     presets = { "Presets", "presets preset" },
 }
 
@@ -518,6 +519,14 @@ local announced = {}
 for _, list in pairs(ns.ANNOUNCE_SPELLS or {}) do for _, name in ipairs(list) do announced[#announced + 1] = name end end
 for _, list in pairs(ns.ANNOUNCE_PORTALS or {}) do for _, name in ipairs(list) do announced[#announced + 1] = name end end
 Add("announce", "Your spells", "spell spells innervate rebirth kick counterspell cooldown used ready announce", { label = "YOUR SPELLS", covers = announced })
+-- Proc alerts (23 Dec 2026): every class's procs (the page shows only yours, ProcAlerts.lua).
+local procNames = {}
+for _, list in pairs(ns.ProcAlerts and ns.ProcAlerts.LISTS or {}) do for _, proc in ipairs(list) do procNames[#procNames + 1] = proc.name end end
+Add("procs", "Show proc alerts", "proc procs alert alerts on show big icon", { label = "Show proc alerts" })
+Add("procs", "Play a sound", "sound chime proc alert", { label = "Play a sound" })
+Add("procs", "Size", "size big small bigger smaller proc alert", { label = "Size" })
+Add("procs", "Move the alerts", "move drag place where position proc alert", { label = "Show proc alerts" })
+Add("procs", "Your procs", "proc procs clearcasting overpower riposte shadow trance enrage", { label = "YOUR PROCS", covers = procNames })
 
 -- Profiles, from your profile's name in the title bar.
 Add("profiles", "Profiles", "profile profiles switch change character characters alt alts", { panel = "profiles", label = "Profiles" })

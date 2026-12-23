@@ -2983,7 +2983,7 @@ end
 -- as unit and spell ("unit:spellID" as it lands, "unit:spellID:removed" as
 -- it goes), so one spell's two sounds never stand in for each other, and
 -- letting one go keeps the other.
-local SOUND_OWNERS = { "bars", "procs" } -- the first wins a spell both want
+local SOUND_OWNERS = { "bars", "procs", "alerts" } -- the first wins a spell both want (alerts: ProcAlerts.lua)
 local ENDS = ":removed" -- what a sound as the aura goes adds to its key
 local auraSounds = { owners = {}, live = {}, applied = nil, pending = false, barsLate = false, ready = false, refused = 0, error = nil,
     mine = {}, held = {}, seen = {}, known = {}, played = {}, gone = {}, fresh = true }

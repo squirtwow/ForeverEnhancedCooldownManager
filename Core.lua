@@ -340,6 +340,11 @@ ns.DEFAULTS = {
     -- Its lines in your own words (%spell% is the spell's name); empty is these.
     announceUsed = "%spell% used!",
     announceReady = "%spell% is ready again.",
+    -- Proc alerts (the Proc alerts page, ProcAlerts.lua; Squirt, 23 Dec
+    -- 2026): off until turned on; how big, and a sound as one comes up.
+    procAlerts = false,
+    procAlertSize = 64,
+    procAlertSound = true,
     totemTime = false, -- a totem's icon on a Cooldowns/Utility bar shows its totem's time while it stands (IconAuras.lua, Icon details)
     anyStance = false, -- Overpower lit after a dodge in any stance, not just Battle Stance (Bars.lua; a player's idea, 23 Nov 2026)
     layoutPreview = true, -- the Layout page draws your icons with the Look page's border, shadow and keybinds
@@ -501,7 +506,8 @@ ns.TOTEM_ROW = "totems"
 -- and down on the Layout page like a bar's (Layout.lua). Kept in the lists
 -- only while it's somewhere other than right against the display; not a bar.
 ns.CAST_ROW = "cast"
-local NUMBERS = { castHeight = ns.CAST_HEIGHT, castTextSize = ns.CAST_TEXT_SIZE, castWidth = ns.CAST_WIDTH, castGap = ns.CAST_GAP, castX = ns.CAST_SPOT, castY = ns.CAST_SPOT,castTickWidth = ns.CAST_TICK_WIDTH, minimapAngle = ns.MINIMAP_ANGLE, keybindSize = ns.KEYBIND_SIZE,
+ns.PROC_SIZE = { 32, 128 } -- Proc alerts' size (ProcAlerts.lua)
+local NUMBERS = { procAlertSize = ns.PROC_SIZE, castHeight = ns.CAST_HEIGHT, castTextSize = ns.CAST_TEXT_SIZE, castWidth = ns.CAST_WIDTH, castGap = ns.CAST_GAP, castX = ns.CAST_SPOT, castY = ns.CAST_SPOT,castTickWidth = ns.CAST_TICK_WIDTH, minimapAngle = ns.MINIMAP_ANGLE, keybindSize = ns.KEYBIND_SIZE,
     barScale = ns.BAR_SCALE, windowScale = ns.WINDOW_SCALE, barDarkness = ns.BAR_DARKNESS, pullBarSize = ns.RAID_SIZE, pullNumberSize = ns.RAID_SIZE,
     warningSize = ns.RAID_SIZE, emoteSize = ns.RAID_SIZE, raidSize = ns.RAID_SIZE_ALL, pulseSize = ns.PULSE_SIZE, pulseTime = ns.PULSE_TIME,
     pulseLongSize = ns.PULSE_LONG_SIZE, pulseLongTime = ns.PULSE_LONG_TIME,
@@ -2335,6 +2341,29 @@ function ns.SetSapSpot(x, y)
     db.sapSpot = type(x) == "number" and type(y) == "number" and { x = x, y = y } or nil
 end
 
+-- Proc alerts (Squirt, 23 Dec 2026; ProcAlerts.lua): the procs ticked on its
+-- page, by name, true each (the account's: each class sees only its own),
+-- and where the alerts sit, from the middle of the screen.
+function ns.ProcPicks()
+    if not db then return {} end
+    if type(db.procPicks) ~= "table" then db.procPicks = {} end
+    for name, on in pairs(db.procPicks) do
+        if type(name) ~= "string" or on ~= true then db.procPicks[name] = nil end
+    end
+    return db.procPicks
+end
+
+function ns.ProcSpot()
+    local spot = db and db.procSpot
+    if type(spot) == "table" and type(spot.x) == "number" and type(spot.y) == "number" then return spot.x, spot.y end
+    return nil
+end
+
+function ns.SetProcSpot(x, y)
+    if not db then return end
+    db.procSpot = type(x) == "number" and type(y) == "number" and { x = x, y = y } or nil
+end
+
 -- Spells added by name on the Announce page beyond your class's list
 -- (Squirt, 23 Dec 2026): the account's, in the order added, each a name
 -- once. Whether each is called out is ns.AnnounceSpells, as for the list's.
@@ -3071,8 +3100,12 @@ function ns.ResolveProfile(final)
     PlaceAtLogin()
     OptionsAtLogin()
     -- Other settings per profile: this character's profile brings its own
-    -- (another character's may still be on screen). Before anything is made.
-    if db.otherPerProfile == true and db.otherOwner ~= active then ns.OtherSwap(active) end
+    -- (another character's may still be on screen). Usually before anything
+    -- is made; when the character wasn't known until login, the bars and
+    -- restyled Blizzard bars were already drawn with the other character's
+    -- settings, so login redraws them (ns.loginSwap; Topo, Discord, 23 Dec:
+    -- the texture went back to Glass on every alt).
+    if db.otherPerProfile == true and db.otherOwner ~= active then ns.loginSwap = ns.OtherSwap(active) or nil end
     return true
 end
 
@@ -5145,8 +5178,16 @@ loader:SetScript("OnEvent", function(self, event, name)
             -- Its spells' own looks on Blizzard's icons (settings per spell).
             if ns.Skin and ns.Skin.started then ns.Skin:ApplySpellLooks() end
         end
+        -- Other settings per profile: this character's came in at load or
+        -- just now, so everything showing them reads them again.
+        if ns.loginSwap then
+            ns.loginSwap = nil
+            ns.OtherApplied()
+        end
         if ns.NameUnknownProfile() and ns.window and ns.window:IsShown() then ns.window:Refresh() end
         -- Play a sound and Sound on procs: registered with the game only from now on (Buffs.lua).
         if ns.BuffBar then ns.BuffBar:SoundsReady() end
+        -- Proc alerts: started now, and only while turned on (ProcAlerts.lua).
+        if ns.ProcAlerts then ns.ProcAlerts:Start() end
     end
 end)

@@ -1927,6 +1927,10 @@ for _, key in ipairs({ "dots", "dotBand", "dotLine", "dotSkull", "dotList", "dot
     "dotProcs", "dotOutOfCombat", "dotX", "dotY" }) do
     H.NOT_SHARED[#H.NOT_SHARED + 1] = key
 end
+-- Proc alerts (ProcAlerts.lua, 23 Dec 2026) stay yours too.
+for _, key in ipairs({ "procAlerts", "procAlertSize", "procAlertSound" }) do
+    H.NOT_SHARED[#H.NOT_SHARED + 1] = key
+end
 -- Every part a string can switch on, in order, with its letter.
 H.PARTS = "useBars=u prdCombo=c prdEnergy=e prdText=t keybinds=k keyPressGlow=g castBar=b swingTimer=s castBatch=h castTicks=m"
     .. " castLatency=l pullTimer=r raidWarnings=w bossCasts=o pulse=p pulseProcs=q totemBar=x prdVertical=v"
