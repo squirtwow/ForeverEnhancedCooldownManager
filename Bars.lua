@@ -258,8 +258,9 @@ end
 -- first time it's wanted and kept. Proc glow falls back to the edge for good
 -- if the game can't make it. A glow lit as the style changes goes out (its
 -- burst and loop stopped) and the new one comes on lit, burst and all.
-local function UseGlow(icon)
-    local glows, style = icon.glows, ns.Get("readyGlow") == "edge" and "edge" or "proc"
+-- want: another setting's style in place of the Look page's (Proc alerts' own Glow).
+local function UseGlow(icon, want)
+    local glows, style = icon.glows, (want or ns.Get("readyGlow")) == "edge" and "edge" or "proc"
     local glow = glows[style]
     if not glow then
         if style == "proc" then glow = NewProc(icon, icon.top) end

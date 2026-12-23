@@ -345,6 +345,7 @@ ns.DEFAULTS = {
     procAlerts = false,
     procAlertSize = 64,
     procAlertSound = true,
+    procAlertGlow = "proc", -- the alerts' glow: the game's proc glow, a gold edge, or none (Squirt, 23 Dec 2026)
     totemTime = false, -- a totem's icon on a Cooldowns/Utility bar shows its totem's time while it stands (IconAuras.lua, Icon details)
     anyStance = false, -- Overpower lit after a dodge in any stance, not just Battle Stance (Bars.lua; a player's idea, 23 Nov 2026)
     layoutPreview = true, -- the Layout page draws your icons with the Look page's border, shadow and keybinds
@@ -656,6 +657,8 @@ local CHOICES = { accent = {}, barStyle = {}, barColour = {}, prdHealth = { defa
     keybindPosition = {}, font = {}, barTexture = {}, readyGlow = {}, castTickColour = {}, castTickStyle = {},
     castLatencyColour = {}, castTimeFormat = {}, castTickSound = {} }
 for _, key in ipairs(ns.READY_GLOW_KEYS) do CHOICES.readyGlow[key] = true end
+CHOICES.procAlertGlow = {}
+for _, key in ipairs(ns.READY_GLOW_KEYS) do CHOICES.procAlertGlow[key] = true end
 for _, key in ipairs(ns.TICK_COLOUR_KEYS) do CHOICES.castTickColour[key] = true end
 for _, key in ipairs(ns.TICK_STYLE_KEYS) do CHOICES.castTickStyle[key] = true end
 for _, key in ipairs(ns.LATENCY_COLOUR_KEYS) do CHOICES.castLatencyColour[key] = true end

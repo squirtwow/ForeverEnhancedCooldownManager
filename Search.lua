@@ -525,6 +525,7 @@ for _, list in pairs(ns.ProcAlerts and ns.ProcAlerts.LISTS or {}) do for _, proc
 Add("procs", "Show proc alerts", "proc procs alert alerts on show big icon", { label = "Show proc alerts" })
 Add("procs", "Play a sound", "sound chime proc alert", { label = "Play a sound" })
 Add("procs", "Size", "size big small bigger smaller proc alert", { label = "Size" })
+Add("procs", "Glow", "glow proc edge gold off less none proc alert", { label = "Glow" })
 Add("procs", "Move the alerts", "move drag place where position proc alert", { label = "Show proc alerts" })
 Add("procs", "Your procs", "proc procs clearcasting overpower riposte shadow trance enrage", { label = "YOUR PROCS", covers = procNames })
 

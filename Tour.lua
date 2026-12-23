@@ -810,7 +810,7 @@ local NEWS = {
         side = "below",
     },
     {
-        version = ns.UNRELEASED,
+        version = "1.14.3",
         page = "procs",
         when = function(w) return w ~= nil and w.pages.procs ~= nil end,
         title = "Proc alerts",

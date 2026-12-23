@@ -4021,6 +4021,28 @@ end)()
     Equal(tostring(P:Art(overpower)), "132354", "a learned one shows its own rank's")
     Equal(tostring(P:Art({ name = "Clearcasting", ids = { 12536 } })), "136170", "a buff proc still shows its buff's")
     Equal(tostring(P:Art({ name = "Nothing Here" })), "134400", "an unknown one: the question mark")
+
+    -- The alerts' Glow (Squirt, 23 Dec): a ready Overpower glows, in the
+    -- style picked; Off puts it out.
+    _G.UnitClass = function() return "Warrior", "WARRIOR" end
+    C_Spell.IsSpellUsable = function() return true end
+    ns.Set("procAlerts", true)
+    ns.ProcPicks().Overpower = true
+    local function Lit()
+        P:Apply()
+        local alert = _G.FECMProcAlerts.reactives[1]
+        return tostring(alert and alert.glow ~= nil and alert.glow:IsShown()) .. " " .. tostring(alert and alert.glow == alert.glows.edge)
+    end
+    local before = Lit()
+    ns.Set("procAlertGlow", "edge")
+    local edge = Lit()
+    ns.Set("procAlertGlow", "off")
+    local off = Lit()
+    ns.Set("procAlertGlow", "nonsense")
+    Equal(before .. " | " .. edge .. " | " .. off .. " | " .. tostring(ns.Get("procAlertGlow")),
+        before:sub(1, 4) .. " " .. before:sub(6) .. " | true true | false false | proc",
+        "Glow: lit in the style picked, gold edge, none when off; nonsense goes back to the proc glow")
+    Equal(before:sub(1, 4), "true", "the proc glow lights a ready ability")
 end)()
 
 Equal(SecretMisuse[1], nil, "no secret misused anywhere")

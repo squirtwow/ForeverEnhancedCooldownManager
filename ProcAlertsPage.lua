@@ -74,8 +74,30 @@ function ns.BuildProcAlertsPage(window, page, width)
     window:Hint(move, "Shows the alerts so you can drag them where you want them. Right-click them to finish.")
     page.move = move
 
+    -- Glow: the game's proc glow round the alerts, a gold edge, or none
+    -- (Squirt, 23 Dec 2026: for anyone who wants less of it).
+    local glowLabel = T:Text(page, "GameFontHighlight")
+    glowLabel:SetPoint("TOPLEFT", size, "BOTTOMLEFT", 0, -18)
+    glowLabel:SetText("Glow")
+    local items = {}
+    for _, key in ipairs(ns.READY_GLOW_KEYS) do items[#items + 1] = { key = key, label = ns.READY_GLOW_NAMES[key] } end
+    local glow = T:Segmented(page, items, 200, function(key)
+        ns.Set("procAlertGlow", key)
+        Apply()
+        page:Refresh()
+    end)
+    glow:SetPoint("LEFT", glowLabel, "LEFT", 60, 0)
+    local NOTES = {
+        proc = "The game's proc glow round each alert.",
+        edge = "A plain gold edge round each alert.",
+        off = "No glow round the alerts.",
+    }
+    for _, button in ipairs(glow.buttons) do window:Hint(button, NOTES[button.key]) end
+    glow.label = glowLabel
+    page.glow = glow
+
     local heading = T:Text(page, "GameFontHighlightSmall", T.MUTED)
-    heading:SetPoint("TOPLEFT", size, "BOTTOMLEFT", 0, -22)
+    heading:SetPoint("TOPLEFT", glowLabel, "BOTTOMLEFT", 0, -22)
     heading:SetText("YOUR PROCS")
     page.heading = heading
     page.none = T:Text(page, "GameFontHighlightSmall", T.MUTED)
@@ -88,6 +110,7 @@ function ns.BuildProcAlertsPage(window, page, width)
         self.on:SetChecked(ns.Get("procAlerts") == true)
         self.sound:SetChecked(ns.Get("procAlertSound") == true)
         self.size:Set(ns.Get("procAlertSize"))
+        self.glow:SetSelected(ns.Get("procAlertGlow"))
         local holder = _G.FECMProcAlerts
         move:SetText(holder and holder.moving and "Done" or "Move the alerts")
         if holder then holder.moveButton = move end

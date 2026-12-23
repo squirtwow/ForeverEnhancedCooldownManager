@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.14.3
+
+### Added
+- Added Proc alerts: A big icon near your character while a proc is up, with its time and a sound.
+
+### Fixed
+- Fixed your look going back to the default on another character with Other settings per profile on.
+
 ## 1.14.2
 
 ### Added

@@ -10,6 +10,17 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.14.3",
+        sections = {
+            { "Added", {
+                "Added Proc alerts: A big icon near your character while a proc is up, with its time and a sound.",
+            } },
+            { "Fixed", {
+                "Fixed your look going back to the default on another character with Other settings per profile on.",
+            } },
+        },
+    },
+    {
         version = "1.14.2",
         sections = {
             { "Added", {

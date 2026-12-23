@@ -105,6 +105,21 @@ function P:On()
     return ns.Get("procAlerts") == true
 end
 
+-- The alerts' glow (its page's Glow; Squirt, 23 Dec 2026): proc, edge or off.
+local function GlowStyle()
+    local style = ns.Get("procAlertGlow")
+    return (style == "edge" or style == "off") and style or "proc"
+end
+
+-- A buff alert's glow in that style: the game's loop with its gold edge, the
+-- edge alone, or nothing. Only the addon's own frames change.
+local function PaintActive(active)
+    if not active then return end
+    local style = GlowStyle()
+    active.frame:SetShown(style ~= "off")
+    if active.loop then active.loop:SetShown(style == "proc") end
+end
+
 -- The holder, where you put it (Move the alerts), else a little over your character.
 local holder
 local function Holder()
@@ -180,7 +195,7 @@ local function Look(anchor)
         count:SetPoint("BOTTOMRIGHT", -2, 2)
         button:SetApplicationCount(count)
         local active = ns.BuffBar.ActiveGlow(button, top)
-        if active then active.frame:Show() end
+        PaintActive(active)
         -- The pop: from bigger and see-through to its size, as it shows.
         pcall(function()
             local pop = button:CreateAnimationGroup()
@@ -257,7 +272,7 @@ local function Reactive(i)
     alert.icon:SetAllPoints()
     alert.icon:SetTexCoord(.08, .92, .08, .92)
     alert.top, alert.glows = inner, {}
-    ns.UseGlow(alert)
+    ns.UseGlow(alert, GlowStyle())
     alert:SetAlpha(0)
     frame.reactives[i] = alert
     return alert
@@ -275,10 +290,10 @@ local function Lit(alert)
         end
         alert.was = now
         alert:SetAlpha(now and 1 or 0)
-        if now then ns.SetGlow(alert, true) end
+        if now then ns.SetGlow(alert, GlowStyle() ~= "off") end
     elseif alert.SetAlphaFromBoolean then
         alert:SetAlphaFromBoolean(usable, 1, 0)
-        ns.SetGlow(alert, true)
+        ns.SetGlow(alert, GlowStyle() ~= "off")
     end
     local duration = C_Spell.GetSpellCooldownDuration and C_Spell.GetSpellCooldownDuration(id, true)
     if duration and alert.inner.SetAlphaFromBoolean then
@@ -339,6 +354,7 @@ function P:Apply()
             anchor:ClearAllPoints()
             anchor:SetPoint("CENTER", frame, "CENTER", entry.x, 0)
             Fit(anchor, size)
+            for _, parts in ipairs(anchor.parts) do PaintActive(parts.active) end
             local ids = self:IDs(entry.proc)
             local sorted = {}
             for id in pairs(ids) do sorted[#sorted + 1] = id end
@@ -372,6 +388,7 @@ function P:Apply()
         alert:SetSize(size, size)
         alert.spellID = self:Known(entry.proc.name)
         alert.icon:SetTexture(self:Art(entry.proc))
+        ns.UseGlow(alert, GlowStyle())
         alert:Show()
         Lit(alert)
     end
