@@ -1449,8 +1449,9 @@ local auraNames, auraNamesFrom = nil, nil
 -- debuff, the talent 1293695 with its brand 1293696.)
 -- And Find Minerals and Find Herbs (armrule, CurseForge, 14 Dec 2026):
 -- learned with a profession, so no class's list has them, though each is a
--- buff on you like any other.
-local NAMED_AURAS = { 20007, 2580, 2383 }
+-- buff on you like any other. And Boosted Disenchanting (armrule again, 24
+-- Dec 2026), the buff from standing near an Arcane Salvager.
+local NAMED_AURAS = { 20007, 2580, 2383, 1283701 }
 local function AuraNames()
     if auraNames and auraNamesFrom == ns.AURA_FAMILIES then return auraNames end
     local found, ranks = {}, ns.RANKS or {}

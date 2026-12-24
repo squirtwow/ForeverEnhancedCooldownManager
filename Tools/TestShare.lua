@@ -1725,7 +1725,8 @@ function H.Sane(ns, shared)
         glowActive = { buff = true, debuff = true }, handOthers = { buff = true }, dimUntilWarn = { buff = true, debuff = true },
         missingPicks = { buff = true, debuff = true }, hideWithPet = { buff = true }, onlyInInstances = { buff = true },
         cooldownOnly = { cd = true, util = true }, mineOnly = { buff = true }, everyCopy = { buff = true },
-        rangeOff = { cd = true, util = true }, glowReady = { cd = true, util = true, debuff = true } }
+        rangeOff = { cd = true, util = true }, glowReady = { cd = true, util = true, debuff = true },
+        hideInBattlegrounds = { buff = true } }
     for field, sets in pairs(shared.options) do
         if not kinds[field] or type(sets) ~= "table" then return "an option " .. tostring(field) end
         for key, set in pairs(sets) do
@@ -2577,7 +2578,7 @@ do
     local codes = {}
     for _, tick in ipairs(ns.SHARE_TICKS) do codes[#codes + 1] = tick.code .. "=" .. tick.field end
     Equal(table.concat(codes, " "), "k=countTicks o=glowMissing v=glowActive h=handOthers d=dimUntilWarn e=missingPicks"
-        .. " u=hideWithPet b=onlyInInstances C=cooldownOnly M=mineOnly E=everyCopy R=rangeOff G=glowReady", "each entry's own ticks, each under the letter it has always had")
+        .. " u=hideWithPet b=onlyInInstances C=cooldownOnly M=mineOnly E=everyCopy R=rangeOff G=glowReady B=hideInBattlegrounds", "each entry's own ticks, each under the letter it has always had")
     local MINE = '{["cd"]={["Lacerate"]=true,["Moonfire"]=true},["util"]={["Rake"]=true}}'
     Equal(H.Text(db.profiles.Mine.cooldownOnly) .. " | " .. tostring(B:CooldownOnly("cd", "Moonfire")) .. " "
         .. tostring(B:CooldownOnly("cd", "Wrath")) .. " " .. tostring(B:CooldownOnly("debuff", "Moonfire")), MINE .. " | true false false",

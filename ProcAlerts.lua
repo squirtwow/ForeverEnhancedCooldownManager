@@ -47,9 +47,25 @@ function P:Class()
     return ok and class or nil
 end
 
--- Your class's list.
+-- Purge on target (a CurseForge player's idea, 24 Dec 2026): an alert while
+-- your target has a buff you can purge, for the classes with a spell that
+-- takes one off an enemy (Purge, Dispel Magic, a felhunter's Devour Magic).
+-- Your target's buffs are secret in a fight, so the game picks them: a slot
+-- of a second container, on your target, for a buff the game says you can
+-- purge or steal (its isStealable), as Dispel Squares in EraUI does for
+-- debuffs you can remove. Its picture is your class's spell.
+P.PURGE = { name = "Purge on target", purge = true }
+P.PURGE_ART = { SHAMAN = 370, PRIEST = 527, WARLOCK = 19505 }
+
+-- Your class's list, with Purge on target last for a class that can purge.
 function P:List()
-    return self.LISTS[self:Class() or ""] or {}
+    local class = self:Class() or ""
+    local list = self.LISTS[class] or {}
+    if not self.PURGE_ART[class] then return list end
+    local all = {}
+    for i, proc in ipairs(list) do all[i] = proc end
+    all[#all + 1] = self.PURGE
+    return all
 end
 
 -- A proc's buff IDs, as the container wants them ({ [id] = true }), and the first.
@@ -80,6 +96,10 @@ end
 -- first rank comes last (Squirt, 23 Dec: question marks for a warrior's
 -- Overpower and Revenge before he'd learned them).
 function P:Art(proc)
+    if proc.purge then
+        local ok, art = pcall(C_Spell.GetSpellTexture, self.PURGE_ART[self:Class() or ""] or 370)
+        return ok and art and Open(art) and art or 134400
+    end
     local _, first = self:IDs(proc)
     local ranks = ns.RANKS and ns.RANKS[proc.name]
     for _, ask in ipairs({ first or false, proc.reactive and self:Known(proc.name) or false, proc.name,
@@ -173,8 +193,12 @@ end
 -- The alert inside a container slot's icon, made as the slot is added (and
 -- never later: Buffs.lua F.Add and F.Guard): the buff's own picture over the
 -- anchor, its time counting down, its stacks, the game's proc loop round it,
--- and a pop as it comes up, handed to the game to play as it shows.
-local function Look(anchor)
+-- and a pop as it comes up, handed to the game to play as it shows. With
+-- chime (Purge on target, whose buffs can't be named for the game's aura
+-- sounds), the addon's own frame inside it plays the chime as the game shows
+-- it: nothing about the buff is read.
+local quietUntil = 0 -- no chime just as the slot is set up
+local function Look(anchor, chime)
     return function(button)
         button:SetAllPoints(anchor)
         button:EnableMouse(false)
@@ -195,7 +219,23 @@ local function Look(anchor)
         count:SetPoint("BOTTOMRIGHT", -2, 2)
         button:SetApplicationCount(count)
         local active = ns.BuffBar.ActiveGlow(button, top)
+        -- The loop follows a frame of the addon's own round the anchor, so
+        -- Fit sizes that and never the loop: a slot on your target holds
+        -- secret auras, and the game then turns away any call on what's
+        -- inside it (Squirt's 24 Dec screenshots: the loop stuck small).
+        if active and active.loop then
+            anchor.spread = anchor.spread or CreateFrame("Frame", nil, anchor)
+            anchor.spread:SetPoint("CENTER")
+            active.loop:ClearAllPoints()
+            active.loop:SetAllPoints(anchor.spread)
+        end
         PaintActive(active)
+        if chime then
+            top:SetScript("OnShow", function()
+                if GetTime() < quietUntil or ns.Get("procAlertSound") ~= true or not P:On() then return end
+                pcall(PlaySoundFile, ns.Pulse and ns.Pulse.SOUND_FILES[SOUND], ns.Get("pulseMaster") and "Master" or "SFX")
+            end)
+        end
         -- The pop: from bigger and see-through to its size, as it shows.
         pcall(function()
             local pop = button:CreateAnimationGroup()
@@ -235,6 +275,36 @@ local function Container()
     return container
 end
 
+-- Purge on target's container, on your target, made the first time it's
+-- ticked (never in a fight), with its one slot: a buff the game says you can
+-- purge, off until then.
+local purger, purgeOn
+local PURGE_KEY = "p1"
+local function Purger()
+    if purger or InCombatLockdown() then return purger end
+    if not (CustomAuraContainerSlotDefaultOptions and ns.BuffBar and ns.BuffBar.Add) then return nil end
+    local ok, made = pcall(function()
+        local frame = CreateFrame("AuraContainer", nil, Holder(), "CustomAuraContainerTemplate")
+        frame:SetPoint("CENTER")
+        frame:SetSize(1, 1)
+        frame:EnableMouse(false)
+        frame:SetFrameLevel(Holder():GetFrameLevel() + 2)
+        frame:SetEditModePreviewEnabled(false)
+        frame:SetUnit("target")
+        ns.BuffBar.Add(frame, "AddAuraSlot", PURGE_KEY, "HELPFUL", { initializeFrame = ns.BuffBar.Guard(Look(Anchor("purge"), true)) })
+        frame:SetAuraSlotCandidateFilters(PURGE_KEY, { isStealable = true })
+        frame:SetAuraSlotEnabled(PURGE_KEY, false)
+        return frame
+    end)
+    if ok then purger = made elseif not P.lastError then P.lastError = tostring(made) end
+    return purger
+end
+
+-- (For the tests: the container, once made.)
+function P:PurgeContainer()
+    return purger
+end
+
 local function Slot(i)
     if slots[i] then return slots[i] end
     local key = "a" .. i
@@ -244,14 +314,13 @@ local function Slot(i)
     return key
 end
 
--- Sizes an anchor's alert: its countdown and loop.
+-- Sizes an anchor's alert: its loop (through the addon's own frame it
+-- follows, Look), then its countdown, which the game can turn away.
 local function Fit(anchor, size)
     anchor:SetSize(size, size)
+    if anchor.spread then anchor.spread:SetSize(size * LOOP_SPREAD, size * LOOP_SPREAD) end
     for _, parts in ipairs(anchor.parts) do
-        pcall(function()
-            parts.cooldown:SetCountdownFont(ns.Style:Countdown(math.floor(size * .55)))
-            if parts.active and parts.active.loop then parts.active.loop:SetSize(size * LOOP_SPREAD, size * LOOP_SPREAD) end
-        end)
+        pcall(function() parts.cooldown:SetCountdownFont(ns.Style:Countdown(math.floor(size * .55))) end)
     end
 end
 
@@ -339,10 +408,34 @@ function P:Apply()
     local count = #ticked
     frame:SetSize(math.max(size, count * size + (count - 1) * GAP), size)
     frame:SetShown(on or frame.moving == true)
-    local auras, reactives = {}, {}
+    local auras, reactives, purge = {}, {}, nil
     for i, proc in ipairs(ticked) do
         local x = (i - (count + 1) / 2) * (size + GAP)
-        if proc.reactive then reactives[#reactives + 1] = { proc = proc, x = x } else auras[#auras + 1] = { proc = proc, x = x } end
+        if proc.purge then
+            purge = { proc = proc, x = x }
+        elseif proc.reactive then
+            reactives[#reactives + 1] = { proc = proc, x = x }
+        else
+            auras[#auras + 1] = { proc = proc, x = x }
+        end
+    end
+    -- Purge on target: its slot on while ticked, in its spot in the row.
+    if purge then Purger() end
+    if purger then
+        local anchor = Anchor("purge")
+        anchor:ClearAllPoints()
+        if purge then
+            anchor:SetPoint("CENTER", frame, "CENTER", purge.x, 0)
+            Fit(anchor, size)
+            for _, parts in ipairs(anchor.parts) do PaintActive(parts.active) end
+        else
+            anchor:SetPoint("CENTER", UIParent, "BOTTOMLEFT", AWAY, AWAY)
+        end
+        if (purge ~= nil) ~= (purgeOn == true) then
+            purgeOn = purge ~= nil
+            quietUntil = GetTime() + 1
+            purger:SetAuraSlotEnabled(PURGE_KEY, purgeOn)
+        end
     end
     -- The buffs: a slot each, told its IDs.
     local wanted = {}

@@ -7841,9 +7841,16 @@ do
         if id == 20007 then return "Holy Strength" end
         if id == 2580 then return "Find Minerals" end
         if id == 2383 then return "Find Herbs" end
+        if id == 1283701 then return "Boosted Disenchanting" end
         return game(id)
     end
     local ns = Load({ useBars = true, notesSeen = "dev", helpSeen = true })
+    -- Boosted Disenchanting (armrule, 24 Dec 2026): found by its name too, not only its ID.
+    local boost, boostIDs = ns.Spells:Resolve("boosted disenchanting", "buff")
+    local boosted = {}
+    for _, found in ipairs(ns.Spells:Suggest("boosted", 24, "buff")) do boosted[found.name] = true end
+    Equal(tostring(boost) .. " " .. tostring(boostIDs and boostIDs[1]) .. " " .. tostring(boosted["Boosted Disenchanting"]),
+        "Boosted Disenchanting 1283701 true", "Boosted Disenchanting found by name")
     local holy, holyIDs = ns.Spells:Resolve("holy strength", "buff")
     local brand = ns.Spells:Resolve("Demonic Brand", "debuff")
     Equal(tostring(holy) .. " " .. tostring(holyIDs and holyIDs[1]) .. " | " .. tostring(brand),

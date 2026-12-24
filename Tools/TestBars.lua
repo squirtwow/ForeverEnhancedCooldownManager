@@ -2517,6 +2517,26 @@ do
     B:Rebuild()
     Equal(Shown(), "Thorns,Clearcasting,Nature's Grace on on on", "no IsInInstance: nothing left off")
     _G.IsInInstance = function() return inside, inside and "party" or "none" end
+    -- Hide in BGs on Clearcasting (armrule, 24 Dec 2026): outside a
+    -- battleground nothing changes; in one it goes (and Nature's Grace,
+    -- Only in instances, shows: a battleground is an instance); in a
+    -- dungeon it's back.
+    B:Rebuild()
+    Equal(tostring(B:SetHideInBattlegrounds("buff", "Clearcasting", true)) .. " " .. tostring(B:HidesInBattlegrounds("buff", "Clearcasting"))
+        .. " | " .. Shown(), "true true | Thorns,Clearcasting on on off", "Hide in BGs ticked outside one: nothing changes")
+    local kind = "pvp"
+    _G.IsInInstance = function() return inside, inside and kind or "none" end
+    inside = true
+    Fire("PLAYER_ENTERING_WORLD")
+    Equal(Shown(), "Thorns,Nature's Grace on on off", "in a battleground: Clearcasting goes, Nature's Grace shows")
+    kind = "party"
+    Fire("PLAYER_ENTERING_WORLD")
+    Equal(Shown(), "Thorns,Clearcasting,Nature's Grace on on on", "in a dungeon: Clearcasting back")
+    Equal(tostring(B:SetHideInBattlegrounds("debuff", "Moonfire", true)), "false", "Hide in BGs only on a Buffs bar")
+    B:SetHideInBattlegrounds("buff", "Clearcasting", false)
+    inside = false
+    _G.IsInInstance = function() return inside, inside and "party" or "none" end
+    Fire("PLAYER_ENTERING_WORLD")
     -- Never on another kind of bar, nor for an entry not on the bar.
     B:SetAura("debuff", "Moonfire", true)
     Equal(tostring(B:SetHideWithPet("debuff", "Moonfire", true)) .. " " .. tostring(B:SetOnlyInInstances("debuff", "Moonfire", true)) .. " "
@@ -12509,11 +12529,11 @@ end)()
         -- (The newest update's come last: 1.11.0's, or the next update's while
         -- they wait for their number.)
         if step.version == ns.UNRELEASED or step.version == "1.11.0" or step.version == "1.13.0" or step.version == "1.14.1"
-            or step.version == "1.14.2" then
+            or step.version == "1.14.2" or step.version == "1.14.4" then
             waiting[#waiting + 1] = step
         end
-        -- (1.14.2's are the newest, after 1.14.1's; the next update's would follow.)
-        if step.version == ns.UNRELEASED or step.version == "1.14.2" then unreleased[#unreleased + 1] = step end
+        -- (1.14.4's are the newest: Hide in BGs, 24 Dec 2026; the next update's would follow.)
+        if step.version == ns.UNRELEASED or step.version == "1.14.4" then unreleased[#unreleased + 1] = step end
         if step.version == "1.9.0" then latest[#latest + 1] = step end
         if step.version == "1.9.1" then nine[#nine + 1] = step end
         if step.version == "1.10.0" then newest[#newest + 1] = step end

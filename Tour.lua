@@ -818,6 +818,27 @@ local NEWS = {
         target = function(w) return w.pages.procs.on end,
         side = "below",
     },
+    -- The next update's (armrule's ideas, CurseForge, 24 Dec 2026).
+    {
+        version = "1.14.4",
+        page = "buff",
+        bars = { buff = true },
+        title = "Hide in BGs",
+        text = "Click a buff's icon for Hide in BGs: it hides while you're in a battleground, like Find Herbs.",
+        target = function(w) return w.pages.bar.tray end,
+        side = "below",
+    },
+    {
+        version = "1.14.4",
+        page = "procs",
+        when = function(w)
+            return w ~= nil and w.pages.procs ~= nil and ns.ProcAlerts ~= nil and ns.ProcAlerts.PURGE_ART[ns.ProcAlerts:Class() or ""] ~= nil
+        end,
+        title = "Purge on target",
+        text = "Tick Purge on target for an alert while your target has a buff you can purge.",
+        target = function(w) return w.pages.procs.heading end,
+        side = "below",
+    },
 }
 
 -- Steps only a page's own walkthrough shows (the ? in the title bar), for

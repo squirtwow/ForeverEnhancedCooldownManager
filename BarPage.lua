@@ -618,6 +618,14 @@ local function PanelAway(window, dialog, shade, Changed)
         Changed()
     end)
     window:Hint(inside, "Shows this buff only in dungeons, raids and battlegrounds, and hides it everywhere else." .. AWAY_AFTER)
+    -- Hide in BGs (a CurseForge player's idea, 24 Dec 2026: Find Minerals
+    -- and Find Herbs), in Dim until Warn at's row under Hide with my pet.
+    local battle = T:Check(dialog, "Hide in BGs", function(self)
+        B:SetHideInBattlegrounds(shade.bar, shade.name, self:GetChecked())
+        Changed()
+    end)
+    window:Hint(battle, "Hides this buff while you're in a battleground." .. AWAY_AFTER)
+    shade.battle = battle
     -- Show each proc (was Show every copy; a player's report: Crusader on both weapons, two Holy
     -- Strengths, one icon), on Dim until Warn at's row: a Buffs bar's alone.
     -- Always clickable; ticked on a bar with Only show missing (which hides
@@ -1092,6 +1100,7 @@ local function PaintTicks(shade, bar, name)
     shade.only:SetUsable(not ns.BarData(bar).onlyMissing)
     shade.pet:SetChecked(B:HidesWithPet(bar, name))
     shade.inside:SetChecked(B:OnlyInInstances(bar, name))
+    shade.battle:SetChecked(B:HidesInBattlegrounds(bar, name))
     -- Count ticks greyed while its icon can't count (its hover says why),
     -- unless it's ticked, so it can be unticked: on the Debuffs bar shared
     -- with another that's in the way, on a Cooldowns or Utility bar while
@@ -1408,6 +1417,7 @@ local function SpellPanel(window)
         self.warn:SetShown(aura)
         self.dim:SetShown(aura)
         self.every:SetShown(false) -- (shown below, on a Buffs bar)
+        self.battle:SetShown(false) -- (and Hide in BGs)
         -- Colour by time left wherever Warn at is: its tick on Glow when
         -- missing's row (on Dim until Warn at's while that one isn't
         -- shown), and its colours and times right under it while ticked.
@@ -1426,7 +1436,9 @@ local function SpellPanel(window)
             -- Show every copy at the end of Dim until Warn at's row, a Buffs bar's.
             local buff = ns.BAR_KIND[bar] == "buff"
             self.every:SetShown(buff)
+            self.battle:SetShown(buff) -- (Hide in BGs between them, under Hide with my pet)
             if buff then
+                At(self.battle, PANEL.away[1], rows, 2)
                 At(self.every, PANEL.away[2], rows, 2)
                 self.every:SetChecked(B:EveryCopy(bar, name))
                 self.every:SetUsable(true) -- (with Only show missing on, a tick asks first: PanelAway)

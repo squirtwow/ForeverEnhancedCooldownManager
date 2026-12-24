@@ -2830,6 +2830,7 @@ local function Forget(key, name)
         ns.HideWithPet(key)[name], ns.OnlyInInstances(key)[name] = nil, nil -- (Hide with my pet, Only in instances)
         ns.MineOnly(key)[name] = nil -- (Mine only)
         ns.EveryCopy(key)[name] = nil -- (Show every copy)
+        ns.HideInBattlegrounds(key)[name] = nil -- (Hide in BGs)
     end
     if not ns.AURA_BARS[key] then ns.RangeOff(key)[name] = nil end -- (Ignore range, one icon's)
     if ns.BAR_KIND[key] ~= "buff" then ns.GlowReady(key)[name] = nil end -- (Glow when ready, one icon's)
@@ -3492,6 +3493,17 @@ function B:SetOnlyInInstances(key, name, on)
     return SetAway(key, name, ns.OnlyInInstances, on)
 end
 
+-- Hide in BGs (a CurseForge player's idea, 24 Dec 2026: Find Minerals and
+-- Find Herbs): a buff on a Buffs bar left off it while you're in a
+-- battleground, the same way.
+function B:SetHideInBattlegrounds(key, name, on)
+    return SetAway(key, name, ns.HideInBattlegrounds, on)
+end
+
+function B:HidesInBattlegrounds(key, name)
+    return ns.BAR_KIND[key] == "buff" and ns.Ticked("hideInBattlegrounds", key, name)
+end
+
 -- Show every copy (a player's report, 22 Dec 2026: Crusader on both weapons,
 -- two Holy Strengths, one icon): a buff on a Buffs bar shows up to two icons,
 -- one for each copy on you. Only while the bar packs its icons (Show missing
@@ -3933,7 +3945,7 @@ end
 -- a joined icon's faded pick (right-click, its own dot). Makes no table.
 B.OWN_FIELDS = { "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "glowMissing", "countTicks",
     "onlyWhenMissing", "glowActive", "handOthers", "dimUntilWarn", "hideWithPet", "onlyInInstances", "cooldownOnly", "mineOnly",
-    "castGlow", "talentRule", "everyCopy", "rangeOff", "glowReady" }
+    "castGlow", "talentRule", "everyCopy", "rangeOff", "glowReady", "hideInBattlegrounds" }
 function B:OwnSettings(key, name)
     if type(name) ~= "string" then return false end
     for _, value in pairs(ns.SpellLook(name) or {}) do

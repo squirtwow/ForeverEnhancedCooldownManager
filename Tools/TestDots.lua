@@ -4045,5 +4045,55 @@ end)()
     Equal(before:sub(1, 4), "true", "the proc glow lights a ready ability")
 end)()
 
+-- Purge on target (armrule, CurseForge, 24 Dec 2026): last on a purging
+-- class's list, an alert from a slot on your target for a buff the game says
+-- you can purge (isStealable); never read by the addon.
+;(function()
+    local ns = Fresh()
+    local P = ns.ProcAlerts
+    _G.UnitClass = function() return "Warrior", "WARRIOR" end
+    local warrior = P:List()
+    Equal(tostring(warrior[#warrior].purge), "nil", "a warrior can't purge: not on the list")
+    _G.UnitClass = function() return "Shaman", "SHAMAN" end
+    local shaman = P:List()
+    Equal(shaman[#shaman].name .. " " .. #P.LISTS.SHAMAN .. " " .. #shaman, "Purge on target 3 4", "last on a shaman's list, the class list untouched")
+    C_Spell.GetSpellTexture = function(ask) return ({ [370] = 136075, [527] = 135894 })[ask] end
+    Equal(tostring(P:Art(P.PURGE)), "136075", "its picture: Purge for a shaman")
+    ns.Set("procAlerts", true)
+    P:Apply()
+    Equal(tostring(P:PurgeContainer()), "nil", "not ticked: no container made")
+    ns.ProcPicks()["Purge on target"] = true
+    P:Apply()
+    local purger = P:PurgeContainer()
+    local slot = purger and S[purger].slots.p1
+    Equal(tostring(purger and S[purger].unit) .. " " .. tostring(slot and slot.filter) .. " " .. tostring(slot and slot.filters and slot.filters.isStealable)
+        .. " " .. tostring(slot and slot.enabled), "target HELPFUL true true", "ticked: a slot on your target for a buff you can purge")
+    ns.ProcPicks()["Purge on target"] = nil
+    P:Apply()
+    Equal(tostring(slot and slot.enabled), "false", "unticked: the slot is off")
+    -- In a fight a change waits.
+    lockdown = true
+    ns.ProcPicks()["Purge on target"] = true
+    P:Apply()
+    Equal(tostring(slot and slot.enabled), "false", "in a fight it waits")
+    lockdown = false
+    P:Apply()
+    Equal(tostring(slot and slot.enabled), "true", "after the fight it's on")
+    -- Its glow sized round it with nothing inside the game's button touched:
+    -- the game turns calls on it away once it holds your target's secret
+    -- buff (Squirt's 24 Dec screenshots: the loop stuck small). The loop
+    -- follows the addon's own frame, and Fit sizes that.
+    local anchor = _G.FECMProcAlerts.anchors.purge
+    local parts = anchor.parts[1]
+    local loop = parts.active and parts.active.loop
+    parts.cooldown.SetCountdownFont = function() error("forbidden") end
+    if loop then loop.SetSize = function() error("forbidden") end end
+    ns.Set("procAlertSize", 100)
+    P:Apply()
+    Equal(tostring(S[anchor].width) .. " " .. tostring(anchor.spread and math.floor(S[anchor.spread].width + .5)) .. " "
+        .. tostring(loop == nil or Last(loop, "SetAllPoints", 1) == anchor.spread), "100 140 true",
+        "the loop follows the addon's own frame, sized 1.4 times the alert")
+end)()
+
 Equal(SecretMisuse[1], nil, "no secret misused anywhere")
 io.write("DoTs checks passed: " .. checks .. " assertions.\n")

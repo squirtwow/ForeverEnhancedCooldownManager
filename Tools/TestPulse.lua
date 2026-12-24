@@ -3094,7 +3094,8 @@ end
         cd = SPELL .. " | cd true",
         util = SPELL .. " | util true",
         buff = BAR .. ", GLOW WHEN MISSING, ONLY WHEN MISSING, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MORE HIDE WHEN,"
-            .. " SHOW EACH PROC, TALENT, MISSING ONES GREYED, ONLY MISSING ONES, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 14 | buff true",
+            .. " SHOW EACH PROC, TALENT, HIDE IN BGS, MISSING ONES GREYED, ONLY MISSING ONES, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU"
+            .. " | 15 | buff true", -- (Hide in BGs, the next update's, 24 Dec 2026)
         debuff = BAR .. ", COUNT TICKS, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MORE HIDE WHEN, TALENT, MISSING ONES GREYED,"
             .. " JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 11 | debuff true",
         look = "THE LOOK, KEYBINDS ON ICONS, FONT AND BAR TEXTURE, READY GLOW, COLOUR SWATCH, ICON DETAILS, BLOCK DESIGN,"
@@ -3237,7 +3238,7 @@ end)()
     local plus = w.navPlus.buff
     -- (The next update's Hide when, at its button, after Extra bars.)
     local parts = { bp.listPanel, bp.optionsArea, bp.listPanel, bp.listPanel, bp.tray, plus:IsShown() and plus or w.nav.buff,
-        bp.hideWhen, bp.hideWhen, bp.tray, bp.tray, bp.options.showMissing, bp.options.onlyMissing, bp.tray, bp.options.showSelf }
+        bp.hideWhen, bp.hideWhen, bp.tray, bp.tray, bp.tray, bp.options.showMissing, bp.options.onlyMissing, bp.tray, bp.options.showSelf }
     -- (1.14.1's Show each proc and Talent, at the tray, after Hide when: 23 Dec 2026.)
     local right = 0
     for i, part in ipairs(parts) do
@@ -3262,19 +3263,21 @@ end)()
         elseif i == 10 then
             Equal(S[box.title].text, "TALENT", "1.14.1's Talent, at the tray")
         elseif i == 11 then
+            Equal(S[box.title].text, "HIDE IN BGS", "the next update's Hide in BGs, at the tray")
+        elseif i == 12 then
             Equal(S[box.text].text, "Ticked, each buff keeps its spot, greyed while it's missing from you. Unticked, only the ones up show, in one row.",
                 "the Buffs bar's missing ones: from you")
-        elseif i == 12 then
+        elseif i == 13 then
             Equal(S[box.title].text .. " | " .. S[box.text].text, "ONLY MISSING ONES | Ticked, a buff shows only while it's not on you,"
                 .. " so you see what to cast again. Changes in a fight show once it ends.",
                 "then Only show missing, in plain words, with its in-combat limit")
-        elseif i == 14 then
+        elseif i == 15 then
             Equal(S[box.text].text, "Shows debuffs you put on yourself, like Weakened Soul or Recently Bandaged, after your buffs."
                 .. " Not with missing buffs greyed or Only show missing.", "the Buffs bar's debuffs on you: not with either")
         end
         box.next:Click()
     end
-    Equal(right, 14, "every Buffs step outlines its own part, there to see, the box hung from it")
+    Equal(right, 15, "every Buffs step outlines its own part, there to see, the box hung from it")
     -- Look: 1.9.0's four each outline their own part (the colour's swatch,
     -- Icon details, the designs, Colour fade), the box hung from it.
     w:Select("look")

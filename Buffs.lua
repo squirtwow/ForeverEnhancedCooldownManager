@@ -107,9 +107,18 @@ function F:Inside()
     return inside and true or false
 end
 
+-- In a battleground (Hide in BGs). When the game won't say, not.
+function F:Battleground()
+    if type(IsInInstance) ~= "function" then return false end
+    local inside, kind = IsInInstance()
+    if not (Open(inside) and Open(kind)) then return false end
+    return inside and kind == "pvp" and true or false
+end
+
 -- The buffs on a Buffs bar left off it now (by name, true each): those
--- ticked Hide with my pet while your pet is out, and those ticked Only in
--- instances while you're outside one. Then a word for why, kept as the bar
+-- ticked Hide with my pet while your pet is out, those ticked Only in
+-- instances while you're outside one, and those ticked Hide in BGs while
+-- you're in a battleground. Then a word for why, kept as the bar
 -- is laid out, so it's laid out again only when that changes (Bars.lua
 -- B:AwayChanged). The game is asked only while one is ticked.
 function F:Away(key)
@@ -123,7 +132,11 @@ function F:Away(key)
     if outside then
         for name in pairs(ns.OnlyInInstances(key)) do away[name] = true end
     end
-    return away, (pet and "pet" or "") .. (outside and " outside" or "")
+    local battle = ns.Ticked("hideInBattlegrounds", key) and self:Battleground()
+    if battle then
+        for name in pairs(ns.HideInBattlegrounds(key)) do away[name] = true end
+    end
+    return away, (pet and "pet" or "") .. (outside and " outside" or "") .. (battle and " bg" or "")
 end
 
 -- Every entry keeping a spot of its own, greyed while missing: with missing

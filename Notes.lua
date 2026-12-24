@@ -10,6 +10,18 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.14.4",
+        sections = {
+            { "Added", {
+                "Added Hide in BGs: Hide a buff while you're in a battleground.",
+                "Added Purge on target: An alert while your target has a buff you can purge.",
+            } },
+            { "Changed", {
+                "Changed the Buffs page search to find Boosted Disenchanting by name.",
+            } },
+        },
+    },
+    {
         version = "1.14.3",
         sections = {
             { "Added", {

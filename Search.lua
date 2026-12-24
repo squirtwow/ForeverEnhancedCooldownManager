@@ -193,6 +193,7 @@ Add({ "buff" }, "Only when missing", "missing only reminder absent not up @hide"
 Add({ "buff" }, "Hide with my pet", "pet pets demon minion summon @hide", Spell({ label = "Hide with my pet" }))
 Add({ "buff" }, "Only in instances", "instance instances dungeon raid battleground bg pvp inside @hide", Spell())
 Add({ "buff" }, "Show each proc", "each every copy copies twice both two double dual weapons crusader holy strength proc procs", Spell())
+Add({ "buff" }, "Hide in BGs", "battleground battlegrounds bg bgs pvp warsong arathi alterac hide find minerals herbs tracking @hide", Spell())
 Add({ "cd", "util", "debuff" }, "Count ticks", "ticks tick count counting dot dots hot hots number", Spell())
 Add(AURA, "Glow while active", "@glow active up running on proc procs", Spell())
 Add(AURA, "Glow size", "@glow @size active", Spell())
@@ -528,6 +529,7 @@ Add("procs", "Size", "size big small bigger smaller proc alert", { label = "Size
 Add("procs", "Glow", "glow proc edge gold off less none proc alert", { label = "Glow" })
 Add("procs", "Move the alerts", "move drag place where position proc alert", { label = "Show proc alerts" })
 Add("procs", "Your procs", "proc procs clearcasting overpower riposte shadow trance enrage", { label = "YOUR PROCS", covers = procNames })
+Add("procs", "Purge on target", "purge dispel magic devour steal stealable target enemy buff alert", { label = "YOUR PROCS" })
 
 -- Profiles, from your profile's name in the title bar.
 Add("profiles", "Profiles", "profile profiles switch change character characters alt alts", { panel = "profiles", label = "Profiles" })

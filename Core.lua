@@ -840,6 +840,8 @@ ns.SHARE_TICKS = {
     { field = "rangeOff", code = "R", kinds = { cd = true, util = true } }, -- Ignore range, one icon's
     -- (Glow when ready, since 1.14.2. A capital too.)
     { field = "glowReady", code = "G", kinds = { cd = true, util = true, debuff = true } }, -- Glow when ready
+    -- (Hide in BGs, since the update after 1.14.3. A capital too.)
+    { field = "hideInBattlegrounds", code = "B", kinds = { buff = true } }, -- Hide in BGs
 }
 
 -- Bars: each bar lists spells by name, so the highest known rank is
@@ -1317,7 +1319,7 @@ local function RenameSpells(profile)
     -- entry, Hide with my pet, Only in instances, Mine only, a talent rule).
     for _, field in ipairs({ "warnAt", "iconSize", "lastTrap", "auraSound", "endSound", "timeColours", "missingPicks", "glowMissing",
         "countTicks", "onlyWhenMissing", "glowActive", "handOthers", "dimUntilWarn", "hideWithPet", "onlyInInstances", "cooldownOnly",
-        "mineOnly", "castGlow", "talentRule", "everyCopy", "rangeOff", "glowReady" }) do
+        "mineOnly", "castGlow", "talentRule", "everyCopy", "rangeOff", "glowReady", "hideInBattlegrounds" }) do
         for _, set in pairs(type(profile[field]) == "table" and profile[field] or {}) do
             if type(set) == "table" then RenameSet(set) end
         end
@@ -1667,11 +1669,11 @@ local function Lists(profile)
     -- Only when missing, Others only, Hide with my pet, Only in instances
     -- and Mine only are a Buffs bar's alone.
     local buffsOnly = { onlyWhenMissing = true, handOthers = true, hideWithPet = true, onlyInInstances = true, mineOnly = true,
-        everyCopy = true }
+        everyCopy = true, hideInBattlegrounds = true }
     -- Ignore range on one icon is a Cooldowns or Utility bar's alone: names
     -- on its lists, as a cooldown bar's Count ticks are.
     for _, field in ipairs({ "missingPicks", "glowMissing", "countTicks", "onlyWhenMissing", "glowActive", "handOthers",
-        "dimUntilWarn", "hideWithPet", "onlyInInstances", "mineOnly", "everyCopy", "rangeOff", "glowReady" }) do
+        "dimUntilWarn", "hideWithPet", "onlyInInstances", "mineOnly", "everyCopy", "rangeOff", "glowReady", "hideInBattlegrounds" }) do
         if type(profile[field]) ~= "table" then profile[field] = {} end
         for key, set in pairs(profile[field]) do
             local cooldownBars = field == "rangeOff" -- (a Cooldowns or Utility bar's alone)
@@ -2297,6 +2299,13 @@ end
 
 function ns.OnlyInInstances(key)
     return Choices("onlyInInstances", key)
+end
+
+-- This character's buffs on a Buffs bar left off it in a battleground (Hide
+-- in BGs; a CurseForge player's idea, 24 Dec 2026: Find Minerals and Find
+-- Herbs). By name, true each.
+function ns.HideInBattlegrounds(key)
+    return Choices("hideInBattlegrounds", key)
 end
 
 -- This character's buffs on a Buffs bar ticked Show every copy (a player's
@@ -2987,7 +2996,7 @@ function ns.RemoveBar(key)
     end
     for _, field in ipairs({ "joins", "missingPicks", "glowMissing", "countTicks", "onlyWhenMissing", "glowActive", "handOthers", "warnAt",
         "iconSize", "dimUntilWarn", "lastTrap", "auraSound", "endSound", "hideWithPet", "onlyInInstances", "timeColours", "cooldownOnly",
-        "mineOnly", "castGlow", "talentRule", "everyCopy", "rangeOff", "glowReady" }) do
+        "mineOnly", "castGlow", "talentRule", "everyCopy", "rangeOff", "glowReady", "hideInBattlegrounds" }) do
         local sets = store[field]
         if type(sets) == "table" then sets[key] = nil end
     end
@@ -3254,7 +3263,7 @@ local function Duplicate(from)
     -- while your pet is out or show only in instances, and which buffs' sounds
     -- are Mine only, and which show every copy, and which ignore range.
     for _, field in ipairs({ "missingPicks", "glowMissing", "countTicks", "onlyWhenMissing", "glowActive", "handOthers",
-        "dimUntilWarn", "hideWithPet", "onlyInInstances", "mineOnly", "everyCopy", "rangeOff", "glowReady" }) do
+        "dimUntilWarn", "hideWithPet", "onlyInInstances", "mineOnly", "everyCopy", "rangeOff", "glowReady", "hideInBattlegrounds" }) do
         profile[field] = {}
         for key, set in pairs(type(from[field]) == "table" and from[field] or {}) do
             profile[field][key] = {}
