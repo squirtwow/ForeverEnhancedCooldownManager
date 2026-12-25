@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.14.5
+
+### Added
+- Added Watch: A Debuffs bar can show your debuffs on your focus instead of your target.
+
+### Fixed
+- Fixed proc alerts blocking mouse clicks where they show.
+
 ## 1.14.4
 
 ### Added

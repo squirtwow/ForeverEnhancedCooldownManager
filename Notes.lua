@@ -10,6 +10,17 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.14.5",
+        sections = {
+            { "Added", {
+                "Added Watch: A Debuffs bar can show your debuffs on your focus instead of your target.",
+            } },
+            { "Fixed", {
+                "Fixed proc alerts blocking mouse clicks where they show.",
+            } },
+        },
+    },
+    {
         version = "1.14.4",
         sections = {
             { "Added", {
