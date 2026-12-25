@@ -2579,6 +2579,16 @@ function ns.BuildBarPage(window, page, width)
         pills.label = text
         return pills
     end
+    -- Watch (a player's idea, 24 Dec 2026: Fear on his focus while he kills
+    -- his target): a Debuffs bar's own row under Light up for anyone's
+    -- debuffs, its spot set on refresh. Your target unless set; each bar its
+    -- own, so Debuffs 2 can watch your focus beside Debuffs on your target.
+    -- (Kept in options.ticks: the page's refresh is at its upvalue limit.)
+    options.ticks.watch = Pills("Watch", 0, -151, 120, { "target", "focus" }, { target = "Target", focus = "Focus" }, "watch", {
+        target = "This bar shows your debuffs on your target.",
+        focus = "This bar shows your debuffs on your focus instead of your target, like Fear on a second enemy."
+            .. " A change in a fight shows once it ends.",
+    })
     -- The same choice on both When ready and On cooldown: Hide leaves the bar
     -- with nothing showing, Dim every icon dimmed, so nothing stands out.
     -- Each one's note says so while the other is on it too.
@@ -3452,6 +3462,18 @@ function ns.BuildBarPage(window, page, width)
             anyone:ClearAllPoints()
             anyone:SetPoint("TOPLEFT", 0, anyAt)
         end
+        -- Watch: Target or Focus, its own row under that.
+        local watch = options.ticks.watch
+        watch:SetShown(kind == "debuff")
+        watch.label:SetShown(kind == "debuff")
+        watch:SetSelected(data.watch or "target")
+        if watch.placedAt ~= anyAt then
+            watch.placedAt = anyAt
+            watch:ClearAllPoints()
+            watch:SetPoint("TOPLEFT", 100, anyAt - 22)
+            watch.label:ClearAllPoints()
+            watch.label:SetPoint("TOPLEFT", 0, anyAt - 26)
+        end
         showNames:SetChecked(data.showNames)
         outOfCombat:SetSelected(data.outOfCombat)
         outOfCombat.hideWhen:Paint(key) -- (Hide when: lit while any is ticked)
@@ -3491,10 +3513,16 @@ function ns.BuildBarPage(window, page, width)
             editing.label:ClearAllPoints()
             editing.label:SetPoint("TOPLEFT", 320, swapAt - 26)
         end
-        -- (A Debuffs page is a row taller for Light up for anyone's debuffs.)
+        -- (A Debuffs page is two rows taller: Light up for anyone's debuffs,
+        -- then Watch, on the left; Swap with my form and Editing sit beside
+        -- them on the right, so they need no rows of their own there.)
         if aura then
-            options:SetHeight((counting and OPTIONS_TALL or OPTIONS) + (forms and 22 or 0) + (picking and 22 or 0)
-                + (kind == "debuff" and 22 or 0))
+            local base = counting and OPTIONS_TALL or OPTIONS
+            if kind == "debuff" then
+                options:SetHeight(base + 44)
+            else
+                options:SetHeight(base + (forms and 22 or 0) + (picking and 22 or 0))
+            end
         end
         -- Show only when I can't afford it: under Editing while that shows,
         -- the options a row taller then; in its spot otherwise.

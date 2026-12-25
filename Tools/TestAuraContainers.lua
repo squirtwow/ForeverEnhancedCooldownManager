@@ -7784,8 +7784,9 @@ end)()
     for line in ns.DebugReport():gmatch("[^\n]+") do
         if line:find("anyone's debuffs", 1, true) then said[#said + 1] = line:match("anyone's debuffs.*$") end
     end
-    Equal(table.concat(said, " | ") .. " | " .. #printed, "anyone's debuffs on | anyone's debuffs off | 0",
-        "/ccm debug says which Debuffs bars have it on: Debuffs on, Debuffs 2 off; no errors")
+    Equal(table.concat(said, " | ") .. " | " .. #printed,
+        "anyone's debuffs on, watching target | anyone's debuffs off, watching target | 0",
+        "/ccm debug says which Debuffs bars have it on: Debuffs on, Debuffs 2 off, and whose debuffs each watches; no errors")
     B:RemoveBar("debuff2")
     -- Should the game turn the anyone's set's edge slots down, its own words
     -- go in /ccm debug with the rest for a player's bug report, and the tick
@@ -7946,6 +7947,51 @@ end
     Equal(tostring(ns.ProfileLists().petBars) .. " " .. tostring(ns.PetBar("buff2")) .. " " .. tostring((B:SetPetBar("buff", true))),
         "nil false false", "removed: forgotten; the Buffs bar itself can't watch your pet")
     _G.UnitExists = exists
+end)()
+
+-- Watch (Llethander's idea, 24 Dec 2026): a Debuffs bar set to Focus has its
+-- container watch your focus, its greyed spots going by your focus; Debuffs
+-- stays on your target beside it; a change in a fight waits for it to end;
+-- any other value, or the setting on a Buffs bar, is never kept.
+;(function()
+    local ns = Load({ useBars = true, notesSeen = "dev", helpSeen = true })
+    local B, F = ns.Bars, ns.BuffBar
+    local exists, attack, foes = _G.UnitExists, _G.UnitCanAttack, { target = false, focus = true }
+    _G.UnitExists = function(unit)
+        if foes[unit] ~= nil then return foes[unit] end
+        return exists(unit)
+    end
+    _G.UnitCanAttack = function(_, unit)
+        if foes[unit] ~= nil then return foes[unit] end
+        return attack(_, unit)
+    end
+    B:AddBar("debuff")
+    B:SetAura("debuff2", "Fear", true)
+    local bar, main = B:Get("debuff2"), B:Get("debuff")
+    local before = S[bar.container].unit .. " " .. ns.BarData("debuff2").watch .. " " .. ns.AuraUnit("debuff2")
+    B:SetOption("debuff2", "watch", "focus")
+    Equal(before .. " | " .. S[bar.container].unit .. " " .. ns.AuraUnit("debuff2") .. " " .. bar.watching .. " "
+        .. S[main.container].unit .. " " .. ns.AuraUnit("debuff"),
+        "target target target | focus focus focus target target",
+        "set to Focus: Debuffs 2's container watches your focus, Debuffs stays on your target")
+    Equal(tostring(bar.enemy) .. " " .. tostring(main.enemy), "true false",
+        "the greyed spots go by your focus (an enemy here) on Debuffs 2, by your target (none) on Debuffs")
+    foes.focus = false
+    Fire("PLAYER_FOCUS_CHANGED")
+    Equal(tostring(bar.enemy), "false", "a new focus (none now): its greyed spots follow at once")
+    Fire("PLAYER_REGEN_DISABLED")
+    lockdown = true
+    B:SetOption("debuff2", "watch", "target")
+    Equal(S[bar.container].unit .. " " .. ns.AuraUnit("debuff2"), "focus target", "in a fight the container keeps watching your focus")
+    lockdown = false
+    Fire("PLAYER_REGEN_ENABLED")
+    Equal(S[bar.container].unit .. " " .. bar.watching, "target target", "the fight over: back on your target")
+    ns.BarData("debuff2").watch = "pet"
+    ns.BarData("buff").watch = "focus"
+    Equal(ns.BarData("debuff2").watch .. " " .. tostring(ns.BarData("buff").watch) .. " " .. ns.AuraUnit("buff"),
+        "target nil player", "only target or focus, and only on a Debuffs bar")
+    B:RemoveBar("debuff2")
+    _G.UnitExists, _G.UnitCanAttack = exists, attack
 end)()
 
 -- Icon details' Colours by time left and Decimals (Zalik's ask, 8 Dec 2026):

@@ -1779,6 +1779,10 @@ function H.Sane(ns, shared)
             if field == "anyCaster" and (type(v) ~= "boolean" or not key:find("^debuff")) then
                 return "anyone's debuffs on " .. key
             end
+            -- Watch: a Debuffs bar's, your target or your focus.
+            if field == "watch" and (not (v == "target" or v == "focus") or not key:find("^debuff")) then
+                return "watch on " .. key
+            end
             -- Hide when: its ticks true or false, the forms picked as their
             -- lists' numbers, and Any or All.
             if field:find("^hide") and field ~= "hidePet" and field ~= "hideOutside" then
@@ -1971,7 +1975,7 @@ do
     end
     Equal(table.concat(fields, ","), "size,heightPct,spacing,perRow,whenReady,onCooldown,dimUnusable,dimOpacity,outOfCombat,showMissing,"
         .. "onlyMissing,greyedNoTarget,showNames,showTimer,showAuras,showGCD,selfDebuffs,grow,wrap,point,x,y,tickAt,tickSize,tickColour,"
-        .. "tickFrom,tickEdge,tickCustom,glowProcs,onlyShort,keepColour,hidePet,hideOutside,missingColour,debuffKeys,anyCaster,closeGaps,"
+        .. "tickFrom,tickEdge,tickCustom,glowProcs,onlyShort,keepColour,hidePet,hideOutside,missingColour,debuffKeys,anyCaster,watch,closeGaps,"
         .. "hideMounted,hideTaxi,hideResting,hideForm,hideForms,hideNoTarget,hideNoEnemy,hideRange,hideMatch,"
         .. "mouseover,followCursor,followX,followY,focusPlate,focusSide,focusX,focusY,combatMode,ignoreRange",
         "each bar setting shared has its own check, and only those; Swap with my form isn't one (it's the profile's)")
@@ -3260,6 +3264,18 @@ do
     local extra = P.Read(P.Export())
     Equal(H.Sane(ns, extra) .. "|" .. extra.skipped .. " " .. tostring(extra.setup.bars.debuff2.anyCaster), "|0 true",
         "Debuffs 2 has its own, carried with the bar")
+    -- Watch (Llethander's idea): Debuffs 2 on your focus, out and back; a
+    -- Buffs bar's, or anything but target or focus, left out and counted.
+    B:SetOption("debuff2", "watch", "focus")
+    local watched = P.Read(P.Export())
+    Equal(H.Sane(ns, watched) .. "|" .. watched.skipped .. " " .. tostring(watched.setup.bars.debuff2.watch) .. " "
+        .. tostring(watched.setup.bars.debuff.watch), "|0 focus nil",
+        "Debuffs 2's Watch: Focus is carried; Debuffs on its default (your target) says nothing")
+    local wrong = P.Read(H.String({ a = "dev", l = Lists(), g = { s = {}, b = { buff = { watch = "focus" },
+        debuff = { watch = "pet" } }, l = {}, k = {} } }))
+    Equal(H.Sane(ns, wrong) .. "|" .. wrong.skipped .. " " .. tostring(wrong.setup.bars.debuff.watch), "|2 nil",
+        "on a Buffs bar, or not target or focus: left out, and counted")
+    B:SetOption("debuff2", "watch", "target")
     B:RemoveBar("debuff2")
     Equal(#printed, 0, "no errors")
 end

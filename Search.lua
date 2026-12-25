@@ -159,6 +159,7 @@ Add({ "buff" }, "Only in instances", "instance instances dungeon dungeons raid r
 Add(AURA, "In colour", "@colour missing not greyed")
 Add({ "debuff" }, "Show keybinds", "@keybind debuff icons")
 Add({ "debuff" }, "Light up for anyone's debuffs", "anyone anyones others other players raid group party any caster shared")
+Add({ "debuff" }, "Watch", "focus target watch fear sheep polymorph second enemy unit")
 Add(AURA, "Show your debuffs on you", "self me you my player harmful own debuffs on me")
 Add(ALL, "Out of combat", "@combat @hide fade faded invisible")
 Add(ALL, "Hide when", "hide hidden mounted mount flight path taxi resting rest inn city no target form stance stealth",

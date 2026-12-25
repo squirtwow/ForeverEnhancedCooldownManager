@@ -2039,8 +2039,8 @@ function B:Report(add, say)
                         or bar.anyMarks == false and "on, no edge slots" or "on"
                 end
                 add(("  missing greyed %s, keep greyed with no target %s, out of combat %s, greyed spots up %s,"
-                    .. " anyone's debuffs %s"):format(tostring(data.showMissing), tostring(data.greyedNoTarget),
-                    tostring(data.outOfCombat), tostring(bar.enemy), anyone))
+                    .. " anyone's debuffs %s, watching %s"):format(tostring(data.showMissing), tostring(data.greyedNoTarget),
+                    tostring(data.outOfCombat), tostring(bar.enemy), anyone, tostring(bar.watching)))
             end
         end
     end
@@ -4643,11 +4643,22 @@ local function OnEvent(_, event, arg, ...)
         -- A weapon enchant on or off, read on the next frame however many came.
         B.enchanting = true
     elseif event == "UNIT_FLAGS" then
-        -- Your target died (or came back): a Debuffs bar's Glow when
+        -- Your target or focus died (or came back): a Debuffs bar's Glow when
         -- missing goes out on a corpse. FECM's own frames only.
         for _, key in ipairs(ns.BAR_KEYS) do
             if ns.BAR_KIND[key] == "debuff" then ns.BuffBar:TargetGlow(bars[key]) end
         end
+    elseif event == "PLAYER_FOCUS_CHANGED" then
+        -- A new focus: each Debuffs bar watching it (Watch: Focus), as a new
+        -- target does for the rest.
+        local any = false
+        for _, key in ipairs(ns.BAR_KEYS) do
+            if ns.BAR_KIND[key] == "debuff" and ns.AuraUnit(key) == "focus" then
+                ns.BuffBar:UpdateTarget(bars[key])
+                any = true
+            end
+        end
+        if any then B:UpdateShown() end
     elseif FORM_EVENTS[event] then
         shifting = true
     elseif HIDE_EVENTS[event] then
@@ -4978,8 +4989,10 @@ local function Switch()
         -- A client without range events still checks range on a new target
         -- and as spells become usable or not.
         pcall(driver.RegisterEvent, driver, "SPELL_RANGE_CHECK_UPDATE")
-        -- Your target dying or coming back (the Debuffs bar's glow).
-        pcall(driver.RegisterUnitEvent, driver, "UNIT_FLAGS", "target")
+        -- Your target or focus dying or coming back (the Debuffs bar's
+        -- glow), and a new focus for a Debuffs bar watching it.
+        pcall(driver.RegisterUnitEvent, driver, "UNIT_FLAGS", "target", "focus")
+        pcall(driver.RegisterEvent, driver, "PLAYER_FOCUS_CHANGED")
         -- A weapon enchant going on or off (each event the game lacks is left out).
         pcall(driver.RegisterUnitEvent, driver, "UNIT_INVENTORY_CHANGED", "player")
         pcall(driver.RegisterEvent, driver, "WEAPON_ENCHANT_CHANGED")

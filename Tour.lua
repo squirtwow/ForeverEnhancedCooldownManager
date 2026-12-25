@@ -839,6 +839,17 @@ local NEWS = {
         target = function(w) return w.pages.procs.heading end,
         side = "below",
     },
+    -- The next update's (Llethander's idea, CurseForge, 24 Dec 2026).
+    {
+        version = "1.14.5",
+        page = "debuff",
+        bars = { debuff = true },
+        title = "Watch your focus",
+        text = "Set Watch to Focus to show your debuffs on your focus, like Fear on a second enemy."
+            .. " Use Debuffs 2 for it to keep this bar on your target.",
+        target = function(w) return w.pages.bar.optionsArea.ticks.watch end,
+        side = "below",
+    },
 }
 
 -- Steps only a page's own walkthrough shows (the ? in the title bar), for

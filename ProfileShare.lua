@@ -331,6 +331,7 @@ local BAR_CHECKS = {
     missingColour = Bool,
     debuffKeys = Bool,
     anyCaster = Bool,
+    watch = function(v) return v == "target" or v == "focus" end, -- (a Debuffs bar's Watch)
     closeGaps = Bool,
     -- Hide when's ticks, its forms picked as kept ("1,5": Core.lua
     -- ns.HideForms) and Any of these or All of these.
@@ -357,7 +358,7 @@ local BAR_DEFAULTS = { size = ns.BAR_LIMITS.size[3], heightPct = ns.BAR_LIMITS.h
     showAuras = false, showGCD = false, selfDebuffs = false, grow = "centre", wrap = "down",
     tickAt = "TOPLEFT", tickSize = ns.TICK_SIZE[3], tickColour = "white", tickFrom = 1, tickEdge = false, tickCustom = "",
     glowProcs = false, onlyShort = false, keepColour = false, hidePet = false, hideOutside = false,
-    missingColour = false, debuffKeys = false, anyCaster = false, closeGaps = false,
+    missingColour = false, debuffKeys = false, anyCaster = false, watch = "target", closeGaps = false,
     hideMounted = false, hideTaxi = false, hideResting = false, hideForm = false, hideNoTarget = false, hideNoEnemy = false, hideRange = false,
     hideForms = "", hideMatch = "any", mouseover = false, followCursor = false, followX = ns.FOLLOW_X[3], followY = ns.FOLLOW_Y[3],
     focusPlate = false, focusSide = "above", focusX = ns.FOCUS_OFFSET[3], focusY = ns.FOCUS_OFFSET[3], combatMode = "show",
@@ -375,7 +376,8 @@ local BAR_FITS = { glowProcs = function(key) return not ns.AURA_BARS[key] end,
     hideOutside = function(key) return ns.BAR_KIND[key] == "buff" end,
     missingColour = function(key) return ns.AURA_BARS[key] ~= nil end, -- (the Buffs bars' too since 24 Nov 2026)
     debuffKeys = function(key) return ns.BAR_KIND[key] == "debuff" end,
-    anyCaster = function(key) return ns.BAR_KIND[key] == "debuff" end }
+    anyCaster = function(key) return ns.BAR_KIND[key] == "debuff" end,
+    watch = function(key) return ns.BAR_KIND[key] == "debuff" end }
 -- Follow my cursor is a Buffs or Debuffs bar's; By my focus's nameplate a
 -- Cooldowns or Utility bar's.
 for _, field in ipairs({ "followCursor", "followX", "followY" }) do

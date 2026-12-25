@@ -12529,11 +12529,11 @@ end)()
         -- (The newest update's come last: 1.11.0's, or the next update's while
         -- they wait for their number.)
         if step.version == ns.UNRELEASED or step.version == "1.11.0" or step.version == "1.13.0" or step.version == "1.14.1"
-            or step.version == "1.14.2" or step.version == "1.14.4" then
+            or step.version == "1.14.2" or step.version == "1.14.4" or step.version == "1.14.5" then
             waiting[#waiting + 1] = step
         end
-        -- (1.14.4's are the newest: Hide in BGs, 24 Dec 2026; the next update's would follow.)
-        if step.version == ns.UNRELEASED or step.version == "1.14.4" then unreleased[#unreleased + 1] = step end
+        -- (1.14.5's are the newest: Watch your focus, 25 Dec 2026; the next update's would follow.)
+        if step.version == ns.UNRELEASED or step.version == "1.14.5" then unreleased[#unreleased + 1] = step end
         if step.version == "1.9.0" then latest[#latest + 1] = step end
         if step.version == "1.9.1" then nine[#nine + 1] = step end
         if step.version == "1.10.0" then newest[#newest + 1] = step end

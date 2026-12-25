@@ -930,7 +930,7 @@ ns.BAR_POINTS = POINTS -- for checking a shared profile's (ProfileShare.lua)
 ns.SHARE_BAR_FIELDS = { "size", "heightPct", "spacing", "perRow", "whenReady", "onCooldown", "dimUnusable", "dimOpacity", "outOfCombat",
     "showMissing", "onlyMissing", "greyedNoTarget", "showNames", "showTimer", "showAuras", "showGCD", "selfDebuffs", "grow", "wrap", "point",
     "x", "y", "tickAt", "tickSize", "tickColour", "tickFrom", "tickEdge", "tickCustom", "glowProcs", "onlyShort",
-    "keepColour", "hidePet", "hideOutside", "missingColour", "debuffKeys", "anyCaster", "closeGaps",
+    "keepColour", "hidePet", "hideOutside", "missingColour", "debuffKeys", "anyCaster", "watch", "closeGaps",
     "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideForms", "hideNoTarget", "hideNoEnemy", "hideRange", "hideMatch",
     "mouseover", "followCursor", "followX", "followY", "focusPlate", "focusSide", "focusX", "focusY", "combatMode", "ignoreRange" }
 -- Show in full on mouseover (BarExtras.lua): a bar faded or hidden out of
@@ -2846,10 +2846,16 @@ function ns.PetBar(key)
 end
 
 -- The unit an aura bar watches: its kind's (you for Buffs, your target for
--- Debuffs), or your pet for a Pet Buffs bar. Nil for a cooldown bar.
+-- Debuffs), your pet for a Pet Buffs bar, or your focus for a Debuffs bar
+-- set to Watch: Focus. Nil for a cooldown bar.
 function ns.AuraUnit(key)
     local aura = ns.AURA_BARS[key]
     if not aura then return nil end
+    if ns.BAR_KIND[key] == "debuff" then
+        local saved = db and type(db.bars) == "table" and db.bars[key]
+        if type(saved) == "table" and rawget(saved, "watch") == "focus" then return "focus" end
+        return aura.unit
+    end
     return ns.PetBar(key) and "pet" or aura.unit
 end
 
@@ -4466,6 +4472,10 @@ function ns.BarData(key)
     -- A Debuffs bar only (a player's idea): its icons light up for their
     -- debuffs whoever cast them, not only you. Off unless ticked.
     bar.anyCaster = kind == "debuff" and bar.anyCaster == true
+    -- Watch (a player's idea, 24 Dec 2026: Fear on his focus while he kills
+    -- his target): a Debuffs bar watches your target or your focus. Your
+    -- target unless set (ns.AuraUnit); none on any other bar.
+    if kind == "debuff" then bar.watch = bar.watch == "focus" and "focus" or "target" else bar.watch = nil end
     -- A Buffs bar only (a player's idea): the bar gone while your pet is
     -- out, or while you're outside a dungeon, raid or battleground, each
     -- off unless ticked (Bars.lua UpdateShown).

@@ -1485,12 +1485,20 @@ end
 -- (not with nothing targeted, a friend or a corpse, kept greyed or not).
 -- A secret answer counts as yes. Only FECM's own frames change, so any time
 -- (your target dying: UNIT_FLAGS, Bars.lua).
+-- The unit a Debuffs bar's container watches now: your target, or your
+-- focus with Watch: Focus (a change in a fight waits for it to end, F:Apply,
+-- so its greyed spots go by the container's, not the setting's).
+function F:WatchedUnit(bar)
+    return bar.watching or ns.AuraUnit(bar.key) or "target"
+end
+
 function F:TargetGlow(bar)
     if not (bar and bar.holders) then return end
-    local living = UnitExists("target") and UnitCanAttack("player", "target")
+    local unit = self:WatchedUnit(bar)
+    local living = UnitExists(unit) and UnitCanAttack("player", unit)
     if not Open(living) then living = true end
     if living and UnitIsDeadOrGhost then
-        local dead = UnitIsDeadOrGhost("target")
+        local dead = UnitIsDeadOrGhost(unit)
         if Open(dead) and dead then living = false end
     end
     for _, holder in ipairs(bar.holders) do
@@ -1506,7 +1514,8 @@ end
 -- rings and the whole-bar box follow.)
 function F:UpdateTarget(bar)
     if not (bar and bar.holders and ns.AURA_BARS[bar.key].unit == "target") then return end
-    local hostile = UnitExists("target") and UnitCanAttack("player", "target")
+    local unit = self:WatchedUnit(bar)
+    local hostile = UnitExists(unit) and UnitCanAttack("player", unit)
     if not Open(hostile) then hostile = true end
     -- Kept greyed: no target, a friendly or a dead one leave them up too.
     if self:KeepGreyed(bar.data) then hostile = true end
@@ -1668,12 +1677,13 @@ function F:Lit(bar)
     if self:SelfOn(bar) then return true end
     if (bar.count or 0) == 0 then return false end
     local data, unit = bar.data, ns.AuraUnit(bar.key)
-    if unit == "target" then
+    if ns.BAR_KIND[bar.key] == "debuff" then
+        unit = self:WatchedUnit(bar)
         if self:KeepGreyed(data) then return true end
-        local there = UnitExists("target")
+        local there = UnitExists(unit)
         if not Open(there) then return true end
         if there and self:Anyone(bar.key, data) then return true end
-        local hostile = there and UnitCanAttack("player", "target")
+        local hostile = there and UnitCanAttack("player", unit)
         if not Open(hostile) then return true end
         return hostile and true or false
     end
@@ -2213,7 +2223,7 @@ function F:ApplySelf(bar, packed, spacing, scale, tall)
     -- (The bar's own container watches you, or your pet on a Pet Buffs bar,
     -- where your debuffs on you never go: that container isn't yours.)
     local unit = ns.AuraUnit(bar.key)
-    local own = unit ~= "target"
+    local own = ns.BAR_KIND[bar.key] ~= "debuff"
     local on = packed and bar.data.selfDebuffs == true and unit ~= "pet"
     -- After the last entry, or before the first when the bar grows left (on
     -- the Debuffs bar the group is alone in its container, so it's moot).
@@ -2484,13 +2494,15 @@ function F:Apply(bar)
     end
     bar.pending = nil
     local data = bar.data
-    -- An extra Buffs bar set to watch your pet, or back to you (Pet Buffs):
-    -- its container follows, out of a fight.
+    -- An extra Buffs bar set to watch your pet, or back to you (Pet Buffs),
+    -- or a Debuffs bar set to your focus or your target (Watch): its
+    -- container follows, out of a fight, and its greyed spots with it.
     local unit = ns.AuraUnit(bar.key)
     if unit and bar.watching ~= unit then
         bar.watching = unit
         pcall(container.SetUnit, container, unit)
         for _, copies in pairs(bar.copies or {}) do pcall(copies.SetUnit, copies, unit) end
+        self:UpdateTarget(bar)
     end
     -- (An extra bar you don't have now: everything off, your debuffs on you too.)
     local on = ns.Bars:Enabled() and ns.HasBar(bar.key)

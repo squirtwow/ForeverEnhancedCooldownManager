@@ -3096,8 +3096,8 @@ end
         buff = BAR .. ", GLOW WHEN MISSING, ONLY WHEN MISSING, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MORE HIDE WHEN,"
             .. " SHOW EACH PROC, TALENT, HIDE IN BGS, MISSING ONES GREYED, ONLY MISSING ONES, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU"
             .. " | 15 | buff true", -- (Hide in BGs, the next update's, 24 Dec 2026)
-        debuff = BAR .. ", COUNT TICKS, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MORE HIDE WHEN, TALENT, MISSING ONES GREYED,"
-            .. " JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 11 | debuff true",
+        debuff = BAR .. ", COUNT TICKS, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MORE HIDE WHEN, TALENT, WATCH YOUR FOCUS,"
+            .. " MISSING ONES GREYED, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 12 | debuff true", -- (Watch, the next update's, 25 Dec 2026)
         look = "THE LOOK, KEYBINDS ON ICONS, FONT AND BAR TEXTURE, READY GLOW, COLOUR SWATCH, ICON DETAILS, BLOCK DESIGN,"
             .. " COLOUR FADE, VERTICAL POWER BAR, HIGHLIGHT POWER, COUNTDOWN COLOURS | 11 | look true",
         layout = "LAYOUTS, LIVE PREVIEW, ALL BARS, GROW ARROWS, MY LAYOUTS | 5 | layout true",
@@ -3296,8 +3296,9 @@ end)()
         "on the Look page, 1.9.0's steps each outline their own part, the box hung from it, inside the page and clear of it")
     w:Select("debuff")
     help:Click()
-    -- Past Add spells, This bar's options, 1.8.1's Count ticks, 1.10.0's two, 1.11.0's Hide when, More Hide when and 1.14.1's Talent.
-    for _ = 1, 8 do box.next:Click() end
+    -- Past Add spells, This bar's options, 1.8.1's Count ticks, 1.10.0's two, 1.11.0's Hide when, More Hide when, 1.14.1's Talent
+    -- and the next update's Watch your focus.
+    for _ = 1, 9 do box.next:Click() end
     Equal(S[box.text].text, "Ticked, each debuff keeps its spot, greyed while it's missing from your target."
         .. " Unticked, only the ones up show, in one row.", "the Debuffs bar's: from your target")
     -- Its own Your debuffs on you, at the end of the bar.
