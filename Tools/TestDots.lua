@@ -4095,5 +4095,26 @@ end)()
         "the loop follows the addon's own frame, sized 1.4 times the alert")
 end)()
 
+-- The alerts' row takes no clicks (furiant, CurseForge, 25 Dec 2026): the
+-- game turns the mouse on as a frame gets mouse handlers, so the row ate
+-- clicks with nothing showing. Off after every update, on only while moving.
+;(function()
+    local ns = Fresh()
+    local P = ns.ProcAlerts
+    _G.UnitClass = function() return "Warrior", "WARRIOR" end
+    ns.Set("procAlerts", true)
+    ns.ProcPicks().Overpower = true
+    P:Apply()
+    local holder = _G.FECMProcAlerts
+    holder:EnableMouse(true) -- as the game does for its handlers
+    P:Apply()
+    local idle = tostring(Last(holder, "EnableMouse"))
+    P:Move(true)
+    local moving = tostring(Last(holder, "EnableMouse"))
+    P:Move(false)
+    Equal(idle .. " " .. moving .. " " .. tostring(Last(holder, "EnableMouse")), "false true false",
+        "the alerts' row takes clicks only while you move it")
+end)()
+
 Equal(SecretMisuse[1], nil, "no secret misused anywhere")
 io.write("DoTs checks passed: " .. checks .. " assertions.\n")

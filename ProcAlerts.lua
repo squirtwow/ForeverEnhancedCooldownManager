@@ -165,6 +165,9 @@ local function Holder()
     holder:SetScript("OnMouseUp", function(self, button)
         if self.moving and button == "RightButton" then P:Move(false) end
     end)
+    -- Off again after the handlers: the game turns the mouse on as a frame
+    -- gets them, and the row then ate clicks with nothing showing (furiant, 25 Dec).
+    holder:EnableMouse(false)
     holder.anchors, holder.previews, holder.reactives = {}, {}, {}
     return holder
 end
@@ -408,6 +411,7 @@ function P:Apply()
     local count = #ticked
     frame:SetSize(math.max(size, count * size + (count - 1) * GAP), size)
     frame:SetShown(on or frame.moving == true)
+    frame:EnableMouse(frame.moving == true) -- clicks only while you move it
     local auras, reactives, purge = {}, {}, nil
     for i, proc in ipairs(ticked) do
         local x = (i - (count + 1) / 2) * (size + GAP)
