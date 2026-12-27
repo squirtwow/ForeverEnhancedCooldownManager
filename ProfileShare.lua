@@ -375,7 +375,7 @@ local BAR_FITS = { glowProcs = function(key) return not ns.AURA_BARS[key] end,
     hidePet = function(key) return ns.BAR_KIND[key] == "buff" end,
     hideOutside = function(key) return ns.BAR_KIND[key] == "buff" end,
     missingColour = function(key) return ns.AURA_BARS[key] ~= nil end, -- (the Buffs bars' too since 24 Nov 2026)
-    debuffKeys = function(key) return ns.BAR_KIND[key] == "debuff" end,
+    debuffKeys = function(key) return ns.BAR_KIND[key] == "debuff" or ns.BAR_KIND[key] == "buff" end, -- (the Buffs bars' too since 1.14.6)
     anyCaster = function(key) return ns.BAR_KIND[key] == "debuff" end,
     watch = function(key) return ns.BAR_KIND[key] == "debuff" end }
 -- Follow my cursor is a Buffs or Debuffs bar's; By my focus's nameplate a
@@ -575,15 +575,21 @@ local NEW_COOLDOWN = { "tickAt", "tickSize", "tickColour", "tickFrom", "tickEdge
 local VERTICAL_AFTER = "1.10.23"
 local VERTICAL_LOOK = { "prdComboColumn", "prdComboSide", "prdVertSide", "prdVertWidth", "prdVertHeight", "prdHideFlat" }
 local HIDE_BAR = { "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideForms", "hideNoTarget", "hideNoEnemy", "hideRange", "hideMatch" }
+local BUFF_KEYS_AFTER = "1.14.5"
 local function Kept(version)
-    if ns.CompareVersions(version, VERTICAL_AFTER) == 1 then return nil end
-    -- A string after 1.10.23 carries everything; up to it, the vertical
-    -- bars' look and every bar's Hide when are left as they are, up to
-    -- 1.10.20 a Buffs bar's In colour too, and up to 1.10.18 the rest too.
+    if ns.CompareVersions(version, BUFF_KEYS_AFTER) == 1 then return nil end
+    -- A string after 1.14.5 carries everything; up to it, a Buffs bar's
+    -- Show keybinds is left as it is, up to 1.10.23 the vertical bars' look
+    -- and every bar's Hide when too, up to 1.10.20 a Buffs bar's In colour
+    -- too, and up to 1.10.18 the rest too.
     local keep = { look = {}, bars = {} }
-    for _, key in ipairs(VERTICAL_LOOK) do keep.look[key] = true end
     for _, key in ipairs(ns.ALL_BAR_KEYS) do
         keep.bars[key] = {}
+        if ns.BAR_KIND[key] == "buff" then keep.bars[key].debuffKeys = true end
+    end
+    if ns.CompareVersions(version, VERTICAL_AFTER) == 1 then return keep end
+    for _, key in ipairs(VERTICAL_LOOK) do keep.look[key] = true end
+    for _, key in ipairs(ns.ALL_BAR_KEYS) do
         for _, field in ipairs(HIDE_BAR) do keep.bars[key][field] = true end
     end
     if ns.CompareVersions(version, BUFF_COLOUR_AFTER) == 1 then return keep end

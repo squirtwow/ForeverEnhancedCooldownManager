@@ -873,6 +873,10 @@ local function Environment(keepCVars)
                 for _, method in ipairs({ "SetIcon", "SetDurationCooldown", "SetApplicationCount" }) do
                     rawset(button, method, function(_, object) supplied[method] = object end)
                 end
+                -- Like the game: a texture it paints in the aura's dispel type colour.
+                rawset(button, "AddDispelTypeTexture", function(_, object, options)
+                    supplied.AddDispelTypeTexture, supplied.dispelOptions = object, options
+                end)
                 rawset(button, "SetDurationText", function(_, object, options)
                     supplied.SetDurationText, supplied.durationTextOptions = object, options
                 end)
@@ -2750,7 +2754,7 @@ end)()
 B:SetOption("debuff", "showMissing", false)
 -- Show keybinds (a player's idea, the Debuffs bar's own): the key that casts
 -- each debuff on its icon, packed or in a fixed spot, with the Look page's
--- keybinds on; off unless ticked, set out of a fight only, never on the Buffs bar.
+-- keybinds on; off unless ticked, set out of a fight only; on a Buffs bar too.
 ;(function()
     local parts
     for _, p in ipairs(debuffs.groupParts) do if p.index == 1 then parts = p end end
@@ -2796,10 +2800,26 @@ B:SetOption("debuff", "showMissing", false)
     lockdown = false
     Fire("PLAYER_REGEN_ENABLED")
     Equal(tostring(S[text].shown), "false", "unticked once the fight ends")
-    ns.BarData("buff").debuffKeys = true
+    -- On a Buffs bar too (a player's idea, 26 Dec 2026): Thorns's key on its
+    -- icon (first on the bar), ticked only.
+    B:SetAura("buff", "Thorns", true)
+    local buffBar = B:Get("buff")
+    local buffParts
+    for _, p in ipairs(buffBar.groupParts) do if p.index == 1 and p.keyText then buffParts = p end end
+    actionSlots[2], keyOf.ACTIONBUTTON2 = { "spell", 782 }, "2"
+    ns.Keybinds:Update()
+    local before = buffParts and tostring(S[buffParts.keyText].shown) or "no key text"
+    B:SetOption("buff", "debuffKeys", true)
+    Equal(before .. " " .. (buffParts and Shows(buffParts.keyText) or "no key text"), "false true 2",
+        "a Buffs bar: off unless ticked, then Thorns's icon shows the key that casts it")
+    B:SetOption("buff", "debuffKeys", false)
+    Equal(buffParts and tostring(S[buffParts.keyText].shown) or "no key text", "false", "and unticked, none")
+    actionSlots[2], keyOf.ACTIONBUTTON2 = nil, nil
+    B:SetAura("buff", "Thorns", false)
+    ns.BarData("cd").debuffKeys = true
     ns.BarData("debuff").debuffKeys = "yes"
-    Equal(tostring(ns.BarData("buff").debuffKeys) .. " " .. tostring(ns.BarData("debuff").debuffKeys), "false false",
-        "show keybinds: only the Debuffs bar's, and only true or false")
+    Equal(tostring(ns.BarData("cd").debuffKeys) .. " " .. tostring(ns.BarData("debuff").debuffKeys), "false false",
+        "show keybinds: only the Buffs and Debuffs bars', and only true or false")
     ns.Set("keybinds", false)
     actionSlots[1], keyOf.ACTIONBUTTON1 = nil, nil
     ns.Keybinds:Update()
@@ -10262,7 +10282,7 @@ do
     Hover(sound.next, "OnLeave")
     sound.back:Click()
     sound.back:Click()
-    Equal(ns.Get("castTickSound"), "anvil", "back from None goes round to the last")
+    Equal(ns.Get("castTickSound"), "wolfHowl", "back from None goes round to the very last sound (the arrows step through every sound)")
     sound.next:Click()
     Equal(ns.Get("castTickSound"), "none", "and on again to None, off")
     _G.PlaySound, ns.Pulse = savedPlay, savedPulse
@@ -12529,11 +12549,11 @@ end)()
         -- (The newest update's come last: 1.11.0's, or the next update's while
         -- they wait for their number.)
         if step.version == ns.UNRELEASED or step.version == "1.11.0" or step.version == "1.13.0" or step.version == "1.14.1"
-            or step.version == "1.14.2" or step.version == "1.14.4" or step.version == "1.14.5" then
+            or step.version == "1.14.2" or step.version == "1.14.4" or step.version == "1.14.5" or step.version == "1.14.6" then
             waiting[#waiting + 1] = step
         end
-        -- (1.14.5's are the newest: Watch your focus, 25 Dec 2026; the next update's would follow.)
-        if step.version == ns.UNRELEASED or step.version == "1.14.5" then unreleased[#unreleased + 1] = step end
+        -- (1.14.6's are the newest: Keybinds on buffs, 26 Dec 2026; the next update's would follow.)
+        if step.version == ns.UNRELEASED or step.version == "1.14.6" then unreleased[#unreleased + 1] = step end
         if step.version == "1.9.0" then latest[#latest + 1] = step end
         if step.version == "1.9.1" then nine[#nine + 1] = step end
         if step.version == "1.10.0" then newest[#newest + 1] = step end

@@ -879,6 +879,10 @@ local function Environment(keepCVars)
                 for _, method in ipairs({ "SetIcon", "SetDurationCooldown", "SetApplicationCount" }) do
                     rawset(button, method, function(_, object) supplied[method] = object end)
                 end
+                -- Like the game: a texture it paints in the aura's dispel type colour.
+                rawset(button, "AddDispelTypeTexture", function(_, object, options)
+                    supplied.AddDispelTypeTexture, supplied.dispelOptions = object, options
+                end)
                 rawset(button, "SetDurationText", function(_, object, options)
                     supplied.SetDurationText, supplied.durationTextOptions = object, options
                 end)
@@ -1934,6 +1938,10 @@ for _, key in ipairs({ "dots", "dotBand", "dotLine", "dotSkull", "dotList", "dot
 end
 -- Proc alerts (ProcAlerts.lua, 23 Dec 2026) stay yours too.
 for _, key in ipairs({ "procAlerts", "procAlertSize", "procAlertSound", "procAlertGlow" }) do
+    H.NOT_SHARED[#H.NOT_SHARED + 1] = key
+end
+-- So does the Shield arc (ShieldArc.lua, 28 Dec 2026).
+for _, key in ipairs({ "shieldArc", "shieldArcStyle", "shieldArcColour", "shieldArcFull", "shieldArcAmount", "shieldArcSize", "shieldArcShadowform", "shieldArcGhost" }) do
     H.NOT_SHARED[#H.NOT_SHARED + 1] = key
 end
 -- Every part a string can switch on, in order, with its letter.

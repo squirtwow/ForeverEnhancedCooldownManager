@@ -256,8 +256,12 @@ end
 -- the icon (Look), but the icons are the game's: set out of a fight only, so
 -- in one it waits for the fight's end. Each icon is set again only when what
 -- it shows changes, and never touched while it has never shown a key.
+-- On a Buffs bar too (a player's idea, 26 Dec 2026): the key that casts
+-- each buff, as Frost Armor or a weapon imbue; one cast on you by someone
+-- else has none, so shows nothing. The setting keeps its first name.
 function F:Keys(bar)
-    if not (bar and bar.container) or ns.BAR_KIND[bar.key] ~= "debuff" then return end
+    local kind = bar and ns.BAR_KIND[bar.key]
+    if not (bar and bar.container) or (kind ~= "debuff" and kind ~= "buff") then return end
     if InCombatLockdown() then
         local later = F.keysLater
         if not later then
@@ -752,11 +756,10 @@ local function Look(button, size, showTimer, decorate, counts, look, active, hig
     -- now, as the container's icons only take art as they're made (Fit draws it).
     local parts = { cooldown = cooldown, count = count, box = top, buff = buff == true,
         shape = Style:ShapeKit(button, icon, { cooldown }, true) }
-    if counts then
-        parts.ticks = TickCount(button, top)
-        -- Show keybinds (F:Keys): made now, hidden until it has a key.
-        parts.keyText = Style:KeyText(top)
-    end
+    if counts then parts.ticks = TickCount(button, top) end
+    -- Show keybinds (F:Keys, a Debuffs or Buffs bar's): made now, hidden
+    -- until it has a key.
+    if counts or buff then parts.keyText = Style:KeyText(top) end
     if active then parts.active = ActiveGlow(button, top) end
     -- A Buffs bar's icon: a holder of the addon's own for its glows on your
     -- action bars (F:CastGlows), made now with the rest.

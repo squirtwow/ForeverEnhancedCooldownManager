@@ -10,6 +10,20 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.14.6",
+        sections = {
+            { "Added", {
+                "Added Shield arc for priests and mages: A look by your character shows how much of your shield is left, with 19 looks to pick from.",
+                "Added Debuffs on you: An alert while you have a magic, curse, disease or poison debuff.",
+                "Added 52 more sounds, in groups.",
+                "Added Show keybinds to Buffs bars.",
+            } },
+            { "Fixed", {
+                "Fixed buff and debuff times not showing on Cooldowns and Utility bars after changing form in combat. Thanks to NoNamePaul94 for the fix.",
+            } },
+        },
+    },
+    {
         version = "1.14.5",
         sections = {
             { "Added", {

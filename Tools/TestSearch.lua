@@ -879,6 +879,10 @@ local function Environment(keepCVars)
                 for _, method in ipairs({ "SetIcon", "SetDurationCooldown", "SetApplicationCount" }) do
                     rawset(button, method, function(_, object) supplied[method] = object end)
                 end
+                -- Like the game: a texture it paints in the aura's dispel type colour.
+                rawset(button, "AddDispelTypeTexture", function(_, object, options)
+                    supplied.AddDispelTypeTexture, supplied.dispelOptions = object, options
+                end)
                 rawset(button, "SetDurationText", function(_, object, options)
                     supplied.SetDurationText, supplied.durationTextOptions = object, options
                 end)
@@ -1309,7 +1313,7 @@ end
 local FILES = { "Core.lua", "SquirtVersions.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "RaidTimers.lua", "Ranks.lua", "Forms.lua", "Spells.lua",
     "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "BarExtras.lua", "Pulse.lua", "Fill.lua", "FillBars.lua", "Totems.lua", "Dots.lua", "DotsBand.lua",
     "Layout.lua", "Snap.lua", "Theme.lua", "BarPage.lua", "LayoutPage.lua", "CastBarPage.lua", "RaidTimersPage.lua", "PulsePage.lua", "TotemsPage.lua",
-    "FillPage.lua", "DotsPage.lua", "AnnouncePage.lua", "ProcAlerts.lua", "ProcAlertsPage.lua", "ComboSetUp.lua", "ProfileShare.lua", "ProfileMenu.lua", "Search.lua", "Window.lua",
+    "FillPage.lua", "DotsPage.lua", "AnnouncePage.lua", "ProcAlerts.lua", "ShieldArc.lua", "ProcAlertsPage.lua", "ComboSetUp.lua", "ProfileShare.lua", "ProfileMenu.lua", "Search.lua", "Window.lua",
     "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
 -- A fresh game, logged in, a druid unless a shaman (with the Totems page),
 -- with spells on each bar, and the window open on Cooldowns.

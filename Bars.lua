@@ -2138,7 +2138,7 @@ function B:AuraKeys()
         local ok, err = pcall(ns.BuffBar.Keys, ns.BuffBar, bar)
         if not ok and not B.lastError then
             B.lastError = tostring(err)
-            print("|cffffd100" .. ns.TITLE .. ":|r a debuff icon's keybind couldn't update. Please report this: " .. B.lastError)
+            print("|cffffd100" .. ns.TITLE .. ":|r a buff or debuff icon's keybind couldn't update. Please report this: " .. B.lastError)
         end
     end
 end

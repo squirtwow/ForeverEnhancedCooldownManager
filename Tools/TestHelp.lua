@@ -879,6 +879,10 @@ local function Environment(keepCVars)
                 for _, method in ipairs({ "SetIcon", "SetDurationCooldown", "SetApplicationCount" }) do
                     rawset(button, method, function(_, object) supplied[method] = object end)
                 end
+                -- Like the game: a texture it paints in the aura's dispel type colour.
+                rawset(button, "AddDispelTypeTexture", function(_, object, options)
+                    supplied.AddDispelTypeTexture, supplied.dispelOptions = object, options
+                end)
                 rawset(button, "SetDurationText", function(_, object, options)
                     supplied.SetDurationText, supplied.durationTextOptions = object, options
                 end)
@@ -1311,7 +1315,7 @@ end
 local FILES = { "Core.lua", "SquirtVersions.lua", "Style.lua", "Skin.lua", "Resource.lua", "CastBar.lua", "RaidTimers.lua", "Ranks.lua", "Forms.lua", "Spells.lua",
     "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "BarExtras.lua", "Pulse.lua", "Fill.lua", "FillBars.lua", "Dots.lua", "DotsBand.lua",
     "Layout.lua", "Theme.lua", "BarPage.lua",
-    "LayoutPage.lua", "CastBarPage.lua", "RaidTimersPage.lua", "PulsePage.lua", "FillPage.lua", "DotsPage.lua", "AnnouncePage.lua", "ProcAlerts.lua", "ProcAlertsPage.lua", "ComboSetUp.lua", "ProfileShare.lua", "ProfileMenu.lua", "Search.lua", "Window.lua",
+    "LayoutPage.lua", "CastBarPage.lua", "RaidTimersPage.lua", "PulsePage.lua", "FillPage.lua", "DotsPage.lua", "AnnouncePage.lua", "ProcAlerts.lua", "ShieldArc.lua", "ProcAlertsPage.lua", "ComboSetUp.lua", "ProfileShare.lua", "ProfileMenu.lua", "Search.lua", "Window.lua",
     "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
 -- A fresh game, logged in with these saved settings (nil: a first install).
 local function Start(saved)
@@ -5169,9 +5173,13 @@ end)()
     pick.back:Click()
     local wrapped = tostring(B:AuraSound("buff", "Thorns")) .. " " .. S[pick.name].text
     pick.play:Click()
-    Equal(soundTicked .. " | " .. stepped .. " | " .. wrapped .. " | " .. table.concat(heard, ","), "chime true Chime 1 316447 SFX | The sound"
-        .. " it plays. The arrows play each one, and clicking the name plays it again. | bell Bell | anvil Anvil | 316447 SFX,316493 SFX,316447 SFX,316528 SFX,316528 SFX",
-        "ticked: Chime kept and played once; > Bell, played; < twice, Chime then round to Anvil (never None); its name plays it again")
+    local menu = _G.ForeverEnhancedCooldownManagerSoundMenu
+    local opened = tostring(menu and menu:IsShown())
+    pick.play:Click()
+    Equal(soundTicked .. " | " .. stepped .. " | " .. wrapped .. " | " .. table.concat(heard, ",") .. " | " .. opened .. " " .. tostring(menu:IsShown()),
+        "chime true Chime 1 316447 SFX | The sound it plays. The arrows play each sound in turn, and clicking the name shows them all in groups."
+        .. " | bell Bell | wolfHowl Wolf howl | 316447 SFX,316493 SFX,316447 SFX,316766 SFX | true false",
+        "ticked: Chime kept and played once; > Bell, played; < twice, Chime then round to the very last sound, Wolf howl (never None); its name opens every group, and again closes them")
     Check(panel, "Buffs, Play a sound ticked")
     -- Mine only (Oleg's ask, Squirt's yes, 27 Nov 2026) beside the sound in
     -- its row: on a Buffs bar, off by default, usable once Play a sound is
@@ -5210,7 +5218,7 @@ end)()
     _G.C_UnitAuras.AddAuraSound = add
     w:Refresh()
     _G.PlaySound = playSound
-    Equal(plain .. " | " .. soundOff .. " | " .. without, "4 | nil 5 nil Chime 0.45 | false false", "every hover plain and within two lines;"
+    Equal(plain .. " | " .. soundOff .. " | " .. without, "4 | nil 4 nil Chime 0.45 | false false", "every hover plain and within two lines;"
         .. " unticked: none kept, nothing played, Chime greyed again; a game without aura sounds: no row")
     -- Sound when the buff ends (a player's idea, for a Paladin's seal;
     -- Squirt's yes, 6 Dec 2026): its own row right under Play a sound, off,
@@ -5238,6 +5246,7 @@ end)()
         played = {}
         endPick.next:Click()
         local stepped = tostring(B:EndSound("buff", "Thorns")) .. " " .. S[endPick.name].text
+        endPick.play:Click() -- (opens every group: no sound)
         endPick.play:Click()
         panel.mine:Click()
         local mineNote = Note(ends)
@@ -5250,7 +5259,7 @@ end)()
         Equal(table.concat({ shown, idle, ticked, stepped, table.concat(played, ","), mineNote, tostring(plainNotes) }, " || "),
             "true Sound when the buff ends false true false Chime 16," .. (soundY - 24) .. " 236," .. (soundY - 22) .. " true nil | Plays a"
             .. " sound when this buff ends on you, in combat too. Another player's copy also sets it off. | Tick Sound when the buff ends first, then pick its sound here. || 0 nil || chime chime nil false true 1 true "
-            .. ns.Pulse.SOUNDS.chime .. " || bell Bell || " .. ns.Pulse.SOUNDS.bell .. "," .. ns.Pulse.SOUNDS.bell .. " || Plays a sound when"
+            .. ns.Pulse.SOUNDS.chime .. " || bell Bell || " .. ns.Pulse.SOUNDS.bell .. " || Plays a sound when"
             .. " your own buff ends. With Mine only ticked, out of combat only. || 5",
             "Sound when the buff ends: its own row under Play a sound, off, its sound greyed saying so, arrows idle; ticked alone: Chime"
             .. " kept and played, Play a sound still off, Mine only usable; > Bell, played, its name again; Mine only in its hover;"
@@ -7348,6 +7357,149 @@ end)()
         end
     end
     _G.UnitClass, _G.GetTotemInfo = druid, totemInfo
+    Equal(#printed, 0, "no errors")
+end)()
+
+-- Shield arc on the Proc alerts page (Squirt's idea, 28 Dec 2026) -----------------------------------
+-- Priests and mages only: its heading under Debuffs on you, every control
+-- clear of the rest on a mage's page (the most procs) and a priest's, none
+-- for a druid. Off until ticked; ticked, the curve gets the shield as the
+-- game gives it, full at the best shield's amount read from its spell, the
+-- amount beside it and blank at 0; each look lays its own curves.
+;(function()
+    local druid, known, absorbs, util = _G.UnitClass, _G.IsPlayerSpell, _G.UnitGetTotalAbsorbs, _G.C_StringUtil
+    local shield = 300
+    -- (Each set after Start, which sets the game up afresh.)
+    local function Game()
+        _G.UnitGetTotalAbsorbs = function(unit) assert(unit == "player"); return shield end
+        _G.C_StringUtil = { TruncateWhenZero = function(v) local n = math.floor(v) return n == 0 and "" or tostring(n) end }
+        _G.IsPlayerSpell = function(id) return id == 10901 or id == 13033 or id == 10193 end
+        SpellText[10901] = "Draws on the soul of the party member to shield them, absorbing 942 damage.  Lasts 30 sec."
+        SpellText[13033] = "Shield yourself, absorbing 818 damage and increasing your Frost damage by 10% for 1 min."
+        SpellText[10193] = "Absorbs 1080 physical damage, draining mana instead.  Drains 2 mana per damage absorbed.  Lasts 1 min."
+    end
+    local found, ns, w = {}, nil, nil
+    for _, class in ipairs({ "DRUID", "MAGE", "PRIEST" }) do
+        ns = Start({ notesSeen = "dev", helpSeen = true })
+        for _, timer in ipairs(timers) do timer() end
+        _G.UnitClass = function() return class, class end -- (after Start, which makes you a druid)
+        Game()
+        SlashCmdList.FECM("")
+        w = FECMFrame
+        w:Select("procs")
+        local page = w.pages.procs
+        local problems = Fit.Problems(page)
+        found[#found + 1] = class .. " " .. tostring(page.shieldHeading ~= nil) .. " " .. tostring(page.arc ~= nil and page.arc:GetChecked())
+            .. " " .. (problems == "" and "clear" or problems) .. " " .. tostring(ns.ShieldArc:Measure())
+    end
+    Equal(table.concat(found, " | "), "DRUID false false clear 0 | MAGE true false clear 1080 | PRIEST true false clear 942",
+        "the Shield arc only for priests and mages, off, every control clear; the full curve the best shield's amount from its spell")
+    local page = w.pages.procs
+    page.arc:Click()
+    local frame = _G.FECMShieldArc
+    local function Bars()
+        local out = {}
+        for _, bar in ipairs(frame.bars) do
+            if bar:IsShown() then
+                out[#out + 1] = tostring(Last(bar, "SetStatusBarTexture")):match("(%w+)%.tga$") .. " " .. tostring(Last(bar, "SetOrientation"))
+                    .. " " .. tostring(Last(bar, "SetReverseFill")) .. " " .. tostring(Last(bar, "SetMinMaxValues", 2)) .. " " .. tostring(Last(bar, "SetValue"))
+            end
+        end
+        return table.concat(out, ", ") .. " / " .. tostring(S[frame.text].text)
+    end
+    local seen = { tostring(ns.Get("shieldArc")) .. " " .. tostring(frame:IsShown()) .. " " .. Bars() }
+    shield = 0
+    Fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+    seen[#seen + 1] = Bars()
+    shield = 120
+    page.arcLook:Click()
+    local panel = page.lookPanel
+    panel.tiles.right:Click()
+    seen[#seen + 1] = Bars()
+    panel.tiles.two:Click()
+    seen[#seen + 1] = Bars()
+    panel.tiles.cradle:Click()
+    seen[#seen + 1] = Bars()
+    page.arcAmount:Click()
+    seen[#seen + 1] = Bars()
+    Equal(table.concat(seen, " | "), "true true ArcLeft VERTICAL false 942 300 / 300 | ArcLeft VERTICAL false 942 0 / "
+        .. " | ArcRight VERTICAL false 942 120 / 120 | ArcLeft VERTICAL false 942 120, ArcRight VERTICAL false 942 120 / 120 | CradleLeft HORIZONTAL true 942 120, CradleRight HORIZONTAL"
+        .. " false 942 120 / 120 | CradleLeft HORIZONTAL true 942 120, CradleRight HORIZONTAL false 942 120 / ",
+        "ticked: one crescent full at 942 holding the shield and its amount; blank and empty at 0; the right one, facing you; both; the cradle's halves"
+        .. " filling out from the middle; the amount off")
+    Equal(Fit.Problems(page), "", "the page still clear with every choice made")
+    -- Choose a look: a playing tile for every look, each its own pieces; the
+    -- picked one named on the Look button.
+    local tiles, pieces = 0, {}
+    for i, key in ipairs(ns.SHIELD_STYLE_KEYS) do
+        local tile = panel.tiles[key]
+        local shown = 0
+        for _, bar in ipairs(tile.view.bars) do if bar:IsShown() then shown = shown + 1 end end
+        if tile == panel.tiles[i] and shown == #ns.ShieldArc.LOOKS[key] then tiles = tiles + 1 else pieces[#pieces + 1] = key end
+    end
+    Equal(tiles .. " " .. #ns.SHIELD_STYLE_KEYS .. " " .. table.concat(pieces, ",") .. " " .. tostring(S[page.arcLook.label].text)
+        .. " " .. tostring(panel:IsShown()), "19 19  Cradle true", "every look in its own tile with all its pieces; the Look button names the one picked")
+    -- Shadow: purple, with its smoke; Shadow in Shadowform for priests.
+    page.arcColour.buttons[2]:Click()
+    local smoke = 0
+    for _, wisp in ipairs(frame.effects.shadow) do if wisp:IsShown() then smoke = smoke + 1 end end
+    Equal(tostring(ns.Get("shieldArcColour")) .. " " .. smoke .. " " .. tostring(page.arcShadow ~= nil) .. " " .. tostring(page.arcShadow and page.arcShadow:GetChecked()),
+        "shadow 8 true false", "Shadow: its smoke drifting off the look; a priest has Shadow in Shadowform, off")
+    -- Faint outline: off, then a dim whole copy behind each draining piece,
+    -- holding the shield 0 to 1 so it goes when the shield does.
+    local function Ghosts()
+        local out = {}
+        for _, bar in ipairs(frame.bars) do
+            if bar:IsShown() and bar.drain then
+                out[#out + 1] = tostring(bar.ghost ~= nil and bar.ghost:IsShown()) .. " " .. tostring(bar.ghost and Last(bar.ghost, "SetMinMaxValues", 2))
+                    .. " " .. tostring(bar.ghost and Last(bar.ghost, "SetValue"))
+            end
+        end
+        return table.concat(out, ", ")
+    end
+    local before = Ghosts()
+    page.arcGhost:Click()
+    Fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+    -- Each look keeps its own spot: the orb moved low, the wings stay put.
+    ns.SetShieldSpot("orb", 0, -300)
+    panel.tiles.wings:Click()
+    local wings = table.concat({ tostring(S[frame].points[1][4]), tostring(S[frame].points[1][5]) }, " ")
+    panel.tiles.orb:Click()
+    local orb = table.concat({ tostring(S[frame].points[1][4]), tostring(S[frame].points[1][5]) }, " ")
+    Equal(wings .. " | " .. orb, "0 -20 | 0 -300", "each look in its own spot: the wings where they start, the orb where it was put")
+    panel.tiles.cradle:Click()
+    Equal(before .. " | " .. Ghosts() .. " | " .. Fit.Problems(page), "false 1 0, false 1 0 | true 1 120, true 1 120 | ",
+        "Faint outline: off, then one behind each half of the cradle, there while the shield is; the page still clear")
+    -- Fire: the crest in its own fire pictures, unpainted, its shield fitted
+    -- to the fire frame; embers, and the smoke gone.
+    Equal(#page.arcColour.buttons .. " " .. tostring(page.arcColour.buttons[1].key) .. " " .. tostring(page.arcColour.buttons[2].key),
+        "2 gold shadow", "a priest's themes: Holy and Shadow only")
+    -- (A mage's: Arcane, Frost and Fire; the priest's Shadow isn't one, so a mage starts on Arcane.)
+    _G.UnitClass = function() return "MAGE", "MAGE" end
+    local mageFirst = ns.ShieldArc:ThemeKey()
+    ns.Set("shieldArcColour", "fire")
+    ns.ShieldArc:Apply()
+    page:Refresh()
+    Equal(mageFirst .. " " .. table.concat(ns.ShieldArc:Themes(), ","), "arcane arcane,frost,fire", "a mage's themes: Arcane, Frost and Fire, Arcane first")
+    panel.tiles.crest:Click()
+    local crest = {}
+    for i = 1, 2 do
+        local bar = frame.bars[i]
+        local colour = S[bar].last.SetStatusBarColor
+        crest[#crest + 1] = tostring(Last(bar, "SetStatusBarTexture")):match("([%w_]+)%.tga$") .. " " .. (colour and table.concat({ colour[1], colour[2], colour[3] }, ",") or "")
+            .. " " .. string.format("%.1f", bar:GetWidth())
+    end
+    local embers, smoke2 = 0, 0
+    for _, wisp in ipairs(frame.effects.fire or {}) do if wisp:IsShown() then embers = embers + 1 end end
+    for _, wisp in ipairs(frame.effects.shadow) do if wisp:IsShown() then smoke2 = smoke2 + 1 end end
+    Equal(table.concat(crest, " | ") .. " | " .. embers .. " " .. smoke2 .. " " .. tostring(Last(panel.tiles.wings.view.bars[1], "SetStatusBarTexture")):match("([%w_]+)%.tga$"),
+        "CrestFrame_Fire 1,1,1 140.0 | CrestShield_Fire 1,1,1 64.8 | 12 0 Wing_Fire",
+        "Fire: the crest's own fire pictures, unpainted, its shield fitted to the fire frame; 12 embers, no smoke; the panel's wings in fire too")
+    panel:Hide()
+    page.arc:Click()
+    Equal(tostring(frame:IsShown()), "false", "unticked: gone")
+    _G.UnitClass, _G.IsPlayerSpell, _G.UnitGetTotalAbsorbs, _G.C_StringUtil = druid, known, absorbs, util
+    SpellText[10901], SpellText[13033], SpellText[10193] = nil, nil, nil
     Equal(#printed, 0, "no errors")
 end)()
 

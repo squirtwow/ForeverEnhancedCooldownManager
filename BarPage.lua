@@ -726,8 +726,8 @@ local function PanelGlowSize(window, dialog, shade, Changed)
 end
 
 -- A sound's picker: the sound's name between two arrows, which step through
--- the pulse's sounds (not None: unticked is none) and play each one; its
--- name plays it again. Get gives the sound ticked (nil while unticked), Set
+-- every one of the pulse's sounds (not None: unticked is none) and play each
+-- one; its name opens every group (T:SoundMenu). Get gives the sound ticked (nil while unticked), Set
 -- keeps a new one, and greyed says what to tick first.
 local function SoundPicker(window, dialog, Get, Set, greyed)
     local picker = CreateFrame("Frame", nil, dialog, "BackdropTemplate")
@@ -736,12 +736,7 @@ local function SoundPicker(window, dialog, Get, Set, greyed)
     local function Step(by)
         local now = Get()
         if not now then return end
-        local keys, at = ns.PULSE_SOUND_KEYS, 2
-        for i, key in ipairs(keys) do
-            if key == now then at = i end
-        end
-        -- (From 2 on: None is first, and never picked here.)
-        local key = keys[(at - 2 + by) % (#keys - 1) + 2]
+        local key = ns.SoundStep(now, by, false)
         Set(key)
         ns.Pulse:PlaySound(key)
     end
@@ -756,15 +751,20 @@ local function SoundPicker(window, dialog, Get, Set, greyed)
     picker.play:SetPoint("CENTER")
     picker.play:SetScript("OnClick", function()
         local now = Get()
-        if now then ns.Pulse:PlaySound(now) end
+        if not now then return end
+        T:SoundMenu(picker, now, function(key)
+            Set(key)
+            ns.Pulse:PlaySound(key)
+        end, false)
     end)
     picker.name = T:Text(picker.play, "GameFontHighlightSmall")
     picker.name:SetPoint("CENTER")
     picker.name:SetJustifyH("CENTER")
+    T:DropMark(picker.play, picker.name)
     for _, button in ipairs({ picker.back, picker.play, picker.next }) do
         window:Hint(button, function()
             if not picker.usable then return greyed() end
-            return "The sound it plays. The arrows play each one, and clicking the name plays it again."
+            return "The sound it plays. The arrows play each sound in turn, and clicking the name shows them all in groups."
         end)
     end
     -- Its sound's name, greyed until it's ticked.
@@ -772,6 +772,7 @@ local function SoundPicker(window, dialog, Get, Set, greyed)
         self.name:SetText(ns.PULSE_SOUND_NAMES[key] or "")
         self:SetAlpha(usable and 1 or .45)
         self.usable = usable
+        if not usable then T:CloseSoundMenu(self) end -- (unticked: its menu goes too)
     end
     return picker
 end
@@ -2402,8 +2403,8 @@ function ns.BuildBarPage(window, page, width)
     -- than the Buffs one, so further right than Hide w/ pet), with a short
     -- label to end before New rows. A Buffs bar has Hide w/ pet in that spot
     -- and no room for a row of its own (its page is the tightest: four tray
-    -- rows), so there it sits beside Show spell names, in Show keybinds's
-    -- spot, which only a Debuffs bar uses (its spot set on refresh).
+    -- rows), so there it sits beside Show countdown numbers (its spot set
+    -- on refresh).
     local missingColour = Option("In colour", "missingColour", -85, function()
         local data = ns.BarData(state.bar)
         if ns.BAR_KIND[state.bar] == "buff" then
@@ -2422,9 +2423,15 @@ function ns.BuildBarPage(window, page, width)
     -- its spot while packed debuffs have no names): the key that casts each
     -- debuff on its icon, usable with the Look page's Keybinds on icons. Off
     -- unless ticked.
+    -- On a Buffs bar too (a player's idea, 26 Dec 2026), in the same spot.
     local debuffKeys = Option("Show keybinds", "debuffKeys", -22, function()
+        local what = ns.BAR_KIND[state.bar] == "buff" and "buff" or "debuff"
         if ns.Get("keybinds") ~= true then
-            return "Tick Keybinds on icons on the Look page first: this puts them on your debuffs too."
+            return "Tick Keybinds on icons on the Look page first: this puts them on your " .. what .. "s too."
+        end
+        if what == "buff" then
+            return "Shows the action bar key that casts each buff on its icon, sized and placed as on the Look page."
+                .. " A buff someone else put on you has none."
         end
         return "Shows each debuff's action bar key on its icon, sized and placed as on the Look page."
     end, 470)
@@ -3428,8 +3435,9 @@ function ns.BuildBarPage(window, page, width)
         keepGreyed:SetChecked(data.greyedNoTarget)
         keepGreyed:SetUsable(data.showMissing)
         -- In colour: on a Debuffs bar beside missing debuffs greyed, on a
-        -- Buffs bar beside Show spell names (its own row is full), usable
-        -- with either tick that leaves greyed spots.
+        -- Buffs bar beside Show countdown numbers (its own row is full, and
+        -- Show keybinds has the spot beside Show spell names since 26 Dec
+        -- 2026), usable with either tick that leaves greyed spots.
         local colour = options.ticks.missingColour
         colour:SetShown(aura ~= nil)
         colour:SetChecked(data.missingColour)
@@ -3437,12 +3445,13 @@ function ns.BuildBarPage(window, page, width)
         if aura and colour.placedAt ~= kind then
             colour.placedAt = kind
             colour:ClearAllPoints()
-            colour:SetPoint("TOPLEFT", kind == "buff" and 470 or 232, kind == "buff" and -22 or -85)
+            colour:SetPoint("TOPLEFT", kind == "buff" and 510 or 232, kind == "buff" and -44 or -85)
         end
         -- Show keybinds: beside Show spell names, or in its spot while packed
-        -- debuffs have no names; usable with the Look page's keybinds on.
+        -- icons have no names; usable with the Look page's keybinds on. On
+        -- a Buffs bar too since 26 Dec 2026.
         local keys = options.ticks.debuffKeys
-        keys:SetShown(kind == "debuff")
+        keys:SetShown(aura ~= nil)
         keys:SetChecked(data.debuffKeys)
         keys:SetUsable(ns.Get("keybinds") == true)
         local keysAt = showNames:IsShown() and 470 or 320

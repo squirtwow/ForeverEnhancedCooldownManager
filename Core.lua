@@ -346,6 +346,16 @@ ns.DEFAULTS = {
     procAlertSize = 64,
     procAlertSound = true,
     procAlertGlow = "proc", -- the alerts' glow: the game's proc glow, a gold edge, or none (Squirt, 23 Dec 2026)
+    -- Shield arc (ShieldArc.lua, on the Proc alerts page; Squirt, 28 Dec
+    -- 2026): priests and mages, off until turned on.
+    shieldArc = false,
+    shieldArcStyle = "one", -- a crescent on your left or right, both, or the cradle under your feet
+    shieldArcColour = "gold", -- the theme: Holy, Shadow, Arcane, Frost or Fire
+    shieldArcFull = "shield", -- a full curve is your best shield, or your max health
+    shieldArcAmount = true, -- the amount by the curve
+    shieldArcSize = 100, -- percent
+    shieldArcShadowform = false, -- priests: the Shadow colour while in Shadowform
+    shieldArcGhost = false, -- a faint outline of the whole look behind it, while there's a shield
     totemTime = false, -- a totem's icon on a Cooldowns/Utility bar shows its totem's time while it stands (IconAuras.lua, Icon details)
     anyStance = false, -- Overpower lit after a dodge in any stance, not just Battle Stance (Bars.lua; a player's idea, 23 Nov 2026)
     layoutPreview = true, -- the Layout page draws your icons with the Look page's border, shadow and keybinds
@@ -508,7 +518,8 @@ ns.TOTEM_ROW = "totems"
 -- only while it's somewhere other than right against the display; not a bar.
 ns.CAST_ROW = "cast"
 ns.PROC_SIZE = { 32, 128 } -- Proc alerts' size (ProcAlerts.lua)
-local NUMBERS = { procAlertSize = ns.PROC_SIZE, castHeight = ns.CAST_HEIGHT, castTextSize = ns.CAST_TEXT_SIZE, castWidth = ns.CAST_WIDTH, castGap = ns.CAST_GAP, castX = ns.CAST_SPOT, castY = ns.CAST_SPOT,castTickWidth = ns.CAST_TICK_WIDTH, minimapAngle = ns.MINIMAP_ANGLE, keybindSize = ns.KEYBIND_SIZE,
+ns.SHIELD_SIZE = { 50, 200 } -- the Shield arc's size, percent (ShieldArc.lua)
+local NUMBERS = { procAlertSize = ns.PROC_SIZE, shieldArcSize = ns.SHIELD_SIZE, castHeight = ns.CAST_HEIGHT, castTextSize = ns.CAST_TEXT_SIZE, castWidth = ns.CAST_WIDTH, castGap = ns.CAST_GAP, castX = ns.CAST_SPOT, castY = ns.CAST_SPOT,castTickWidth = ns.CAST_TICK_WIDTH, minimapAngle = ns.MINIMAP_ANGLE, keybindSize = ns.KEYBIND_SIZE,
     barScale = ns.BAR_SCALE, windowScale = ns.WINDOW_SCALE, barDarkness = ns.BAR_DARKNESS, pullBarSize = ns.RAID_SIZE, pullNumberSize = ns.RAID_SIZE,
     warningSize = ns.RAID_SIZE, emoteSize = ns.RAID_SIZE, raidSize = ns.RAID_SIZE_ALL, pulseSize = ns.PULSE_SIZE, pulseTime = ns.PULSE_TIME,
     pulseLongSize = ns.PULSE_LONG_SIZE, pulseLongTime = ns.PULSE_LONG_TIME,
@@ -566,11 +577,65 @@ ns.TEXT_COLOUR_NAMES = { white = "White", gold = "Gold", orange = "Orange", red 
 -- Cooldown pulse: the edge round it, the sound with it, and its two styles.
 ns.PULSE_BORDER_KEYS = { "none", "thin", "thick" }
 ns.PULSE_BORDER_NAMES = { none = "None", thin = "Thin", thick = "Thick" }
+-- (27 Dec 2026, zawc's CurseForge idea: the rest of Blizzard's Cooldown
+-- Manager sounds that play in Forever, in its groups; Squirt: "maybe have them
+-- in catagories so the list isnt so long". Its Short set plays nothing here.)
 ns.PULSE_SOUND_KEYS = { "none", "chime", "bell", "trill", "shimmerBell", "magicChimes", "shimmer", "zippy", "synth", "pipe", "brass",
-    "warhorn", "fanfare", "gold", "jackpot", "anvil" }
+    "warhorn", "fanfare", "gold", "jackpot", "anvil",
+    "cat", "chicken", "cow", "gnoll", "goat", "lion", "panther", "rattlesnake", "sheep", "wolf", "boatHorn", "airHorn",
+    "bikeHorn", "cashRegister", "jackpotCoins", "jackpotFail", "phoneDial", "phoneRing", "stovePipe", "trashLid", "bubbleSmash",
+    "lowThud", "metalClanks", "metalRattle", "metalScrape", "metalWarble", "popClick", "strangeClang", "swordScrape",
+    "guitarChug", "guitarPinch", "sourPipe", "bigSynth", "synthBuzz", "whoosh", "choir", "construction", "pigSqueal", "saws",
+    "seal", "slow", "smith", "synthStinger", "trumpetRally", "oldBell", "crunchyBell", "drumSplash", "error", "gateOpen",
+    "ringout", "rooster", "wolfHowl" }
 ns.PULSE_SOUND_NAMES = { none = "None", chime = "Chime", bell = "Bell", trill = "Bell trill", shimmerBell = "Shimmer bell",
     magicChimes = "Magic chimes", shimmer = "Shimmer", zippy = "Zippy magic", synth = "Synth", pipe = "Pitch pipe", brass = "Brass",
-    warhorn = "War horn", fanfare = "Fanfare", gold = "Gold", jackpot = "Jackpot bell", anvil = "Anvil" }
+    warhorn = "War horn", fanfare = "Fanfare", gold = "Gold", jackpot = "Jackpot bell", anvil = "Anvil",
+    cat = "Cat", chicken = "Chicken", cow = "Cow", gnoll = "Gnoll", goat = "Goat", lion = "Lion", panther = "Panther",
+    rattlesnake = "Rattlesnake", sheep = "Sheep", wolf = "Wolf", boatHorn = "Boat horn", airHorn = "Air horn",
+    bikeHorn = "Bike horn", cashRegister = "Cash register", jackpotCoins = "Jackpot coins", jackpotFail = "Jackpot fail",
+    phoneDial = "Phone dial", phoneRing = "Phone ring", stovePipe = "Stove pipe", trashLid = "Trash can lid",
+    bubbleSmash = "Bubble smash", lowThud = "Low thud", metalClanks = "Metal clanks", metalRattle = "Metal rattle",
+    metalScrape = "Metal scrape", metalWarble = "Metal warble", popClick = "Pop click", strangeClang = "Strange clang",
+    swordScrape = "Sword scrape", guitarChug = "Guitar chug", guitarPinch = "Guitar pinch", sourPipe = "Sour pipe",
+    bigSynth = "Big synth", synthBuzz = "Synth buzz", whoosh = "Whoosh", choir = "Choir", construction = "Construction",
+    pigSqueal = "Pig squeal", saws = "Saws", seal = "Seal", slow = "Slow", smith = "Smith", synthStinger = "Synth stinger",
+    trumpetRally = "Trumpet rally", oldBell = "Old bell", crunchyBell = "Crunchy bell", drumSplash = "Drum splash",
+    error = "Error", gateOpen = "Gate open", ringout = "Ring out", rooster = "Rooster", wolfHowl = "Wolf howl" }
+-- The sounds in groups: the first fifteen, then Blizzard's own groups (War2
+-- and War3 as one). A picker's arrows step through the group its sound is
+-- in, and its name opens them all (Theme.lua T:SoundMenu).
+ns.SOUND_GROUPS = {
+    { key = "popular", name = "Popular", sounds = { "chime", "bell", "trill", "shimmerBell", "magicChimes", "shimmer", "zippy", "synth",
+        "pipe", "brass", "warhorn", "fanfare", "gold", "jackpot", "anvil" } },
+    { key = "animals", name = "Animals", sounds = { "cat", "chicken", "cow", "gnoll", "goat", "lion", "panther", "rattlesnake", "sheep", "wolf" } },
+    { key = "devices", name = "Devices", sounds = { "boatHorn", "airHorn", "bikeHorn", "cashRegister", "jackpotCoins", "jackpotFail", "phoneDial", "phoneRing", "stovePipe", "trashLid" } },
+    { key = "impacts", name = "Impacts", sounds = { "bubbleSmash", "lowThud", "metalClanks", "metalRattle", "metalScrape", "metalWarble", "popClick", "strangeClang", "swordScrape" } },
+    { key = "instruments", name = "Instruments", sounds = { "guitarChug", "guitarPinch", "sourPipe", "bigSynth", "synthBuzz" } },
+    { key = "warcraft", name = "Warcraft", sounds = { "whoosh", "choir", "construction", "pigSqueal", "saws", "seal", "slow", "smith", "synthStinger", "trumpetRally", "oldBell", "crunchyBell", "drumSplash", "error", "gateOpen", "ringout", "rooster", "wolfHowl" } },
+}
+ns.SOUND_GROUP_OF = {}
+for _, group in ipairs(ns.SOUND_GROUPS) do
+    for _, key in ipairs(group.sounds) do ns.SOUND_GROUP_OF[key] = group end
+end
+-- The sound by steps from this one through every sound, group after group
+-- (None first, where a picker offers it), round in a circle. Squirt: people
+-- will only click the arrows, so the arrows reach them all.
+local STEP_ALL, STEP_NONE = {}, { "none" }
+for _, group in ipairs(ns.SOUND_GROUPS) do
+    for _, each in ipairs(group.sounds) do
+        STEP_ALL[#STEP_ALL + 1] = each
+        STEP_NONE[#STEP_NONE + 1] = each
+    end
+end
+function ns.SoundStep(key, by, withNone)
+    local list = withNone and STEP_NONE or STEP_ALL
+    local at = 1
+    for i, each in ipairs(list) do
+        if each == key then at = i end
+    end
+    return list[(at - 1 + by) % #list + 1]
+end
 -- Play a sound's choices (an entry on a Buffs or Debuffs bar, Bars.lua
 -- B:SetAuraSound): the pulse's sounds but None, as unticked is none.
 local AURA_SOUNDS = {}
@@ -659,6 +724,20 @@ local CHOICES = { accent = {}, barStyle = {}, barColour = {}, prdHealth = { defa
 for _, key in ipairs(ns.READY_GLOW_KEYS) do CHOICES.readyGlow[key] = true end
 CHOICES.procAlertGlow = {}
 for _, key in ipairs(ns.READY_GLOW_KEYS) do CHOICES.procAlertGlow[key] = true end
+-- The Shield arc's choices (ShieldArc.lua, ProcAlertsPage.lua).
+ns.SHIELD_STYLE_KEYS = { "one", "right", "two", "cradle", "segments", "ring", "charges", "hud", "runic", "wings",
+    "orb", "shards", "icon", "reticle", "crest", "wave", "chevrons", "plate", "halo" }
+ns.SHIELD_STYLE_NAMES = { one = "Left arc", right = "Right arc", two = "Both arcs", cradle = "Cradle", segments = "Segments",
+    ring = "Shield ring", charges = "Charges", hud = "HUD arcs", runic = "Runic bar", wings = "Wings", orb = "Orb", shards = "Shards",
+    icon = "Icon ring", reticle = "Reticle", crest = "Holy crest", wave = "Waveform", chevrons = "Chevrons", plate = "Bar", halo = "Halo" }
+ns.SHIELD_COLOUR_KEYS = { "gold", "shadow", "arcane", "frost", "fire" }
+ns.SHIELD_COLOUR_NAMES = { gold = "Holy", shadow = "Shadow", arcane = "Arcane", frost = "Frost", fire = "Fire" }
+ns.SHIELD_FULL_KEYS = { "shield", "health" }
+ns.SHIELD_FULL_NAMES = { shield = "Your shield", health = "Max health" }
+CHOICES.shieldArcStyle, CHOICES.shieldArcColour, CHOICES.shieldArcFull = {}, {}, {}
+for _, key in ipairs(ns.SHIELD_STYLE_KEYS) do CHOICES.shieldArcStyle[key] = true end
+for _, key in ipairs(ns.SHIELD_COLOUR_KEYS) do CHOICES.shieldArcColour[key] = true end
+for _, key in ipairs(ns.SHIELD_FULL_KEYS) do CHOICES.shieldArcFull[key] = true end
 for _, key in ipairs(ns.TICK_COLOUR_KEYS) do CHOICES.castTickColour[key] = true end
 for _, key in ipairs(ns.TICK_STYLE_KEYS) do CHOICES.castTickStyle[key] = true end
 for _, key in ipairs(ns.LATENCY_COLOUR_KEYS) do CHOICES.castLatencyColour[key] = true end
@@ -2374,6 +2453,22 @@ end
 function ns.SetProcSpot(x, y)
     if not db then return end
     db.procSpot = type(x) == "number" and type(y) == "number" and { x = x, y = y } or nil
+end
+
+-- Where each Shield arc look sits (ShieldArc.lua), from the middle of the
+-- screen: its own spot, as the looks sit differently round their middles
+-- (Squirt, 28 Dec 2026: the wings went where he'd put the orb).
+function ns.ShieldSpot(look)
+    local spots = db and db.shieldSpots
+    local spot = type(spots) == "table" and spots[look]
+    if type(spot) == "table" and type(spot.x) == "number" and type(spot.y) == "number" then return spot.x, spot.y end
+    return nil
+end
+
+function ns.SetShieldSpot(look, x, y)
+    if not db or type(look) ~= "string" then return end
+    if type(db.shieldSpots) ~= "table" then db.shieldSpots = {} end
+    db.shieldSpots[look] = type(x) == "number" and type(y) == "number" and { x = x, y = y } or nil
 end
 
 -- Spells added by name on the Announce page beyond your class's list
@@ -4466,9 +4561,10 @@ function ns.BarData(key)
     -- its missing spots in colour rather than grey, still faded. Off unless
     -- ticked.
     bar.missingColour = ns.AURA_BARS[key] ~= nil and bar.missingColour == true
-    -- A Debuffs bar only (a player's idea): the key that casts each debuff
-    -- on its icon, with the Look page's keybinds on. Off unless ticked.
-    bar.debuffKeys = kind == "debuff" and bar.debuffKeys == true
+    -- A Debuffs bar (a player's idea), and a Buffs bar since 26 Dec 2026:
+    -- the key that casts each debuff or buff on its icon, with the Look
+    -- page's keybinds on. Off unless ticked.
+    bar.debuffKeys = (kind == "debuff" or kind == "buff") and bar.debuffKeys == true
     -- A Debuffs bar only (a player's idea): its icons light up for their
     -- debuffs whoever cast them, not only you. Off unless ticked.
     bar.anyCaster = kind == "debuff" and bar.anyCaster == true
@@ -5211,5 +5307,7 @@ loader:SetScript("OnEvent", function(self, event, name)
         if ns.BuffBar then ns.BuffBar:SoundsReady() end
         -- Proc alerts: started now, and only while turned on (ProcAlerts.lua).
         if ns.ProcAlerts then ns.ProcAlerts:Start() end
+        -- Shield arc: the same, only while turned on (ShieldArc.lua).
+        if ns.ShieldArc then ns.ShieldArc:Start() end
     end
 end)

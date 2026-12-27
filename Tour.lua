@@ -850,6 +850,47 @@ local NEWS = {
         target = function(w) return w.pages.bar.optionsArea.ticks.watch end,
         side = "below",
     },
+    -- The next update's (armrule's idea, CurseForge, 26 Dec 2026).
+    {
+        version = "1.14.6",
+        page = "procs",
+        when = function(w) return w ~= nil and w.pages.procs ~= nil and w.pages.procs.debuffHeading ~= nil end,
+        title = "Debuffs on you",
+        text = "Tick Magic, Curse, Disease or Poison for an alert while you have a debuff of that type, in its colour.",
+        target = function(w) return w.pages.procs.debuffHeading end,
+        side = "below",
+    },
+    {
+        version = "1.14.6",
+        page = "buff",
+        bars = { buff = true },
+        title = "Keybinds on buffs",
+        text = "Tick Show keybinds for the key that casts each buff on its icon, like Frost Armor."
+            .. " It needs Keybinds on icons on the Look page.",
+        target = function(w) return w.pages.bar.optionsArea.ticks.debuffKeys end,
+        side = "below",
+    },
+    {
+        -- (zawc's CurseForge idea, 27 Dec 2026: Blizzard's other Cooldown
+        -- Manager sounds, in groups, Squirt's ask.)
+        version = "1.14.6",
+        page = "pulse",
+        when = PulsePage,
+        title = "More sounds",
+        text = "Click a sound's name to pick from every group, like animals, devices and impacts. The arrows step through every sound.",
+        target = function(w) return w.pages.pulse.sound end,
+        side = "below",
+    },
+    {
+        -- (Squirt's idea, 28 Dec 2026: priests' and mages' shields, ShieldArc.lua.)
+        version = "1.14.6",
+        page = "procs",
+        when = function(w) return w ~= nil and w.pages.procs ~= nil and w.pages.procs.shieldHeading ~= nil end,
+        title = "Shield arc",
+        text = "Turn on a look by your character that shows how much of your shield is left. Choose a look shows them all playing.",
+        target = function(w) return w.pages.procs.arc end,
+        side = "below",
+    },
 }
 
 -- Steps only a page's own walkthrough shows (the ? in the title bar), for

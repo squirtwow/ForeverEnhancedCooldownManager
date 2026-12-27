@@ -551,3 +551,127 @@ function T:Scroll(parent, width)
     thumb:Hide()
     return scroll
 end
+
+-- A sound picker's menu (zawc's idea, Squirt's groups, 27 Dec 2026): the
+-- groups (ns.SOUND_GROUPS) down the left, the one showing's sounds beside
+-- them, in two columns. Pointing at a group shows it. Clicking a sound picks
+-- it (onPick, which plays it), and the menu stays for trying others: it
+-- closes with Escape, its picker's name clicked again, or once that's hidden.
+-- withNone puts None first in the first group, for the pickers that have it.
+local MENU_NAME = "ForeverEnhancedCooldownManagerSoundMenu"
+local MENU_PAD, MENU_ROW, MENU_GROUP, MENU_SOUND = 6, 20, 88, 120 -- (a sound: 17 letters, as its picker)
+local soundMenu
+local function MenuName(text)
+    return ns.L and ns.L[text] or text
+end
+-- A sound picker's name reads as a menu: a small down arrow after it, as the
+-- other drop-downs, and a light while the mouse is on it.
+function T:DropMark(button, name)
+    name:ClearAllPoints()
+    name:SetPoint("CENTER", -6, 0)
+    local arrow = button:CreateTexture(nil, "ARTWORK")
+    arrow:SetTexture(ns.MEDIA .. "TourArrow.tga")
+    arrow:SetTexCoord(0, 1, 1, 0) -- pointing down
+    arrow:SetSize(8, 5)
+    arrow:SetPoint("LEFT", name, "RIGHT", 4, 0)
+    arrow:SetVertexColor(T.MUTED[1], T.MUTED[2], T.MUTED[3], 1)
+    local hover = button:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetAllPoints()
+    hover:SetColorTexture(1, 1, 1, .06)
+    button.arrow = arrow
+    return arrow
+end
+
+function T:SoundMenu(owner, current, onPick, withNone)
+    if soundMenu and soundMenu:IsShown() and soundMenu.owner == owner then
+        soundMenu:Hide()
+        return soundMenu
+    end
+    local menu = soundMenu
+    if not menu then
+        menu = CreateFrame("Frame", MENU_NAME, UIParent, "BackdropTemplate")
+        menu:SetFrameStrata("FULLSCREEN_DIALOG")
+        menu:SetClampedToScreen(true)
+        menu:EnableMouse(true)
+        self:Flat(menu, T.BG, T.BORDER)
+        menu.groups, menu.sounds = {}, {}
+        for i, group in ipairs(ns.SOUND_GROUPS) do
+            local button = self:Button(menu, MenuName(group.name), MENU_GROUP, MENU_ROW - 2)
+            button:SetPoint("TOPLEFT", MENU_PAD, -MENU_PAD - (i - 1) * MENU_ROW)
+            button.group = group
+            button:HookScript("OnEnter", function() menu:ShowGroup(group) end)
+            button:SetScript("OnClick", function() menu:ShowGroup(group) end)
+            menu.groups[i] = button
+        end
+        local most = #ns.SOUND_GROUPS
+        for _, group in ipairs(ns.SOUND_GROUPS) do most = math.max(most, math.ceil((#group.sounds + 1) / 2)) end
+        menu:SetSize(MENU_PAD * 2 + MENU_GROUP + 8 + MENU_SOUND * 2 + 4, MENU_PAD * 2 + most * MENU_ROW - 2)
+        function menu:Paint()
+            local accent = T:Accent()
+            for _, button in ipairs(self.groups) do
+                local c = button.group == self.group and accent or T.TEXT
+                button.label:SetTextColor(c[1], c[2], c[3])
+            end
+            for _, button in ipairs(self.sounds) do
+                local c = button:IsShown() and button.key == self.current and accent or T.TEXT
+                button.label:SetTextColor(c[1], c[2], c[3])
+            end
+        end
+        function menu:ShowGroup(group)
+            self.group = group
+            for _, button in ipairs(self.groups) do button:SetLabel(MenuName(button.group.name)) end -- (the language showing)
+            local list = {}
+            if self.withNone and group == ns.SOUND_GROUPS[1] then list[1] = "none" end
+            for _, key in ipairs(group.sounds) do list[#list + 1] = key end
+            for i, key in ipairs(list) do
+                local button = self.sounds[i]
+                if not button then
+                    button = T:Button(self, "", MENU_SOUND, MENU_ROW - 2)
+                    button:SetScript("OnClick", function(b)
+                        self.current = b.key
+                        if self.onPick then self.onPick(b.key) end
+                        self:Paint()
+                    end)
+                    self.sounds[i] = button
+                end
+                local column, row = (i - 1) % 2, math.floor((i - 1) / 2)
+                button:ClearAllPoints()
+                button:SetPoint("TOPLEFT", MENU_PAD + MENU_GROUP + 8 + column * (MENU_SOUND + 4), -MENU_PAD - row * MENU_ROW)
+                button.key = key
+                button:SetLabel(MenuName(ns.PULSE_SOUND_NAMES[key] or key))
+                button:Show()
+            end
+            for i = #list + 1, #self.sounds do self.sounds[i]:Hide() end
+            self:Paint()
+        end
+        menu:SetScript("OnUpdate", function(self)
+            if self.owner and not self.owner:IsVisible() then self:Hide() end
+        end)
+        menu:SetScript("OnHide", function(self) self.owner, self.onPick = nil, nil end)
+        if MENU_NAME then table.insert(UISpecialFrames, MENU_NAME) end
+        self:Paint(function() if menu:IsShown() then menu:Paint() end end)
+        soundMenu = menu
+    end
+    menu.owner, menu.current, menu.onPick, menu.withNone = owner, current, onPick, withNone and true or false
+    -- Inside the picker's window, so it's that window's size and goes with it.
+    local top = owner
+    while top:GetParent() and top:GetParent() ~= UIParent do top = top:GetParent() end
+    if menu:GetParent() ~= top then menu:SetParent(top) end
+    menu:SetFrameStrata("FULLSCREEN_DIALOG")
+    menu:ClearAllPoints()
+    menu:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -2)
+    -- Above the picker's own box (a spell's box sits high over the window).
+    menu:SetFrameLevel(owner:GetFrameLevel() + 30)
+    menu:Show()
+    menu:Raise()
+    menu:ShowGroup(ns.SOUND_GROUP_OF[current] or ns.SOUND_GROUPS[1])
+    local level = menu:GetFrameLevel() + 1
+    for _, button in ipairs(menu.groups) do button:SetFrameLevel(level) end
+    for _, button in ipairs(menu.sounds) do button:SetFrameLevel(level) end
+    return menu
+end
+
+-- Shuts the sound menu (only if it's this picker's, when one is given).
+function T:CloseSoundMenu(owner)
+    if soundMenu and soundMenu:IsShown() and (not owner or soundMenu.owner == owner) then soundMenu:Hide() end
+end

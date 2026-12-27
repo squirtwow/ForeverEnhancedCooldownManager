@@ -151,11 +151,74 @@ P.SOUNDS = {
     gold = 316770, -- Gold
     jackpot = 316717, -- Jackpot Bell
     anvil = 316528, -- Anvil Strike
+    -- Its Animals, Devices, Impacts, Instruments, War2 and War3 sets' others (27 Dec 2026):
+    cat = 316401, -- Cat
+    chicken = 316406, -- Chicken
+    cow = 316407, -- Cow
+    gnoll = 316409, -- Gnoll
+    goat = 316715, -- Goat
+    lion = 316411, -- Lion
+    panther = 316412, -- Panther
+    rattlesnake = 316413, -- Rattlesnake
+    sheep = 316414, -- Sheep
+    wolf = 316415, -- Wolf
+    boatHorn = 316442, -- Boat horn
+    airHorn = 316436, -- Air horn
+    bikeHorn = 316713, -- Bike horn
+    cashRegister = 316446, -- Cash register
+    jackpotCoins = 316718, -- Jackpot coins
+    jackpotFail = 316719, -- Jackpot fail
+    phoneDial = 316433, -- Phone dial
+    phoneRing = 316492, -- Phone ring
+    stovePipe = 316425, -- Stove pipe
+    trashLid = 316430, -- Trash can lid
+    bubbleSmash = 316419, -- Bubble smash
+    lowThud = 316531, -- Low thud
+    metalClanks = 316532, -- Metal clanks
+    metalRattle = 316486, -- Metal rattle
+    metalScrape = 316484, -- Metal scrape
+    metalWarble = 316536, -- Metal warble
+    popClick = 316434, -- Pop click
+    strangeClang = 316453, -- Strange clang
+    swordScrape = 316535, -- Sword scrape
+    guitarChug = 316477, -- Guitar chug
+    guitarPinch = 316482, -- Guitar pinch
+    sourPipe = 316509, -- Sour pipe
+    bigSynth = 316540, -- Big synth
+    synthBuzz = 316476, -- Synth buzz
+    whoosh = 316731, -- Whoosh
+    choir = 316733, -- Choir
+    construction = 316735, -- Construction
+    pigSqueal = 316745, -- Pig squeal
+    saws = 316738, -- Saws
+    seal = 316746, -- Seal
+    slow = 316748, -- Slow
+    smith = 316749, -- Smith
+    synthStinger = 316739, -- Synth stinger
+    trumpetRally = 316740, -- Trumpet rally
+    oldBell = 316773, -- Old bell
+    crunchyBell = 316774, -- Crunchy bell
+    drumSplash = 316768, -- Drum splash
+    error = 316775, -- Error
+    gateOpen = 316776, -- Gate open
+    ringout = 316771, -- Ring out
+    rooster = 316765, -- Rooster
+    wolfHowl = 316766, -- Wolf howl
 }
 -- The same sounds as files, for the sounds the game plays itself as an aura lands (C_UnitAuras.AddAuraSound takes a file, not a kit): each kit's one file (SoundKitEntry, Forever's data).
 P.SOUND_FILES = { chime = 7466072, bell = 7466126, trill = 7466945, shimmerBell = 7467100, magicChimes = 7467025, shimmer = 7467098,
     zippy = 7467027, synth = 7466092, pipe = 7466138, brass = 7466965, warhorn = 7466967, fanfare = 7467082, gold = 7467072,
-    jackpot = 7466955, anvil = 7466899 }
+    jackpot = 7466955, anvil = 7466899,
+    cat = 7466002, chicken = 7466004, cow = 7466006, gnoll = 7466010, goat = 7466951, lion = 7466012, panther = 7466014,
+    rattlesnake = 7466016, sheep = 7466018, wolf = 7466020, boatHorn = 7466062, airHorn = 7466054, bikeHorn = 7466947,
+    cashRegister = 7466070, jackpotCoins = 7466957, jackpotFail = 7466959, phoneDial = 7466048, phoneRing = 7466124,
+    stovePipe = 7466036, trashLid = 7466046, bubbleSmash = 7466026, lowThud = 7466901, metalClanks = 7466903,
+    metalRattle = 7466116, metalScrape = 7466112, metalWarble = 7466913, popClick = 7466050, strangeClang = 7466082,
+    swordScrape = 7466911, guitarChug = 7466098, guitarPinch = 7466108, sourPipe = 7466148, bigSynth = 7466915,
+    synthBuzz = 7466096, whoosh = 7467017, choir = 7467021, construction = 7467023, pigSqueal = 7464792, saws = 7467029,
+    seal = 7464794, slow = 7464798, smith = 7464800, synthStinger = 7467031, trumpetRally = 7467033, oldBell = 7467088,
+    crunchyBell = 7467090, drumSplash = 7467080, error = 7467092, gateOpen = 7467094, ringout = 7467084, rooster = 7467074,
+    wolfHowl = 7467076 }
 P.QUIET = 2 -- seconds after logging in, a reload or a loading screen with no pulses
 P.AGAIN = 3 -- the same cooldown done again this soon is the same one, told twice
 P.WAITING = 3 -- pulses waiting their turn at most; any more are let go

@@ -881,6 +881,10 @@ local function Environment(keepCVars)
                 for _, method in ipairs({ "SetIcon", "SetDurationCooldown", "SetApplicationCount" }) do
                     rawset(button, method, function(_, object) supplied[method] = object end)
                 end
+                -- Like the game: a texture it paints in the aura's dispel type colour.
+                rawset(button, "AddDispelTypeTexture", function(_, object, options)
+                    supplied.AddDispelTypeTexture, supplied.dispelOptions = object, options
+                end)
                 rawset(button, "SetDurationText", function(_, object, options)
                     supplied.SetDurationText, supplied.durationTextOptions = object, options
                 end)
@@ -1840,34 +1844,73 @@ do
     Finish(P)
     page.sound.buttons[3]:Click()
     Equal(sounds[#sounds], "316493 SFX", "Bell")
+    -- Its name opens the sounds in their groups (zawc's idea and Squirt's
+    -- groups, 27 Dec 2026): Bell's showing, None first; pointing at another
+    -- group shows it; a sound clicked is picked and played, the menu staying.
     local count = #sounds
     page.sound.buttons[2]:Click()
-    Equal((#sounds - count) .. " " .. sounds[#sounds] .. " " .. ns.Get("pulseSound"), "1 316493 SFX bell", "its name plays it again, still Bell")
+    local menu = _G.ForeverEnhancedCooldownManagerSoundMenu
+    local function MenuSound(key)
+        for _, button in ipairs(menu.sounds) do
+            if button:IsShown() and button.key == key then return button end
+        end
+    end
+    local function MenuGroup(key)
+        for _, button in ipairs(menu.groups) do
+            if button.group.key == key then return button end
+        end
+    end
+    local shown = {}
+    for _, button in ipairs(menu.sounds) do
+        if button:IsShown() then shown[#shown + 1] = button.key end
+    end
+    Equal(tostring(menu and menu:IsShown()) .. " " .. (#sounds - count) .. " " .. ns.Get("pulseSound") .. " " .. #shown .. " "
+        .. shown[1] .. " " .. shown[3] .. " " .. #menu.groups, "true 0 bell 16 none bell 6",
+        "its name opens the sounds' six groups, Bell's showing with None first, playing nothing yet")
+    MenuGroup("animals"):Click()
+    MenuSound("wolf"):Click()
+    Equal(ns.Get("pulseSound") .. " " .. S[page.sound.name].text .. " " .. sounds[#sounds] .. " " .. tostring(menu:IsShown()),
+        "wolf Wolf 316415 SFX true", "a sound in another group: picked and played, the menu staying to try others")
+    page.sound.buttons[3]:Click()
+    Equal(ns.Get("pulseSound"), "boatHorn", "the arrows step through every sound: Wolf (the last animal), then the first device")
+    page.sound.buttons[1]:Click()
+    Equal(ns.Get("pulseSound"), "wolf", "and back")
+    page.sound.buttons[2]:Click()
+    Equal(tostring(menu:IsShown()), "false", "its name again closes them")
+    page.sound.buttons[2]:Click()
+    MenuGroup("popular"):Click()
+    MenuSound("bell"):Click()
+    Equal(ns.Get("pulseSound") .. " " .. sounds[#sounds], "bell 316493 SFX", "back to Bell, from the first group")
     -- Play at Master volume: the same sound, on the game's Master channel.
     page.volume:Click()
-    page.sound.buttons[2]:Click()
+    MenuSound("bell"):Click()
     Equal(tostring(ns.Get("pulseMaster")) .. " " .. sounds[#sounds], "true 316493 Master", "Play at Master volume: played on Master")
     page.volume:Click()
-    page.sound.buttons[2]:Click()
+    MenuSound("bell"):Click()
     Equal(tostring(ns.Get("pulseMaster")) .. " " .. sounds[#sounds], "false 316493 SFX", "unticked: Sound Effects again")
+    page.sound.buttons[2]:Click()
     -- Round the list both ways.
     page.sound.buttons[1]:Click()
     page.sound.buttons[1]:Click()
     Equal(ns.Get("pulseSound"), "none", "the back arrow: Chime, then None")
     count = #sounds
     page.sound.buttons[2]:Click()
+    MenuSound("none"):Click()
     Equal(#sounds - count, 0, "None plays nothing")
+    page.sound.buttons[2]:Click()
     page.sound.buttons[1]:Click()
-    Equal(ns.Get("pulseSound") .. " " .. S[page.sound.name].text, "anvil Anvil", "back from None: round to the last")
+    Equal(ns.Get("pulseSound") .. " " .. S[page.sound.name].text, "wolfHowl Wolf howl", "back from None: round to the very last sound")
     page.sound.buttons[3]:Click()
     Equal(ns.Get("pulseSound"), "none", "and on from the last: None")
     local missing, kits = {}, {}
     for _, key in ipairs(ns.PULSE_SOUND_KEYS) do
         local kit = P.SOUNDS[key]
-        if key ~= "none" and not (kit and ns.PULSE_SOUND_NAMES[key] and not kits[kit]) then missing[#missing + 1] = key end
+        if key ~= "none" and not (kit and ns.PULSE_SOUND_NAMES[key] and not kits[kit] and ns.SOUND_GROUP_OF[key] and P.SOUND_FILES[key]) then
+            missing[#missing + 1] = key
+        end
         if kit then kits[kit] = true end
     end
-    Equal(#ns.PULSE_SOUND_KEYS .. " [" .. table.concat(missing, ",") .. "]", "16 []", "None and 15 sounds, each its own, with a name")
+    Equal(#ns.PULSE_SOUND_KEYS .. " [" .. table.concat(missing, ",") .. "]", "68 []", "None and 67 sounds, each its own, with a name, a group and a file")
     local heard = #sounds
     P:Queue(1, "y")
     Finish(P)
@@ -1943,7 +1986,7 @@ do
     Equal(ns.Get("pulseLongSize") .. " " .. ns.Get("pulseLongTime") .. " " .. ns.Get("pulseLongSound") .. " " .. sounds[#sounds] .. " | "
         .. ns.Get("pulseSize") .. " " .. ns.Get("pulseTime") .. " " .. ns.Get("pulseSound"), "448 40 bell 316493 SFX | 320 7 none",
         "Long's size, time and sound set (Bell played as picked); Quick's unchanged")
-    Equal(Note(page.sound.buttons[1]), "A sound with each Long pulse. The arrows play each one, and clicking the name plays it again.",
+    Equal(Note(page.sound.buttons[1]), "A sound with each Long pulse. The arrows play each sound in turn, and clicking the name shows them all in groups.",
         "the sound says which style it's for")
     -- Preview plays Long.
     heard = #sounds
@@ -3094,8 +3137,8 @@ end
         cd = SPELL .. " | cd true",
         util = SPELL .. " | util true",
         buff = BAR .. ", GLOW WHEN MISSING, ONLY WHEN MISSING, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MORE HIDE WHEN,"
-            .. " SHOW EACH PROC, TALENT, HIDE IN BGS, MISSING ONES GREYED, ONLY MISSING ONES, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU"
-            .. " | 15 | buff true", -- (Hide in BGs, the next update's, 24 Dec 2026)
+            .. " SHOW EACH PROC, TALENT, HIDE IN BGS, KEYBINDS ON BUFFS, MISSING ONES GREYED, ONLY MISSING ONES, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU"
+            .. " | 16 | buff true", -- (Hide in BGs, 24 Dec 2026; Keybinds on buffs, the next update's, 26 Dec 2026)
         debuff = BAR .. ", COUNT TICKS, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MORE HIDE WHEN, TALENT, WATCH YOUR FOCUS,"
             .. " MISSING ONES GREYED, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 12 | debuff true", -- (Watch, the next update's, 25 Dec 2026)
         look = "THE LOOK, KEYBINDS ON ICONS, FONT AND BAR TEXTURE, READY GLOW, COLOUR SWATCH, ICON DETAILS, BLOCK DESIGN,"
@@ -3104,7 +3147,7 @@ end
         cast = "CAST BAR, TICK SOUND, COLOURS, HEIGHT AND PARTS | 4 | cast true",
         general = "SWITCH YOUR BARS ON, ONE ICON EACH, WINDOW SIZE, MINIMAP BUTTON, HELP | 5 | general true",
         raid = "RAID TIMERS, SIZES, EDIT MODE | 3 | raid true",
-        pulse = "TURN IT ON, PICK YOUR COOLDOWNS, QUICK AND LONG, WHERE IT SHOWS | 4 | pulse true",
+        pulse = "TURN IT ON, PICK YOUR COOLDOWNS, QUICK AND LONG, WHERE IT SHOWS, MORE SOUNDS | 5 | pulse true", -- (More sounds, the next update's, 27 Dec 2026)
         presets = "OFFICIAL PRESETS, COMMUNITY SETUPS, HOW TO IMPORT | 3 | presets true",
     }
     local pages, wrong = {}, {}
@@ -3131,7 +3174,7 @@ end
     help:Click()
     pulse.master:Click()
     S[box].scripts.OnUpdate(box, 1)
-    Equal(Step(), "2 of 4 pulse PICK YOUR COOLDOWNS", "ticked on: the walkthrough moves on by itself")
+    Equal(Step(), "2 of 5 pulse PICK YOUR COOLDOWNS", "ticked on: the walkthrough moves on by itself")
     box.skip:Click()
     Equal(S[w.note].text, "Click ? any time to see it again.", "Skip tour ends it")
     pulse.master:Click()
@@ -3238,7 +3281,7 @@ end)()
     local plus = w.navPlus.buff
     -- (The next update's Hide when, at its button, after Extra bars.)
     local parts = { bp.listPanel, bp.optionsArea, bp.listPanel, bp.listPanel, bp.tray, plus:IsShown() and plus or w.nav.buff,
-        bp.hideWhen, bp.hideWhen, bp.tray, bp.tray, bp.tray, bp.options.showMissing, bp.options.onlyMissing, bp.tray, bp.options.showSelf }
+        bp.hideWhen, bp.hideWhen, bp.tray, bp.tray, bp.tray, bp.optionsArea.ticks.debuffKeys, bp.options.showMissing, bp.options.onlyMissing, bp.tray, bp.options.showSelf }
     -- (1.14.1's Show each proc and Talent, at the tray, after Hide when: 23 Dec 2026.)
     local right = 0
     for i, part in ipairs(parts) do
@@ -3265,19 +3308,21 @@ end)()
         elseif i == 11 then
             Equal(S[box.title].text, "HIDE IN BGS", "the next update's Hide in BGs, at the tray")
         elseif i == 12 then
+            Equal(S[box.title].text, "KEYBINDS ON BUFFS", "the next update's Keybinds on buffs, at its tick")
+        elseif i == 13 then
             Equal(S[box.text].text, "Ticked, each buff keeps its spot, greyed while it's missing from you. Unticked, only the ones up show, in one row.",
                 "the Buffs bar's missing ones: from you")
-        elseif i == 13 then
+        elseif i == 14 then
             Equal(S[box.title].text .. " | " .. S[box.text].text, "ONLY MISSING ONES | Ticked, a buff shows only while it's not on you,"
                 .. " so you see what to cast again. Changes in a fight show once it ends.",
                 "then Only show missing, in plain words, with its in-combat limit")
-        elseif i == 15 then
+        elseif i == 16 then
             Equal(S[box.text].text, "Shows debuffs you put on yourself, like Weakened Soul or Recently Bandaged, after your buffs."
                 .. " Not with missing buffs greyed or Only show missing.", "the Buffs bar's debuffs on you: not with either")
         end
         box.next:Click()
     end
-    Equal(right, 15, "every Buffs step outlines its own part, there to see, the box hung from it")
+    Equal(right, 16, "every Buffs step outlines its own part, there to see, the box hung from it")
     -- Look: 1.9.0's four each outline their own part (the colour's swatch,
     -- Icon details, the designs, Colour fade), the box hung from it.
     w:Select("look")

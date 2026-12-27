@@ -223,11 +223,7 @@ local function BuildOptions(window, page, inner)
         picker:SetPoint("TOPLEFT", x + LABEL, y)
         T:Flat(picker, T.FIELD, T.CONTROL_BORDER)
         local function Step(by)
-            local keys, at = ns.PULSE_SOUND_KEYS, 1
-            for i, key in ipairs(keys) do
-                if key == picker.selected then at = i end
-            end
-            local key = keys[(at - 1 + by) % #keys + 1]
+            local key = ns.SoundStep(picker.selected, by, true) -- (through every sound; T:SoundMenu shows them in groups)
             ns.Set(P.STYLES[P.editing].sound, key)
             P:PlaySound(key)
             Changed()
@@ -238,14 +234,21 @@ local function BuildOptions(window, page, inner)
         picker.next = T:Square(picker, ">")
         picker.next:SetPoint("RIGHT", -1, 0)
         picker.next:SetScript("OnClick", function() Step(1) end)
-        -- Its name plays it again.
+        -- Its name opens every group of sounds.
         picker.play = CreateFrame("Button", nil, picker)
         picker.play:SetSize(PILLS - 2 * 18 - 8, 18)
         picker.play:SetPoint("CENTER")
-        picker.play:SetScript("OnClick", function() P:PlaySound(picker.selected) end)
+        picker.play:SetScript("OnClick", function()
+            T:SoundMenu(picker, picker.selected, function(key)
+                ns.Set(P.STYLES[P.editing].sound, key)
+                P:PlaySound(key)
+                Changed()
+            end, true)
+        end)
         picker.name = T:Text(picker.play, "GameFontHighlightSmall")
         picker.name:SetPoint("CENTER")
         picker.name:SetJustifyH("CENTER")
+        T:DropMark(picker.play, picker.name)
         picker.label = text
         function picker:SetSelected(key)
             self.selected = key
@@ -257,7 +260,7 @@ local function BuildOptions(window, page, inner)
         return picker
     end
     page.sound = SoundPicker(0, -92, function()
-        return "A sound with each " .. Editing() .. " pulse. The arrows play each one, and clicking the name plays it again."
+        return "A sound with each " .. Editing() .. " pulse. The arrows play each sound in turn, and clicking the name shows them all in groups."
     end)
     -- Edit and the size, time and sound it picks for, as one part for the
     -- tour to outline: the box can sit over the right-hand column beside it.

@@ -250,10 +250,10 @@ function ns.BuildCastBarPage(window, page, width)
     page.marks = marks
     -- A sound as each tick lands, cast bar on or off, under the tick marks'
     -- tick (beside their colour while that shows): its name between two
-    -- arrows, which step through the pulse's sounds and play each one; its
-    -- name plays it again. None (the default) is off.
-    local soundNote = "A sound on each tick of a channelled spell, like Drain Life or Mind Flay, cast bar on or off. The arrows"
-        .. " step through the sounds and play each one."
+    -- arrows, which step through every one of the pulse's sounds and play
+    -- each one; its name opens every group (T:SoundMenu). None (the default) is off.
+    local soundNote = "A sound on each tick of a channelled spell, like Mind Flay, cast bar on or off. The arrows play each"
+        .. " sound in turn; click the name to see them in groups."
     local soundLabel = T:Text(options, "GameFontHighlight")
     soundLabel:SetText("Sound")
     local sound = CreateFrame("Frame", nil, options, "BackdropTemplate")
@@ -268,11 +268,7 @@ function ns.BuildCastBarPage(window, page, width)
     end
     PlaceSound(false)
     local function Step(by)
-        local keys, at = ns.PULSE_SOUND_KEYS, 1
-        for i, key in ipairs(keys) do
-            if key == ns.Get("castTickSound") then at = i end
-        end
-        local key = keys[(at - 1 + by) % #keys + 1]
+        local key = ns.SoundStep(ns.Get("castTickSound"), by, true)
         ns.Set("castTickSound", key)
         C:PlayTick(key)
         Changed()
@@ -286,10 +282,17 @@ function ns.BuildCastBarPage(window, page, width)
     sound.play = CreateFrame("Button", nil, sound)
     sound.play:SetSize(SOUND_WIDTH - 2 * 18 - 8, 18)
     sound.play:SetPoint("CENTER")
-    sound.play:SetScript("OnClick", function() C:PlayTick() end)
+    sound.play:SetScript("OnClick", function()
+        T:SoundMenu(sound, ns.Get("castTickSound"), function(key)
+            ns.Set("castTickSound", key)
+            C:PlayTick(key)
+            Changed()
+        end, true)
+    end)
     sound.name = T:Text(sound.play, "GameFontHighlightSmall")
     sound.name:SetPoint("CENTER")
     sound.name:SetJustifyH("CENTER")
+    T:DropMark(sound.play, sound.name)
     sound.label = soundLabel
     for _, button in ipairs({ sound.back, sound.play, sound.next }) do window:Hint(button, soundNote) end
     page.tickSound = sound

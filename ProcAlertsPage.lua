@@ -8,10 +8,13 @@ local T = ns.Theme
 local ROW = 40 -- between the procs' rows
 local COLUMN = 200 -- between the procs' three columns
 local ICON = 32 -- a proc's picture, before its tick
+local DEBUFF_COLUMN = 150 -- between the four debuff types, in one row
 
 local function Apply()
     if ns.ProcAlerts then ns.ProcAlerts:Apply() end
 end
+
+local LookPanel -- (below)
 
 -- One spot in the procs' grid: its picture and its tick. Made as needed and kept.
 local function Row(page)
@@ -25,6 +28,97 @@ local function Row(page)
     end)
     row.tick:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
     return row
+end
+
+-- Choose a look (Squirt, 28 Dec 2026: "add with a live preview"): every
+-- Shield arc look in a tile, each playing a shield taking hits, breaking and
+-- coming back, in the colour picked. Click one to use it. Made the first time
+-- it's opened, over the window, and gone with the page.
+local LOOK_COLUMNS, TILE_W, TILE_H, TILE_GAP, NAME_H = 5, 114, 96, 4, 18
+local DEMO = { 1, .8, .62, .45, .3, .15, 0, 0 } -- the shield, step by step, then gone a moment
+local DEMO_FULL, DEMO_STEP = 300, .8
+LookPanel = function(window, page)
+    if page.lookPanel then return page.lookPanel end
+    local A = ns.ShieldArc
+    local keys = ns.SHIELD_STYLE_KEYS
+    local rows = math.ceil(#keys / LOOK_COLUMNS)
+    local panel = CreateFrame("Frame", nil, window, "BackdropTemplate")
+    panel:SetSize(12 + LOOK_COLUMNS * (TILE_W + TILE_GAP) - TILE_GAP + 12, 44 + rows * (TILE_H + TILE_GAP) + 8)
+    panel:SetPoint("CENTER", page, "CENTER", 0, 0)
+    panel:SetFrameLevel(window:GetFrameLevel() + 68)
+    panel:EnableMouse(true)
+    T:Flat(panel, T.BG, T.BORDER)
+    local title = T:Heading(panel, "Choose a look")
+    title:SetPoint("TOPLEFT", 12, -12)
+    local done = T:Button(panel, "Done", 80, 20)
+    done:SetPoint("TOPRIGHT", -12, -10)
+    done:SetScript("OnClick", function() panel:Hide() end)
+    panel.tiles = {}
+    for i, key in ipairs(keys) do
+        local tile = CreateFrame("Button", nil, panel, "BackdropTemplate")
+        tile:SetSize(TILE_W, TILE_H)
+        tile:SetPoint("TOPLEFT", 12 + ((i - 1) % LOOK_COLUMNS) * (TILE_W + TILE_GAP), -(44 + math.floor((i - 1) / LOOK_COLUMNS) * (TILE_H + TILE_GAP)))
+        T:Flat(tile, T.FIELD, T.CONTROL_BORDER)
+        local area = CreateFrame("Frame", nil, tile)
+        area:SetPoint("TOPLEFT", 2, -2)
+        area:SetPoint("BOTTOMRIGHT", -2, NAME_H)
+        area:SetClipsChildren(true)
+        area:EnableMouse(false)
+        tile.view = A:View(area)
+        -- The look fitted into the tile, its number's room counted in.
+        local x0, y0, x1, y1 = A:Bounds(key)
+        local spot = A.LOOKS[key].text
+        if not spot[2] then y0, y1 = math.min(y0, spot[5] - 12), math.max(y1, spot[5] + 12) end
+        local size = math.min((TILE_W - 10) / (x1 - x0), (TILE_H - NAME_H - 10) / (y1 - y0))
+        tile.size, tile.ox, tile.oy = size, -(x0 + x1) / 2 * size, -(y0 + y1) / 2 * size
+        A:Lay(tile.view, key, tile.size, tile.ox, tile.oy)
+        tile.name = T:Text(tile, "GameFontHighlightSmall")
+        tile.name:SetPoint("BOTTOM", 0, 4)
+        tile.name:SetText(ns.SHIELD_STYLE_NAMES[key] or key)
+        tile.key = key
+        tile:SetScript("OnClick", function()
+            ns.Set("shieldArcStyle", key)
+            A:Apply()
+            page:Refresh()
+        end)
+        window:Hint(tile, (ns.SHIELD_STYLE_NAMES[key] or key) .. ". Click to use it.")
+        panel.tiles[key] = tile
+        panel.tiles[i] = tile
+    end
+    -- The picked one edged in the accent; every look in the colour picked.
+    function panel:Refresh()
+        local accent, colour = T:Accent(), A:ColourKey()
+        for _, tile in ipairs(self.tiles) do
+            local picked = tile.key == (ns.Get("shieldArcStyle") or "one")
+            local edge = picked and accent or T.CONTROL_BORDER
+            tile:SetBackdropBorderColor(edge[1], edge[2], edge[3], 1)
+            if tile.view.theme ~= colour then A:Lay(tile.view, tile.key, tile.size, tile.ox, tile.oy, colour) end
+            A:Ghosts(tile.view, ns.Get("shieldArcGhost") == true)
+            A:Paint(tile.view, colour)
+        end
+    end
+    -- Each tile a few steps apart, so they don't all move at once.
+    local step, wait = 0, 0
+    local function Play()
+        for i, tile in ipairs(panel.tiles) do
+            local value = math.floor(DEMO_FULL * DEMO[(step + i) % #DEMO + 1] + .5)
+            A:Feed(tile.view, value, DEMO_FULL, true, value > 0 and tostring(value) or "")
+        end
+    end
+    panel:SetScript("OnUpdate", function(_, elapsed)
+        wait = wait + elapsed
+        if wait < DEMO_STEP then return end
+        wait = 0
+        step = step + 1
+        Play()
+    end)
+    panel:SetScript("OnShow", function(self)
+        self:Refresh()
+        Play()
+    end)
+    panel:Hide()
+    page.lookPanel = panel
+    return panel
 end
 
 function ns.BuildProcAlertsPage(window, page, width)
@@ -105,6 +199,125 @@ function ns.BuildProcAlertsPage(window, page, width)
     page.none:SetText("No procs on the list for your class yet.")
     page.rows = {}
 
+    -- Debuffs on you (armrule, CurseForge, 26 Dec 2026): a tick for each
+    -- type, every class, in a row of their own under your procs.
+    local debuffHeading = T:Text(page, "GameFontHighlightSmall", T.MUTED)
+    debuffHeading:SetText("DEBUFFS ON YOU")
+    page.debuffHeading = debuffHeading
+    page.debuffRows = {}
+    local P = ns.ProcAlerts
+    for i, debuff in ipairs(P and P.DEBUFFS or {}) do
+        local row = Row(page)
+        row.proc = debuff.name
+        row.icon:SetPoint("TOPLEFT", debuffHeading, "BOTTOMLEFT", (i - 1) * DEBUFF_COLUMN, -10)
+        row.tick.text:SetText(debuff.name)
+        row.tick:SetSize(18 + (row.tick.text:GetStringWidth() or 0), 16)
+        window:Hint(row.tick, "An alert while you have a " .. debuff.debuff:lower() .. " debuff, in its colour, in a fight too.")
+        page.debuffRows[i] = row
+    end
+
+    -- Shield arc (Squirt, 28 Dec 2026): priests and mages only, under the
+    -- debuffs (ShieldArc.lua). Placed in Refresh, as the debuffs move.
+    local A = ns.ShieldArc
+    if A and A:ForMe() then
+        local function Lay() A:Apply() end
+        local shieldHeading = T:Text(page, "GameFontHighlightSmall", T.MUTED)
+        shieldHeading:SetText("SHIELD ARC")
+        page.shieldHeading = shieldHeading
+        local arc = T:Check(page, "Show shield arc", function(self)
+            ns.Set("shieldArc", self:GetChecked())
+            Lay()
+        end)
+        arc:SetPoint("TOPLEFT", shieldHeading, "BOTTOMLEFT", 0, -12)
+        window:Hint(arc, "A glowing curve by your character showing how much of your shield is left, in a fight too.")
+        page.arc = arc
+        local amount = T:Check(page, "Show the amount", function(self)
+            ns.Set("shieldArcAmount", self:GetChecked())
+            Lay()
+        end)
+        amount:SetPoint("LEFT", arc, "LEFT", 170, 0)
+        window:Hint(amount, "Your shield's amount by the curve, gone as it breaks.")
+        page.arcAmount = amount
+        local ghost = T:Check(page, "Faint outline", function(self)
+            ns.Set("shieldArcGhost", self:GetChecked())
+            Lay()
+            page:Refresh()
+        end)
+        ghost:SetPoint("LEFT", arc, "LEFT", 320, 0)
+        window:Hint(ghost, "A dim outline of the whole look behind it, so you can see how much shield is gone.")
+        page.arcGhost = ghost
+        local arcMove = T:Button(page, "Move", 80, 20)
+        arcMove:SetPoint("LEFT", arc, "LEFT", 470, 0)
+        arcMove:SetScript("OnClick", function()
+            local frame = _G.FECMShieldArc
+            A:Move(not (frame and frame.moving))
+            page:Refresh()
+        end)
+        window:Hint(arcMove, "Shows the curve full so you can drag it where you want it. Right-click it to finish.")
+        page.arcMove = arcMove
+        -- A row's label and its choices.
+        local function Choice(label, x, y, anchor, keys, names, setting, width, gap, notes)
+            local text = T:Text(page, "GameFontHighlight")
+            text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x, y)
+            text:SetText(label)
+            local items = {}
+            for _, key in ipairs(keys) do items[#items + 1] = { key = key, label = names[key] } end
+            local choice = T:Segmented(page, items, width, function(key)
+                ns.Set(setting, key)
+                Lay()
+                page:Refresh()
+            end)
+            choice:SetPoint("LEFT", text, "LEFT", gap, 0)
+            for _, button in ipairs(choice.buttons) do window:Hint(button, notes[button.key]) end
+            choice.label = text
+            return choice
+        end
+        -- Look: its name on a button that opens every look, each playing (LookPanel).
+        local lookLabel = T:Text(page, "GameFontHighlight")
+        lookLabel:SetPoint("TOPLEFT", arc, "BOTTOMLEFT", 0, -16)
+        lookLabel:SetText("Look")
+        local arcLook = T:Button(page, "", 170, 20)
+        arcLook:SetPoint("LEFT", lookLabel, "LEFT", 60, 0)
+        arcLook:SetScript("OnClick", function()
+            local panel = LookPanel(window, page)
+            panel:SetShown(not panel:IsShown())
+        end)
+        window:Hint(arcLook, "Shows every look playing, so you can pick one.")
+        arcLook.label2 = lookLabel
+        page.arcLook = arcLook
+        page.arcColour = Choice("Theme", 240, 0, lookLabel, A:Themes(), ns.SHIELD_COLOUR_NAMES, "shieldArcColour", 72 * #A:Themes(), 50, {
+            gold = "Holy gold.",
+            shadow = "Shadowy purple with dark smoke drifting off it.",
+            arcane = "Arcane purple with a shimmer. The wings, orb and crest in their arcane pictures.",
+            frost = "Icy blue with sparkles. The wings, orb and crest in their frost pictures.",
+            fire = "Fiery orange with embers. The wings, orb and crest in their fire pictures.",
+        })
+        page.arcColour.label:ClearAllPoints()
+        page.arcColour.label:SetPoint("LEFT", lookLabel, "LEFT", 240, 0)
+        page.arcFull = Choice("Full", 0, -18, lookLabel, ns.SHIELD_FULL_KEYS, ns.SHIELD_FULL_NAMES, "shieldArcFull", 200, 60, {
+            shield = "A full curve is your biggest shield, read from its spell before a fight.",
+            health = "A full curve is your max health, so a small shield shows a short curve.",
+        })
+        local arcSize = T:Slider(page, "Size", ns.SHIELD_SIZE, 10, 290, function(value)
+            ns.Set("shieldArcSize", value)
+            Lay()
+        end, 50)
+        arcSize:SetPoint("LEFT", page.arcFull.label, "LEFT", 290, 0)
+        page.arcSize = arcSize
+        -- Priests: Shadow while in Shadowform, whatever colour is picked.
+        if A:Class() == "PRIEST" then
+            local shadow = T:Check(page, "Shadow in Shadowform", function(self)
+                ns.Set("shieldArcShadowform", self:GetChecked())
+                Lay()
+                page:Refresh()
+            end)
+            shadow:SetPoint("TOPLEFT", page.arcFull.label, "BOTTOMLEFT", 0, -18)
+            window:Hint(shadow, "Turns the look Shadow, smoke and all, while you're in Shadowform.")
+            page.arcShadow = shadow
+        end
+        page:HookScript("OnHide", function() if page.lookPanel then page.lookPanel:Hide() end end)
+    end
+
     function page:Refresh()
         local P = ns.ProcAlerts
         self.on:SetChecked(ns.Get("procAlerts") == true)
@@ -135,5 +348,30 @@ function ns.BuildProcAlertsPage(window, page, width)
             self.rows[i].tick:Hide()
         end
         self.none:SetShown(#list == 0)
+        -- Under the last line of procs (or the none line).
+        local lines = math.max(1, math.ceil(#list / 3))
+        self.debuffHeading:ClearAllPoints()
+        self.debuffHeading:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -(10 + lines * ROW + 8))
+        for i, row in ipairs(self.debuffRows) do
+            row.icon:SetTexture(P and P:Art(P.DEBUFFS[i]) or 134400)
+            row.tick:SetChecked(picks[row.proc] == true)
+        end
+        -- Shield arc, under the debuffs' row.
+        if self.shieldHeading then
+            self.shieldHeading:ClearAllPoints()
+            self.shieldHeading:SetPoint("TOPLEFT", self.debuffHeading, "BOTTOMLEFT", 0, -(10 + ICON + 16))
+            self.arc:SetChecked(ns.Get("shieldArc") == true)
+            self.arcAmount:SetChecked(ns.Get("shieldArcAmount") == true)
+            self.arcLook:SetLabel(ns.SHIELD_STYLE_NAMES[ns.Get("shieldArcStyle")] or ns.SHIELD_STYLE_NAMES.one)
+            if self.arcShadow then self.arcShadow:SetChecked(ns.Get("shieldArcShadowform") == true) end
+            self.arcGhost:SetChecked(ns.Get("shieldArcGhost") == true)
+            if self.lookPanel and self.lookPanel:IsShown() then self.lookPanel:Refresh() end
+            self.arcColour:SetSelected(ns.ShieldArc:ThemeKey())
+            self.arcFull:SetSelected(ns.Get("shieldArcFull"))
+            self.arcSize:Set(ns.Get("shieldArcSize"))
+            local frame = _G.FECMShieldArc
+            self.arcMove:SetLabel(frame and frame.moving and "Done" or "Move")
+            if frame then frame.moveButton = self.arcMove end
+        end
     end
 end

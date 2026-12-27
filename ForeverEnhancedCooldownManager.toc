@@ -42,6 +42,7 @@ FillPage.lua
 DotsPage.lua
 AnnouncePage.lua
 ProcAlerts.lua
+ShieldArc.lua
 ProcAlertsPage.lua
 ComboSetUp.lua
 ProfileShare.lua

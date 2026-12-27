@@ -157,7 +157,7 @@ Add({ "buff" }, "Only show missing", "missing only reminder absent not up @hide"
 Add({ "buff" }, "Hide with my pet", "pet pets demon minion summon summoned @hide", { label = "Hide w/ pet" })
 Add({ "buff" }, "Only in instances", "instance instances dungeon dungeons raid raids battleground battlegrounds bg pvp inside @hide")
 Add(AURA, "In colour", "@colour missing not greyed")
-Add({ "debuff" }, "Show keybinds", "@keybind debuff icons")
+Add(AURA, "Show keybinds", "@keybind debuff buff icons")
 Add({ "debuff" }, "Light up for anyone's debuffs", "anyone anyones others other players raid group party any caster shared")
 Add({ "debuff" }, "Watch", "focus target watch fear sheep polymorph second enemy unit")
 Add(AURA, "Show your debuffs on you", "self me you my player harmful own debuffs on me")
@@ -531,6 +531,23 @@ Add("procs", "Glow", "glow proc edge gold off less none proc alert", { label = "
 Add("procs", "Move the alerts", "move drag place where position proc alert", { label = "Show proc alerts" })
 Add("procs", "Your procs", "proc procs clearcasting overpower riposte shadow trance enrage", { label = "YOUR PROCS", covers = procNames })
 Add("procs", "Purge on target", "purge dispel magic devour steal stealable target enemy buff alert", { label = "YOUR PROCS" })
+-- Debuffs on you (26 Dec 2026): a tick for each type.
+local debuffNames = {}
+for _, debuff in ipairs(ns.ProcAlerts and ns.ProcAlerts.DEBUFFS or {}) do debuffNames[#debuffNames + 1] = debuff.name end
+Add("procs", "Debuffs on you", "debuff debuffs type magic curse disease poison dispel cleanse decurse alert on me", { label = "DEBUFFS ON YOU", covers = debuffNames })
+-- Shield arc (28 Dec 2026): priests and mages only, so only listed for them.
+if ns.ShieldArc and ns.ShieldArc:ForMe() then
+    Add("procs", "Shield arc", "shield absorb absorbs power word ice barrier mana ward priest mage curve arc crescent", { label = "Show shield arc" })
+    Add("procs", "Shield arc amount", "amount number shield absorb text arc", { label = "Show the amount" })
+    Add("procs", "Faint outline", "outline faint ghost track empty behind where it was shield arc", { label = "Faint outline" })
+    Add("procs", "Shield arc look", "look style design crescent arc ring wings orb crest halo bar shards preview shield", { label = "Look" })
+    if ns.ShieldArc:Class() == "PRIEST" then
+        Add("procs", "Shadow in Shadowform", "shadow shadowform form purple smoke priest shield arc", { label = "Shadow in Shadowform" })
+    end
+    Add("procs", "Shield arc theme", "theme @colour holy gold shadow arcane frost fire ice flame purple blue shield arc", { label = "Theme" })
+    Add("procs", "Full shield arc", "full max health biggest shield arc scale", { label = "Full" })
+    Add("procs", "Move the shield arc", "move drag place where position shield arc", { label = "Show shield arc" })
+end
 
 -- Profiles, from your profile's name in the title bar.
 Add("profiles", "Profiles", "profile profiles switch change character characters alt alts", { panel = "profiles", label = "Profiles" })

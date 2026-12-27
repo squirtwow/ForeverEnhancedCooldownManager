@@ -888,6 +888,10 @@ local function Environment(keepCVars)
                 for _, method in ipairs({ "SetIcon", "SetDurationCooldown", "SetApplicationCount" }) do
                     rawset(button, method, function(_, object) supplied[method] = object end)
                 end
+                -- Like the game: a texture it paints in the aura's dispel type colour.
+                rawset(button, "AddDispelTypeTexture", function(_, object, options)
+                    supplied.AddDispelTypeTexture, supplied.dispelOptions = object, options
+                end)
                 rawset(button, "SetDurationText", function(_, object, options)
                     supplied.SetDurationText, supplied.durationTextOptions = object, options
                 end)
@@ -1349,7 +1353,7 @@ local FILES = { "Core.lua", "SquirtVersions.lua", "Style.lua", "Skin.lua", "Reso
     "Forms.lua", "Spells.lua", "Keybinds.lua", "Buffs.lua", "IconAuras.lua", "Bars.lua", "BarExtras.lua", "Pulse.lua", "Fill.lua", "FillBars.lua",
     "Dots.lua", "DotsBand.lua", "Layout.lua",
     "Theme.lua", "BarPage.lua", "LayoutPage.lua", "CastBarPage.lua", "RaidTimersPage.lua", "PulsePage.lua", "FillPage.lua",
-    "DotsPage.lua", "AnnouncePage.lua", "ProcAlerts.lua", "ProcAlertsPage.lua", "ProfileShare.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
+    "DotsPage.lua", "AnnouncePage.lua", "ProcAlerts.lua", "ShieldArc.lua", "ProcAlertsPage.lua", "ProfileShare.lua", "ProfileMenu.lua", "Window.lua", "Tour.lua", "MinimapButton.lua", "Notes.lua", "Debug.lua" }
 
 -- A fresh game, logged in, with the DoTs part as it comes out of the box.
 local function Fresh(saved)
@@ -4093,6 +4097,61 @@ end)()
     Equal(tostring(S[anchor].width) .. " " .. tostring(anchor.spread and math.floor(S[anchor.spread].width + .5)) .. " "
         .. tostring(loop == nil or Last(loop, "SetAllPoints", 1) == anchor.spread), "100 140 true",
         "the loop follows the addon's own frame, sized 1.4 times the alert")
+end)()
+
+-- Debuffs on you (armrule, CurseForge, 26 Dec 2026): every class, its own
+-- section (never in P:List), a slot each of a container on you for a
+-- harmful aura of its type (the game's includeDispelTypes), edged in the
+-- type's colour by the game; never read by the addon.
+;(function()
+    local ns = Fresh()
+    local P = ns.ProcAlerts
+    _G.UnitClass = function() return "Warrior", "WARRIOR" end
+    local names = {}
+    for _, debuff in ipairs(P.DEBUFFS) do names[#names + 1] = debuff.debuff end
+    Equal(table.concat(names, " ") .. " " .. #P:List(), "Magic Curse Disease Poison 3", "four types, a warrior's list untouched")
+    C_Spell.GetSpellTexture = function(ask) return ({ [527] = 135894, [475] = 136082 })[ask] end
+    Equal(tostring(P:Art(P.DEBUFFS[1])) .. " " .. tostring(P:Art(P.DEBUFFS[2])) .. " " .. tostring(P:Art(P.DEBUFFS[3])),
+        "135894 136082 134400", "pictures: the cure's, else the question mark")
+    ns.Set("procAlerts", true)
+    ns.ProcPicks().Overpower = true
+    P:Apply()
+    Equal(tostring(P:DebuffContainer()), "nil", "none ticked: no container made")
+    ns.ProcPicks()["Curse on you"] = true
+    ns.ProcPicks()["Poison on you"] = true
+    P:Apply()
+    local watcher = P:DebuffContainer()
+    local s = watcher and S[watcher].slots or {}
+    local function Slot(key)
+        local slot = s[key]
+        local types = {}
+        for name in pairs(slot and slot.filters and slot.filters.includeDispelTypes or {}) do types[#types + 1] = name end
+        return tostring(slot and slot.filter) .. " " .. table.concat(types, ",") .. " " .. tostring(slot and slot.enabled)
+    end
+    Equal(tostring(watcher and S[watcher].unit) .. " | " .. Slot("t1") .. " | " .. Slot("t2") .. " | " .. Slot("t3") .. " | " .. Slot("t4"),
+        "player | HARMFUL Magic false | HARMFUL Curse true | HARMFUL Disease false | HARMFUL Poison true",
+        "on you: a slot per type, on only for the ticked ones")
+    -- Its edge, painted by the game in the type's colour; nothing read.
+    local edge = s.t2 and s.t2.supplied.AddDispelTypeTexture
+    Equal(tostring(edge ~= nil) .. " " .. tostring(s.t2 and s.t2.supplied.dispelOptions and s.t2.supplied.dispelOptions.style),
+        "true 3", "edged in the type's colour (the game's PreserveAsset style)")
+    -- In the row with the procs: Overpower, then Curse, then Poison.
+    local holder = _G.FECMProcAlerts
+    local function X(anchor) local p = S[anchor].points[1] return p and math.floor(p[4] + .5) end
+    Equal(tostring(X(holder.reactives[1])) .. " " .. tostring(X(holder.anchors.debuff2)) .. " " .. tostring(X(holder.anchors.debuff4))
+        .. " " .. tostring(X(holder.anchors.debuff1)), "-74 0 74 -10000", "in the row after the procs; an unticked one out of sight")
+    -- Unticked, and in a fight a change waits.
+    ns.ProcPicks()["Poison on you"] = nil
+    lockdown = true
+    P:Apply()
+    Equal(tostring(s.t4 and s.t4.enabled), "true", "in a fight it waits")
+    lockdown = false
+    P:Apply()
+    Equal(tostring(s.t4 and s.t4.enabled), "false", "after the fight: off")
+    -- Alerts off: every type's slot off.
+    ns.Set("procAlerts", false)
+    P:Apply()
+    Equal(tostring(s.t2 and s.t2.enabled), "false", "alerts off: off")
 end)()
 
 -- The alerts' row takes no clicks (furiant, CurseForge, 25 Dec 2026): the

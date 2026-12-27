@@ -57,6 +57,20 @@ end
 P.PURGE = { name = "Purge on target", purge = true }
 P.PURGE_ART = { SHAMAN = 370, PRIEST = 527, WARLOCK = 19505 }
 
+-- Debuffs on you (armrule, CurseForge, 26 Dec 2026): an alert while you have
+-- a magic, curse, disease or poison debuff, for every class. Your debuffs
+-- are secret in a fight, so the game picks them: a slot each of a third
+-- container, on you, for a harmful aura of that type (the game's own
+-- includeDispelTypes filter, Blizzard_AuraContainerUtil.lua), its edge in
+-- the type's colour, which the game paints. On the page, each shows its
+-- cure's picture. Never in P:List: they have a section of their own.
+P.DEBUFFS = {
+    { name = "Magic on you", debuff = "Magic", art = 527 },
+    { name = "Curse on you", debuff = "Curse", art = 475 },
+    { name = "Disease on you", debuff = "Disease", art = 528 },
+    { name = "Poison on you", debuff = "Poison", art = 526 },
+}
+
 -- Your class's list, with Purge on target last for a class that can purge.
 function P:List()
     local class = self:Class() or ""
@@ -96,6 +110,10 @@ end
 -- first rank comes last (Squirt, 23 Dec: question marks for a warrior's
 -- Overpower and Revenge before he'd learned them).
 function P:Art(proc)
+    if proc.debuff then
+        local ok, art = pcall(C_Spell.GetSpellTexture, proc.art)
+        return ok and art and Open(art) and art or 134400
+    end
     if proc.purge then
         local ok, art = pcall(C_Spell.GetSpellTexture, self.PURGE_ART[self:Class() or ""] or 370)
         return ok and art and Open(art) and art or 134400
@@ -112,10 +130,13 @@ function P:Art(proc)
     return 134400 -- the question mark
 end
 
--- The ticked ones of your class's list, in its order.
+-- The ticked ones of your class's list, in its order, then the debuff types.
 function P:Ticked()
     local picks, list = ns.ProcPicks(), {}
     for _, proc in ipairs(self:List()) do
+        if picks[proc.name] == true then list[#list + 1] = proc end
+    end
+    for _, proc in ipairs(self.DEBUFFS) do
         if picks[proc.name] == true then list[#list + 1] = proc end
     end
     return list
@@ -199,12 +220,33 @@ end
 -- and a pop as it comes up, handed to the game to play as it shows. With
 -- chime (Purge on target, whose buffs can't be named for the game's aura
 -- sounds), the addon's own frame inside it plays the chime as the game shows
--- it: nothing about the buff is read.
+-- it: nothing about the buff is read. With typed (Debuffs on you), an edge
+-- behind the icon that the game paints in the debuff's type colour.
 local quietUntil = 0 -- no chime just as the slot is set up
-local function Look(anchor, chime)
+local function Look(anchor, chime, typed)
     return function(button)
         button:SetAllPoints(anchor)
         button:EnableMouse(false)
+        -- The chime's own empty frame, its script set before the game is
+        -- handed any part of the slot: once it is, the game turns away scripts
+        -- on frames holding those parts (Squirt's 26 Dec error on Purge on
+        -- target). A refusal costs the chime, never the slot.
+        if chime then
+            local bell = CreateFrame("Frame", nil, button)
+            pcall(bell.SetScript, bell, "OnShow", function()
+                if GetTime() < quietUntil or ns.Get("procAlertSound") ~= true or not P:On() then return end
+                pcall(PlaySoundFile, ns.Pulse and ns.Pulse.SOUND_FILES[SOUND], ns.Get("pulseMaster") and "Master" or "SFX")
+            end)
+        end
+        if typed then
+            local edge = button:CreateTexture(nil, "BACKGROUND")
+            edge:SetPoint("TOPLEFT", -3, 3)
+            edge:SetPoint("BOTTOMRIGHT", 3, -3)
+            edge:SetTexture("Interface\\Buttons\\WHITE8X8")
+            local styles = Enum and Enum.CustomAuraButtonDispelTypeTextureStyle
+            -- (A game that won't paint it: no plain white square left behind.)
+            if not pcall(button.AddDispelTypeTexture, button, edge, { style = styles and styles.PreserveAsset or 3 }) then edge:Hide() end
+        end
         local icon = button:CreateTexture(nil, "ARTWORK")
         icon:SetAllPoints()
         icon:SetTexCoord(.08, .92, .08, .92)
@@ -233,12 +275,6 @@ local function Look(anchor, chime)
             active.loop:SetAllPoints(anchor.spread)
         end
         PaintActive(active)
-        if chime then
-            top:SetScript("OnShow", function()
-                if GetTime() < quietUntil or ns.Get("procAlertSound") ~= true or not P:On() then return end
-                pcall(PlaySoundFile, ns.Pulse and ns.Pulse.SOUND_FILES[SOUND], ns.Get("pulseMaster") and "Master" or "SFX")
-            end)
-        end
         -- The pop: from bigger and see-through to its size, as it shows.
         pcall(function()
             local pop = button:CreateAnimationGroup()
@@ -306,6 +342,38 @@ end
 -- (For the tests: the container, once made.)
 function P:PurgeContainer()
     return purger
+end
+
+-- Debuffs on you's container, on you, made the first time one is ticked
+-- (never in a fight), with a slot for each type, each off until ticked.
+local watcher
+local watchOn = {} -- each type's slot as last told: on or off
+local function Watcher()
+    if watcher or InCombatLockdown() then return watcher end
+    if not (CustomAuraContainerSlotDefaultOptions and ns.BuffBar and ns.BuffBar.Add) then return nil end
+    local ok, made = pcall(function()
+        local frame = CreateFrame("AuraContainer", nil, Holder(), "CustomAuraContainerTemplate")
+        frame:SetPoint("CENTER")
+        frame:SetSize(1, 1)
+        frame:EnableMouse(false)
+        frame:SetFrameLevel(Holder():GetFrameLevel() + 2)
+        frame:SetEditModePreviewEnabled(false)
+        frame:SetUnit("player")
+        for i, debuff in ipairs(P.DEBUFFS) do
+            local key = "t" .. i
+            ns.BuffBar.Add(frame, "AddAuraSlot", key, "HARMFUL", { initializeFrame = ns.BuffBar.Guard(Look(Anchor("debuff" .. i), true, true)) })
+            frame:SetAuraSlotCandidateFilters(key, { includeDispelTypes = { [debuff.debuff] = true } })
+            frame:SetAuraSlotEnabled(key, false)
+        end
+        return frame
+    end)
+    if ok then watcher = made elseif not P.lastError then P.lastError = tostring(made) end
+    return watcher
+end
+
+-- (For the tests: the container, once made.)
+function P:DebuffContainer()
+    return watcher
 end
 
 local function Slot(i)
@@ -412,10 +480,12 @@ function P:Apply()
     frame:SetSize(math.max(size, count * size + (count - 1) * GAP), size)
     frame:SetShown(on or frame.moving == true)
     frame:EnableMouse(frame.moving == true) -- clicks only while you move it
-    local auras, reactives, purge = {}, {}, nil
+    local auras, reactives, purge, debuffs = {}, {}, nil, {}
     for i, proc in ipairs(ticked) do
         local x = (i - (count + 1) / 2) * (size + GAP)
-        if proc.purge then
+        if proc.debuff then
+            debuffs[proc.debuff] = x
+        elseif proc.purge then
             purge = { proc = proc, x = x }
         elseif proc.reactive then
             reactives[#reactives + 1] = { proc = proc, x = x }
@@ -439,6 +509,27 @@ function P:Apply()
             purgeOn = purge ~= nil
             quietUntil = GetTime() + 1
             purger:SetAuraSlotEnabled(PURGE_KEY, purgeOn)
+        end
+    end
+    -- Debuffs on you: each type's slot on while ticked, in its spot in the row.
+    if next(debuffs) then Watcher() end
+    if watcher then
+        for i, debuff in ipairs(self.DEBUFFS) do
+            local anchor = Anchor("debuff" .. i)
+            local x = debuffs[debuff.debuff]
+            anchor:ClearAllPoints()
+            if x then
+                anchor:SetPoint("CENTER", frame, "CENTER", x, 0)
+                Fit(anchor, size)
+                for _, parts in ipairs(anchor.parts) do PaintActive(parts.active) end
+            else
+                anchor:SetPoint("CENTER", UIParent, "BOTTOMLEFT", AWAY, AWAY)
+            end
+            if (x ~= nil) ~= (watchOn[i] == true) then
+                watchOn[i] = x ~= nil
+                quietUntil = GetTime() + 1
+                watcher:SetAuraSlotEnabled("t" .. i, watchOn[i])
+            end
         end
     end
     -- The buffs: a slot each, told its IDs.
