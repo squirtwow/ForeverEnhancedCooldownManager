@@ -41,9 +41,10 @@ local function Users(name)
 end
 
 function ns.BuildProfileMenu(window, header, anchor)
-    local button = T:Button(header, "", 280, 24)
+    -- (190 wide since Unlock all joined the title bar, 29 Dec 2026: the title stays clear.)
+    local button = T:Button(header, "", 190, 24)
     button:SetPoint("RIGHT", anchor, "LEFT", -8, 0)
-    button.label:SetWidth(264)
+    button.label:SetWidth(174)
     button.label:SetWordWrap(false)
     window:Hint(button, "This character's profile: its spell lists and Cooldown pulse ticks. Click to switch or make one.")
     window.profileButton = button

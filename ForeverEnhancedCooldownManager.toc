@@ -44,6 +44,7 @@ AnnouncePage.lua
 ProcAlerts.lua
 ShieldArc.lua
 ProcAlertsPage.lua
+TriggerGlows.lua
 ComboSetUp.lua
 ProfileShare.lua
 ProfileMenu.lua

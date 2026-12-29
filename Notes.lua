@@ -1045,6 +1045,14 @@ local function Build()
     -- Set before anything hooks it: setting a script later drops hooks.
     window:SetScript("OnHide", function(self)
         self:StopMovingOrSizing() -- closed mid-drag, it never hears the mouse let go
+        -- Shown by itself after an update with steps: however it's closed
+        -- (Got it, the X, Escape), the walkthrough of what's new follows
+        -- (Squirt, 30 Dec 2026). Once: the flag goes as it starts.
+        if self.autoTour and ns.Tour then
+            local seen = self.seen
+            self.autoTour = nil
+            ns.Tour:StartNews(seen)
+        end
     end)
     ns.CloseOnEscape(window)
     ns.notes = window
@@ -1156,8 +1164,7 @@ local function Build()
     -- Shown by itself after an update that added steps (the user: show me
     -- what's new by itself), Got it goes on into their tour.
     done:SetScript("OnClick", function()
-        window:Hide()
-        if window.autoTour and ns.Tour then ns.Tour:StartNews(window.seen) end
+        window:Hide() -- (the tour, if it's due, follows as it hides: OnHide)
     end)
     window.done = done
     -- Closes this for the tour, which opens the settings. Its tooltip says

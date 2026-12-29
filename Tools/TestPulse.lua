@@ -3204,7 +3204,7 @@ end)()
     local hp, sp, pp = S[help].points[1], S[small].points[1], S[w.profileButton].points[1]
     Equal(S[help.label].text .. " " .. S[help].width .. "x" .. S[help].height .. " " .. hp[1] .. " " .. tostring(hp[2] == w.close) .. " "
         .. hp[3] .. " " .. hp[4] .. " | " .. S[small].width .. "x" .. S[small].height .. " " .. sp[1] .. " " .. tostring(sp[2] == help) .. " "
-        .. sp[3] .. " " .. sp[4] .. " | " .. pp[1] .. " " .. tostring(pp[2] == small) .. " " .. pp[3] .. " " .. pp[4] .. " | "
+        .. sp[3] .. " " .. sp[4] .. " | " .. pp[1] .. " " .. tostring(pp[2] == w.unlockAll and S[w.unlockAll].points[1][2] == small) .. " " .. pp[3] .. " " .. pp[4] .. " | "
         .. tostring(S[help].parent == w.header) .. " " .. tostring(help.hint),
         "? 22x22 RIGHT true LEFT -6 | 22x22 RIGHT true LEFT -6 | RIGHT true LEFT -8 | true nil",
         "a ? square beside the X, the make-smaller square left of it and the profile menu left of that; on hover a tooltip"

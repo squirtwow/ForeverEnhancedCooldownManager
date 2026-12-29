@@ -190,6 +190,78 @@ function ns.BuildProcAlertsPage(window, page, width)
     glow.label = glowLabel
     page.glow = glow
 
+    -- Each proc its own size (Squirt, 29 Dec 2026): off, every alert is Size;
+    -- on, scrolling over one in Unlock all (or Move the alerts) sizes just it.
+    local each = T:Check(page, "Place and size each icon", function(self)
+        ns.Set("procAlertEach", self:GetChecked())
+        Apply()
+    end)
+    each:SetPoint("LEFT", glowLabel, "LEFT", 270, 0)
+    each:SetSize(18 + (each.text:GetStringWidth() or 0), 16)
+    window:Hint(each, "While moving the alerts, drag a proc to put it anywhere and scroll over it to size just that one. Off, they sit in a row at Size.")
+    page.each = each
+    ns.RefreshProcPage = function() if page:IsShown() then page:Refresh() end end
+
+    -- Trigger glows (TriggerGlows.lua; a player's idea, Squirt's yes 29 Dec
+    -- 2026): a tick and a colour for each trigger, and the action bars too,
+    -- in a column of their own right of the alerts' settings, so the page's
+    -- rows below keep their room.
+    local TG = ns.TriggerGlows
+    local triggerHeading = T:Text(page, "GameFontHighlightSmall", T.MUTED)
+    triggerHeading:SetPoint("TOPLEFT", on, "TOPLEFT", 450, 0)
+    triggerHeading:SetText("TRIGGER GLOWS")
+    page.triggerHeading = triggerHeading
+    local function Triggered()
+        if TG then TG:Apply() end
+        page:Refresh()
+    end
+    page.triggerColours = {}
+    local function Trigger(label, setting, colourSetting, trigger, x, note, colourNote)
+        local tick = T:Check(page, label, function(self)
+            ns.Set(setting, self:GetChecked())
+            Triggered()
+        end)
+        tick:SetPoint("TOPLEFT", triggerHeading, "BOTTOMLEFT", 30, x)
+        tick:SetSize(18 + (tick.text:GetStringWidth() or 0), 16)
+        window:Hint(tick, note)
+        local choice = ns.ColourChoice(window, page, 20, ns.SettingChoice(colourSetting, {
+            keys = ns.GLOW_COLOUR_KEYS,
+            colourOf = function(key) return TG and TG:KeyColour(key) or { 1, .82, 0 } end,
+            shown = function() return TG and TG:Colour(trigger) or { 1, .82, 0 } end,
+            pick = function(key)
+                ns.Set(colourSetting, key)
+                Triggered()
+            end,
+            note = function(key) return (ns.GLOW_COLOUR_NAMES[key] or key) .. " glow." end,
+            about = colourNote,
+        }, Triggered))
+        choice:SetPoint("LEFT", tick, "RIGHT", 8, 0)
+        page.triggerColours[#page.triggerColours + 1] = choice
+        return tick
+    end
+    page.triggerInterrupt = Trigger("Interrupt", "triggerInterrupt", "triggerInterruptColour", "interrupt", -10,
+        "Your interrupt glows while your target casts something you can interrupt: Kick, Pummel, Shield Bash, Earth Shock, Counterspell, Spell Lock, Silence, Feral Charge.",
+        "The interrupt glow's colour. Click for the colours.")
+    page.triggerBreak = Trigger("Break free", "triggerBreak", "triggerBreakColour", "breakFree", -36,
+        "Will of the Forsaken, Blink and Berserker Rage glow while you're feared, stunned, charmed, asleep or incapacitated.",
+        "The break free glow's colour. Click for the colours.")
+    page.triggerDispel = Trigger("Dispel", "triggerDispel", "triggerDispelColour", "dispel", -62,
+        "Your cures glow while you have a debuff they remove: Remove Curse, Cleanse, Purify, Cure Poison, Abolish Poison, Cure Disease, Abolish Disease, Dispel Magic.",
+        "The dispel glow's colour. Click for the colours.")
+    local onBars = T:Check(page, "On action bars", function(self)
+        ns.Set("triggerActionBars", self:GetChecked())
+        Triggered()
+    end)
+    onBars:SetPoint("TOPLEFT", triggerHeading, "BOTTOMLEFT", 30, -88)
+    onBars:SetSize(18 + (onBars.text:GetStringWidth() or 0), 16)
+    window:Hint(onBars, "The same glows on the game's action bars, wherever the spell sits.")
+    page.triggerBars = onBars
+    local test = T:Button(page, "Test", 50, 20)
+    test:SetPoint("LEFT", triggerHeading, "LEFT", 120, 0)
+    test:SetScript("OnClick", function() if TG then TG:Preview() end end)
+    window:Hint(test, "Lights the ticked glows for a few seconds so you can see them.")
+    page.triggerTest = test
+
     local heading = T:Text(page, "GameFontHighlightSmall", T.MUTED)
     heading:SetPoint("TOPLEFT", glowLabel, "BOTTOMLEFT", 0, -22)
     heading:SetText("YOUR PROCS")
@@ -323,7 +395,13 @@ function ns.BuildProcAlertsPage(window, page, width)
         self.on:SetChecked(ns.Get("procAlerts") == true)
         self.sound:SetChecked(ns.Get("procAlertSound") == true)
         self.size:Set(ns.Get("procAlertSize"))
+        self.each:SetChecked(ns.Get("procAlertEach") == true)
         self.glow:SetSelected(ns.Get("procAlertGlow"))
+        self.triggerInterrupt:SetChecked(ns.Get("triggerInterrupt") == true)
+        self.triggerBreak:SetChecked(ns.Get("triggerBreak") == true)
+        self.triggerDispel:SetChecked(ns.Get("triggerDispel") == true)
+        self.triggerBars:SetChecked(ns.Get("triggerActionBars") == true)
+        for _, choice in ipairs(self.triggerColours) do choice:Paint() end
         local holder = _G.FECMProcAlerts
         move:SetText(holder and holder.moving and "Done" or "Move the alerts")
         if holder then holder.moveButton = move end

@@ -3950,6 +3950,38 @@ end
 -- bar was, with Lock bars (or Unlock bars) and Open. Your bars stay as they
 -- were; the strip's X locks them, as closing the window does. Opening the
 -- window any way (Open, /ccm, the minimap button) puts the strip away.
+-- Unlock all (furiant, 29 Dec 2026: one layout mode showing everything): the
+-- bars unlocked, and every part with a place of its own out to drag with
+-- them. Unlock bars on the Layout page does the same (Bars.lua calls
+-- ns.ShowAllMovers). Each part's own Move still works by itself.
+local allShown = false
+local MOVERS = { "ProcAlerts", "ShieldArc", "Dots", "Pulse" }
+
+function ns.AllUnlocked()
+    return allShown
+end
+
+function ns.ShowAllMovers(on)
+    on = on and true or false
+    -- Locked and nothing out: leave a part's own Move alone.
+    if not on and not allShown then return end
+    -- Still "all" while each locks, so none brings the window back on its page.
+    allShown = true
+    for _, name in ipairs(MOVERS) do
+        local part = ns[name]
+        if part and part.MoveAll then part:MoveAll(on) end
+    end
+    allShown = on
+end
+
+function ns.SetAllUnlocked(on)
+    if ns.Bars and ns.Bars:Enabled() then
+        ns.Bars:SetUnlocked(on)
+    else
+        ns.ShowAllMovers(on)
+    end
+end
+
 local function BuildSmall(window, header)
     local button = T:Square(header, "")
     button:SetSize(22, 22)
@@ -3971,7 +4003,13 @@ local function BuildSmall(window, header)
     strip:SetMovable(true)
     strip:RegisterForDrag("LeftButton")
     strip:SetScript("OnDragStart", strip.StartMoving)
-    strip:SetScript("OnDragStop", strip.StopMovingOrSizing)
+    -- Kept where you drag it, for every time it shows (Squirt, 30 Dec 2026:
+    -- it sat over his proc alerts each time).
+    strip:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local left, top = self:GetLeft(), self:GetTop()
+        if left and top then ns.SetSmallSpot(math.floor(left + .5), math.floor(top + .5)) end
+    end)
     T:Flat(strip, T.HEADER, T.CONTROL_BORDER)
     strip:Hide()
     window.small = strip
@@ -3997,29 +4035,32 @@ local function BuildSmall(window, header)
     close:SetPoint("RIGHT", -7, 0)
     local open = T:Button(strip, "Open", 54, 22)
     open:SetPoint("RIGHT", close, "LEFT", -6, 0)
-    local lock = T:Button(strip, "Lock bars", 80, 22)
+    local lock = T:Button(strip, "Lock all", 80, 22)
     lock:SetPoint("RIGHT", open, "LEFT", -6, 0)
     strip.close, strip.open, strip.lock = close, open, lock
     local function Label()
-        lock:SetLabel(ns.Bars and ns.Bars:IsUnlocked() and "Lock bars" or "Unlock bars")
+        lock:SetLabel(ns.AllUnlocked() and "Lock all" or "Unlock all")
     end
     strip:SetScript("OnShow", Label)
     lock:SetScript("OnClick", function()
-        if ns.Bars and ns.Bars:Enabled() then ns.Bars:SetUnlocked(not ns.Bars:IsUnlocked()) end
+        ns.SetAllUnlocked(not ns.AllUnlocked())
         Label()
     end)
     open:SetScript("OnClick", function() window:Show() end)
     close:SetScript("OnClick", function()
         strip:Hide()
-        if ns.Bars then ns.Bars:SetUnlocked(false) end
+        ns.SetAllUnlocked(false)
     end)
-    button:SetScript("OnClick", function()
+    local function Shrink()
         -- Where the window's title bar was, the strip's top left on its top
         -- left, at the window's size (Window size).
         strip:SetScale(WindowScale())
         local left, top = window:GetLeft(), window:GetTop()
         strip:ClearAllPoints()
-        if left and top then
+        local keptX, keptY = ns.SmallSpot()
+        if keptX then
+            strip:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", keptX, keptY)
+        elseif left and top then
             local scale = window:GetEffectiveScale() / strip:GetEffectiveScale()
             strip:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * scale, top * scale)
         else
@@ -4029,7 +4070,31 @@ local function BuildSmall(window, header)
         window:Hide()
         window.shrinking = nil
         strip:Show()
+    end
+    button:SetScript("OnClick", Shrink)
+
+    -- Unlock all, beside the -: everything out to drag, and the window made
+    -- small so you can see them. Lock all (here or on the strip) locks them.
+    local all = T:Button(header, "Unlock all", 84, 22)
+    all:SetPoint("RIGHT", button, "LEFT", -6, 0)
+    window.unlockAll = all
+    function all:Refresh()
+        self:SetLabel(ns.AllUnlocked() and "Lock all" or "Unlock all")
+    end
+    all:SetScript("OnShow", all.Refresh)
+    all:SetScript("OnClick", function(self)
+        if ns.AllUnlocked() then
+            ns.SetAllUnlocked(false)
+            self:Refresh()
+            return
+        end
+        if InCombatLockdown() then return end
+        ns.SetAllUnlocked(true)
+        self:Refresh()
+        Shrink()
     end)
+    window:Hint(all, "Show everything this addon puts on your screen, to move at once: your bars, proc alerts,"
+        .. " DoTs, the pulse and the shield. The window goes small so you can see them.")
 end
 
 -- Window size (the General page): the window at the size picked, with every
@@ -4081,7 +4146,7 @@ local function BuildWindow()
         -- Closed mid-drag, it never hears the mouse let go: stop moving now.
         self:StopMovingOrSizing()
         -- Made smaller (BuildSmall), your bars stay unlocked to move.
-        if ns.Bars and not self.shrinking then ns.Bars:SetUnlocked(false) end
+        if not self.shrinking then ns.SetAllUnlocked(false) end
         -- A colour row's pop-up goes with it.
         ClosePopup()
     end)
@@ -4100,7 +4165,7 @@ local function BuildWindow()
     BuildHelp(window, header)
     BuildSmall(window, header)
     BuildConfirm(window)
-    ns.BuildProfileMenu(window, header, window.smallButton)
+    ns.BuildProfileMenu(window, header, window.unlockAll)
 
     -- The bar list down the left.
     local nav = CreateFrame("Frame", nil, window, "BackdropTemplate")
@@ -4304,6 +4369,7 @@ local function BuildWindow()
 
     function window:Refresh()
         self:RefreshProfiles()
+        if self.unlockAll then self.unlockAll:Refresh() end
         -- An extra bar's page (Extra bars, Core.lua) whose bar is gone (removed,
         -- or another profile switched to): its kind's page instead.
         if ns.BAR_NAMES[self.selected] and not ns.HasBar(self.selected) then self.selected = ns.BAR_KIND[self.selected] end

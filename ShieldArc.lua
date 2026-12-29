@@ -389,12 +389,24 @@ local function Holder()
         if button == "RightButton" then S:Move(false) end
     end)
     grab:SetScript("OnHide", function() Drop(holder) end)
+    -- Scroll to resize while it moves (Squirt, 29 Dec 2026). Hidden while locked, so it never takes the wheel then.
+    grab:SetScript("OnMouseWheel", function(_, delta)
+        if not holder.moving or InCombatLockdown() then return end
+        local limits = ns.SHIELD_SIZE
+        local size = tonumber(ns.Get("shieldArcSize")) or 100
+        ns.Set("shieldArcSize", math.max(limits[1], math.min(limits[2], size + (delta > 0 and 10 or -10))))
+        S:Apply()
+        if ns.RefreshProcPage then ns.RefreshProcPage() end
+    end)
     grab:EnableMouse(true)
     grab:Hide()
     holder.grab = grab
     holder.hint = grab:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     holder.hint:SetPoint("TOP", grab, "BOTTOM", 0, -4)
-    holder.hint:SetText("Hold the left button to move it. Right-click to finish.")
+    holder.hint:SetText("Hold the left button to move it. Scroll to resize. Right-click to finish.")
+    -- Named over it as the others are while they move (Squirt, 29 Dec 2026).
+    holder.title = ns.Theme:Heading(grab, "Shield arc")
+    holder.title:SetPoint("BOTTOM", grab, "TOP", 0, 6)
     return holder
 end
 
@@ -555,10 +567,22 @@ function S:Move(on)
     frame.moving = on and true or nil
     if frame.moveButton then frame.moveButton:SetLabel(on and "Done" or "Move") end
     self:Apply()
-    if on and ns.window then ns.window:Hide() end
-    if was and not on and ns.ShowWindow and not (ns.window and ns.window:IsShown()) then
+    -- With Unlock all on, the window stays the small strip it is.
+    local all = ns.AllUnlocked and ns.AllUnlocked()
+    if on and ns.window and not all then ns.window:Hide() end
+    if was and not on and not all and ns.ShowWindow and not (ns.window and ns.window:IsShown()) then
         ns.ShowWindow()
         if ns.window and ns.window.pages and ns.window.pages.procs then ns.window:Select("procs") end
+    end
+end
+
+-- Unlock all (Window.lua): out to drag with everything else, while it's on.
+function S:MoveAll(on)
+    local moving = holder ~= nil and holder.moving == true
+    if on and self:On() and not moving then
+        self:Move(true)
+    elseif not on and moving then
+        self:Move(false)
     end
 end
 

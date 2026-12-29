@@ -1293,7 +1293,18 @@ local function Mover()
     mover.note = T:Text(mover, "GameFontHighlightSmall")
     mover.note:SetPoint("TOP", mover.done, "BOTTOM", 0, -4)
     mover.note:SetJustifyH("CENTER")
-    mover.note:SetText("Drag the list, then click Done or right-click it.")
+    mover.note:SetText("Drag the list, scroll to resize, then click Done or right-click it.")
+    -- Scroll to resize while it moves (Squirt, 29 Dec 2026). Hidden while locked, so it never takes the wheel then.
+    mover:SetScript("OnMouseWheel", function(_, delta)
+        if not state.moving or InCombatLockdown() then return end
+        local limits = ns.BAR_LIMITS.size
+        local size = ns.Get("dotSize")
+        if type(size) ~= "number" then return end
+        ns.Set("dotSize", math.max(limits[1], math.min(limits[2], size + (delta > 0 and 2 or -2))))
+        D:Apply()
+        Fit(mover)
+        if ns.window and ns.window:IsShown() then ns.window:Refresh() end
+    end)
     mover:SetScript("OnDragStart", function()
         state.dragging = true
         frame:StartMoving()
@@ -1302,7 +1313,7 @@ local function Mover()
     -- Hidden mid-drag, it never hears the mouse let go: let go there.
     mover:SetScript("OnHide", Drop)
     mover:SetScript("OnMouseUp", function(_, button)
-        if button == "RightButton" and state.moving then D:StopMove(true) end
+        if button == "RightButton" and state.moving then D:StopMove(not (ns.AllUnlocked and ns.AllUnlocked())) end
     end)
     mover:Hide()
     state.mover, D.mover = mover, mover
@@ -1318,6 +1329,8 @@ function D:StartMove()
     state.moving = true
     local mover = Mover()
     Fit(mover)
+    mover.done:Show()
+    mover.note:Show()
     mover:Show()
     if ns.window then ns.window:Hide() end
     self:UpdateShown()
@@ -1334,6 +1347,23 @@ function D:StopMove(reopen)
     if reopen and ns.ShowWindow then
         ns.ShowWindow()
         if ns.window and ns.window.pages and ns.window.pages.dots then ns.window:Select("dots") end
+    end
+end
+
+-- Unlock all (Window.lua): the box out to drag with everything else, the
+-- window left as it is, and no Done (Lock all locks it with the rest).
+function D:MoveAll(on)
+    if on then
+        if state.moving or InCombatLockdown() or not (state.made and self:Listed()) then return end
+        state.moving = true
+        local mover = Mover()
+        Fit(mover)
+        mover.done:Hide()
+        mover.note:Hide()
+        mover:Show()
+        self:UpdateShown()
+    elseif state.moving then
+        self:StopMove(false)
     end
 end
 

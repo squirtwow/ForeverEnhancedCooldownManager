@@ -344,8 +344,20 @@ ns.DEFAULTS = {
     -- 2026): off until turned on; how big, and a sound as one comes up.
     procAlerts = false,
     procAlertSize = 64,
+    procAlertEach = false, -- Place and size each proc on its own: drag or scroll one in Unlock all (Squirt, 29 Dec 2026)
     procAlertSound = true,
     procAlertGlow = "proc", -- the alerts' glow: the game's proc glow, a gold edge, or none (Squirt, 23 Dec 2026)
+    -- Trigger glows (TriggerGlows.lua, on the Proc alerts page; a player's
+    -- idea, Squirt's yes 29 Dec 2026): your interrupt glows while your
+    -- target casts something you can interrupt, Will of the Forsaken and the
+    -- like while you've lost control. Off until ticked; each in its own colour.
+    triggerInterrupt = false,
+    triggerBreak = false,
+    triggerDispel = false, -- your cures glow while you have a debuff they remove (a player's idea, 30 Dec 2026)
+    triggerActionBars = false, -- and on your action bars too
+    triggerInterruptColour = "gold",
+    triggerBreakColour = "white",
+    triggerDispelColour = "gold",
     -- Shield arc (ShieldArc.lua, on the Proc alerts page; Squirt, 28 Dec
     -- 2026): priests and mages, off until turned on.
     shieldArc = false,
@@ -539,6 +551,13 @@ ns.BAR_STYLE_KEYS = { "glass", "split", "outline", "block" }
 ns.BAR_STYLE_NAMES = { glass = "Glass", split = "Split", outline = "Outline", block = "Block" }
 ns.BAR_COLOUR_KEYS = { "orange", "charcoal", "blue", "green", "purple", "class" } -- your class colour last
 ns.BAR_COLOUR_NAMES = { orange = "Orange", class = "Class", charcoal = "Charcoal", blue = "Blue", green = "Green", purple = "Purple" }
+-- Trigger glows' colours: gold, white, then the bar colours (and Custom).
+ns.GLOW_COLOUR_KEYS = { "gold", "white" }
+ns.GLOW_COLOUR_NAMES = { gold = "Gold", white = "White" }
+for _, key in ipairs(ns.BAR_COLOUR_KEYS) do
+    ns.GLOW_COLOUR_KEYS[#ns.GLOW_COLOUR_KEYS + 1] = key
+    ns.GLOW_COLOUR_NAMES[key] = ns.BAR_COLOUR_NAMES[key]
+end
 -- A channel's tick marks: white, black or a bar colour; notches or lines.
 ns.TICK_COLOUR_KEYS = { "white", "black" }
 for _, key in ipairs(ns.BAR_COLOUR_KEYS) do ns.TICK_COLOUR_KEYS[#ns.TICK_COLOUR_KEYS + 1] = key end
@@ -788,6 +807,15 @@ for _, key in ipairs(ns.COUNT_COLOUR_KEYS) do CHOICES.countdownColour[key] = tru
 for _, key in ipairs(ns.COUNTDOWN_SPOTS) do CHOICES.countdownSpot[key] = true end
 for _, key in ipairs(ns.COUNTDOWN_FORMATS) do CHOICES.countdownFormat[key] = true end
 for _, key in ipairs(ns.EDGE_COLOUR_KEYS) do CHOICES.edgeColour[key] = true end
+-- Trigger glows' colours: named, or Custom with its own colour beside it
+-- (kept out of ns.COLOUR_SETTINGS, which a share string carries: these stay yours).
+CHOICES.triggerInterruptColour, CHOICES.triggerBreakColour = { [ns.CUSTOM] = true }, { [ns.CUSTOM] = true }
+CHOICES.triggerDispelColour = { [ns.CUSTOM] = true }
+for _, key in ipairs(ns.GLOW_COLOUR_KEYS) do
+    CHOICES.triggerInterruptColour[key], CHOICES.triggerBreakColour[key], CHOICES.triggerDispelColour[key] = true, true, true
+end
+ns.DEFAULTS.triggerInterruptColourCustom, ns.DEFAULTS.triggerBreakColourCustom = "", ""
+ns.DEFAULTS.triggerDispelColourCustom = ""
 -- Resource fill: its look, how much it moves, and one colour a power.
 CHOICES.fillStyle, CHOICES.fillMove = {}, {}
 for _, key in ipairs(ns.FILL_STYLE_KEYS) do CHOICES.fillStyle[key] = true end
@@ -817,6 +845,8 @@ for _, key in ipairs(ns.DOT_BAND_COLOUR_KEYS) do CHOICES.dotBandColour[key] = tr
 CHOICES.dotLineColour = { [ns.CUSTOM] = true }
 for _, key in ipairs(ns.TICK_COLOUR_KEYS) do CHOICES.dotLineColour[key] = true end
 for _, key in ipairs(ns.DOT_COLOURS) do CUSTOM_KEPT[key .. "Custom"] = true end
+CUSTOM_KEPT.triggerInterruptColourCustom, CUSTOM_KEPT.triggerBreakColourCustom = true, true
+CUSTOM_KEPT.triggerDispelColourCustom = true
 
 function ns.Valid(key, value)
     local default = ns.DEFAULTS[key]
@@ -2442,6 +2472,53 @@ function ns.ProcPicks()
         if type(name) ~= "string" or on ~= true then db.procPicks[name] = nil end
     end
     return db.procPicks
+end
+
+-- Each proc's own size (Each proc its own size), by name, within the Size limits.
+function ns.ProcSizes()
+    if not db then return {} end
+    if type(db.procSizes) ~= "table" then db.procSizes = {} end
+    local limits = ns.PROC_SIZE
+    for name, size in pairs(db.procSizes) do
+        if type(name) ~= "string" or type(size) ~= "number" or size < limits[1] or size > limits[2] then db.procSizes[name] = nil end
+    end
+    return db.procSizes
+end
+
+function ns.SetProcSize(name, size)
+    if not (db and type(name) == "string") then return end
+    ns.ProcSizes()[name] = type(size) == "number" and size or nil
+end
+
+-- Each proc's own spot (Place and size each proc on its own), by name: its
+-- middle from the alerts' middle.
+function ns.ProcPlaces()
+    if not db then return {} end
+    if type(db.procPlaces) ~= "table" then db.procPlaces = {} end
+    for name, place in pairs(db.procPlaces) do
+        if type(name) ~= "string" or type(place) ~= "table" or type(place.x) ~= "number" or type(place.y) ~= "number" then
+            db.procPlaces[name] = nil
+        end
+    end
+    return db.procPlaces
+end
+
+function ns.SetProcPlace(name, x, y)
+    if not (db and type(name) == "string") then return end
+    ns.ProcPlaces()[name] = type(x) == "number" and type(y) == "number" and { x = x, y = y } or nil
+end
+
+-- Where the small strip (the window made small, Unlock all) was last dragged:
+-- its top left from the screen's bottom left (Squirt, 30 Dec 2026).
+function ns.SmallSpot()
+    local spot = db and db.smallSpot
+    if type(spot) == "table" and type(spot.x) == "number" and type(spot.y) == "number" then return spot.x, spot.y end
+    return nil
+end
+
+function ns.SetSmallSpot(x, y)
+    if not db then return end
+    db.smallSpot = type(x) == "number" and type(y) == "number" and { x = x, y = y } or nil
 end
 
 function ns.ProcSpot()

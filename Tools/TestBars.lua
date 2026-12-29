@@ -4565,11 +4565,11 @@ ns.ShowWindow()
     unlock:Click()
     w.smallButton:Click()
     Equal(tostring(S[w].shown) .. " " .. tostring(S[strip].shown) .. " " .. tostring(B:IsUnlocked()) .. " " .. S[strip.lock.label].text,
-        "false true true Lock bars", "smaller: the window goes, the strip shows, the bars stay unlocked")
+        "false true true Lock all", "smaller: the window goes, the strip shows, the bars stay unlocked")
     strip.lock:Click()
     local locked = tostring(B:IsUnlocked()) .. " " .. S[strip.lock.label].text
     strip.lock:Click()
-    Equal(locked .. " | " .. tostring(B:IsUnlocked()), "false Unlock bars | true", "the strip locks and unlocks them")
+    Equal(locked .. " | " .. tostring(B:IsUnlocked()), "false Unlock all | true", "the strip locks and unlocks them")
     strip.open:Click()
     Equal(tostring(S[w].shown) .. " " .. tostring(S[strip].shown) .. " " .. tostring(B:IsUnlocked()), "true false true",
         "Open: the window back, the strip gone, still unlocked")
@@ -12549,11 +12549,12 @@ end)()
         -- (The newest update's come last: 1.11.0's, or the next update's while
         -- they wait for their number.)
         if step.version == ns.UNRELEASED or step.version == "1.11.0" or step.version == "1.13.0" or step.version == "1.14.1"
-            or step.version == "1.14.2" or step.version == "1.14.4" or step.version == "1.14.5" or step.version == "1.14.6" then
+            or step.version == "1.14.2" or step.version == "1.14.4" or step.version == "1.14.5" or step.version == "1.14.6"
+            or step.version == "1.14.7" then
             waiting[#waiting + 1] = step
         end
-        -- (1.14.6's are the newest: Keybinds on buffs, 26 Dec 2026; the next update's would follow.)
-        if step.version == ns.UNRELEASED or step.version == "1.14.6" then unreleased[#unreleased + 1] = step end
+        -- (1.14.7's are the newest: Unlock all, 29 Dec 2026; Trigger glows waits for its page.)
+        if step.version == ns.UNRELEASED or step.version == "1.14.7" then unreleased[#unreleased + 1] = step end
         if step.version == "1.9.0" then latest[#latest + 1] = step end
         if step.version == "1.9.1" then nine[#nine + 1] = step end
         if step.version == "1.10.0" then newest[#newest + 1] = step end

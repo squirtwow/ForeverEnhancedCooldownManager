@@ -1373,14 +1373,16 @@ local function Mover()
     mover.note = T:Text(mover, "GameFontHighlightSmall")
     mover.note:SetPoint("TOP", mover.done, "BOTTOM", 0, -4)
     mover.note:SetJustifyH("CENTER")
-    mover.note:SetText("Drag the box, then click Done or right-click it.")
+    mover.note:SetText("Drag the box, scroll to resize, then click Done or right-click it.")
+    -- Scroll to resize while it moves (Squirt, 29 Dec 2026). Hidden while locked, so it never takes the wheel then.
+    mover:SetScript("OnMouseWheel", function(_, delta) P:WheelSize(delta) end)
     mover:SetScript("OnDragStart", function(self)
         self.dragging = true
         self:StartMoving()
     end)
     -- Right-click finishes too, should Done be off the screen's edge.
     mover:SetScript("OnMouseUp", function(_, button)
-        if button == "RightButton" then P:StopMove(true) end
+        if button == "RightButton" then P:StopMove(not (ns.AllUnlocked and ns.AllUnlocked())) end
     end)
     mover:SetScript("OnDragStop", Drop)
     mover:Hide()
@@ -1418,9 +1420,27 @@ function P:StartMove()
     Mover()
     PlaceMover()
     mover.icon:SetTexture(self:SampleIcon())
+    mover.done:Show()
+    mover.note:Show()
     mover:Show()
     if ns.window then ns.window:Hide() end
     return true
+end
+
+-- Unlock all (Window.lua): the box out to drag with everything else while
+-- the pulse is on, the window left as it is, and no Done.
+function P:MoveAll(on)
+    if on then
+        if self:Moving() or InCombatLockdown() or not self:On() then return end
+        Mover()
+        PlaceMover()
+        mover.icon:SetTexture(self:SampleIcon())
+        mover.done:Hide()
+        mover.note:Hide()
+        mover:Show()
+    elseif self:Moving() then
+        self:StopMove(false)
+    end
 end
 
 -- Hides the box; reopen brings the /ccm window back on this page.
@@ -1433,6 +1453,16 @@ function P:StopMove(reopen)
         ns.ShowWindow()
         if ns.window then ns.window:Select("pulse") end
     end
+end
+
+-- The wheel over the box: the style the page shows bigger or smaller, 16 at a time.
+function P:WheelSize(delta)
+    local key, limits = Keys(self.editing).size, ns.PULSE_SIZE
+    local size = ns.Get(key)
+    if type(size) ~= "number" then return end
+    ns.Set(key, math.max(limits[1], math.min(limits[2], size + (delta > 0 and 16 or -16))))
+    self:Apply()
+    if ns.window and ns.window:IsShown() then ns.window:Refresh() end
 end
 
 function P:Moving()

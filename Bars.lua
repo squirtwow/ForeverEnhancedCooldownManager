@@ -281,6 +281,8 @@ end
 -- top for the glow and a glows table. The gold edge too, for its buffs that
 -- glow while they're up, and how wide its sides are.
 ns.UseGlow, ns.SetGlow, ns.NewEdge, ns.EdgeWidth, ns.EDGE_WIDTH = UseGlow, SetGlow, NewEdge, EdgeWidth, GLOW
+-- And the proc glow itself and its spread, for Trigger glows (TriggerGlows.lua).
+ns.NewProc, ns.GLOW_SPREAD = NewProc, GLOW_SPREAD
 
 local function NewIcon(bar)
     local icon = CreateFrame("Frame", nil, bar)
@@ -1005,6 +1007,8 @@ local function SpellState(icon, hasTarget, data)
     -- Ready glow Off (a player's ask, 8 Dec 2026): no ready glow at all.
     if ns.Get("readyGlow") == "off" or few then lit = false end
     SetGlow(icon, lit or false)
+    -- Trigger glows (TriggerGlows.lua): its own glow, in its own colour.
+    if ns.TriggerGlows then ns.TriggerGlows:Paint(icon, id) end
     local cantCast = tint ~= TINT.ready
     local short = Open(noMana) and noMana == true
     -- Show only when I can't afford it (a player's idea): an answer the game keeps secret is handed to it as it is.
@@ -1487,6 +1491,15 @@ local function NewBar(key)
         end
     end)
     mover:SetScript("OnDragStop", function() Drop(bar) end)
+    -- Scroll to resize while it moves (Squirt, 29 Dec 2026). Hidden while locked, so it never takes the wheel then.
+    mover:SetScript("OnMouseWheel", function(_, delta)
+        if Locked(bar) or InCombatLockdown() then return end
+        local limits = ns.BAR_LIMITS.size
+        local size = ns.BarData(key).size
+        if type(size) ~= "number" then size = limits[3] end
+        B:SetOption(key, "size", math.max(limits[1], math.min(limits[2], size + (delta > 0 and 2 or -2))))
+        if ns.window and ns.window:IsShown() then ns.window:Refresh() end
+    end)
     -- Hidden mid-drag, it never hears the mouse let go: let go there, so the
     -- bar doesn't follow the cursor and its spot is kept. Locking the bars
     -- (/ccm closed by Escape, a loading screen, death) lets go first anyway
@@ -2473,6 +2486,9 @@ function B:SetUnlocked(value)
     if ns.CastBar then ns.CastBar:ShowMover() end
     if ns.Totems then ns.Totems:ShowMover() end -- and the Totems bar
     if ns.Snap then ns.Snap:Refresh() end -- the grid, while Snap to grid is ticked
+    -- And everything else with a place of its own (Unlock all, Window.lua).
+    if ns.ShowAllMovers then ns.ShowAllMovers(unlocked) end
+    if ns.window and ns.window.unlockAll and ns.window.unlockAll.Refresh then ns.window.unlockAll:Refresh() end
 end
 
 -- Every icon on the Cooldowns and Utility bars: in full, or one part of each
@@ -5171,6 +5187,11 @@ function B:SetAnyStance(on)
     HearPoints()
     tinting = true
     return true
+end
+
+-- Every icon's colour and glows read again (Trigger glows, as a trigger comes or goes).
+function B:Retint()
+    tinting = true
 end
 
 function B:LitInAnyStance()

@@ -1937,7 +1937,12 @@ for _, key in ipairs({ "dots", "dotBand", "dotLine", "dotSkull", "dotList", "dot
     H.NOT_SHARED[#H.NOT_SHARED + 1] = key
 end
 -- Proc alerts (ProcAlerts.lua, 23 Dec 2026) stay yours too.
-for _, key in ipairs({ "procAlerts", "procAlertSize", "procAlertSound", "procAlertGlow" }) do
+for _, key in ipairs({ "procAlerts", "procAlertSize", "procAlertEach", "procAlertSound", "procAlertGlow" }) do
+    H.NOT_SHARED[#H.NOT_SHARED + 1] = key
+end
+-- So do Trigger glows (TriggerGlows.lua, 29 Dec 2026), colours included.
+for _, key in ipairs({ "triggerInterrupt", "triggerBreak", "triggerActionBars", "triggerInterruptColour", "triggerInterruptColourCustom",
+    "triggerBreakColour", "triggerBreakColourCustom", "triggerDispel", "triggerDispelColour", "triggerDispelColourCustom" }) do
     H.NOT_SHARED[#H.NOT_SHARED + 1] = key
 end
 -- So does the Shield arc (ShieldArc.lua, 28 Dec 2026).

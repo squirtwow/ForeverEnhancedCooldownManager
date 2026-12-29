@@ -891,6 +891,38 @@ local NEWS = {
         target = function(w) return w.pages.procs.arc end,
         side = "below",
     },
+    {
+        -- (A player's idea on Discord, Squirt's yes 29 Dec 2026: TriggerGlows.lua.)
+        version = "1.14.7",
+        page = "procs",
+        when = function(w) return w ~= nil and w.pages.procs ~= nil and w.pages.procs.triggerInterrupt ~= nil end,
+        title = "Trigger glows",
+        text = "Tick Interrupt and your interrupt glows when your target casts something you can stop. Break free lights Will of the Forsaken, Blink and Berserker Rage when you lose control. Dispel lights your cures when you have a debuff they remove. Pick each glow's colour.",
+        target = function(w) return w.pages.procs.triggerInterrupt end,
+        side = "below",
+    },
+    {
+        -- (Squirt, 30 Dec 2026: ProcAlerts.lua.)
+        version = "1.14.7",
+        page = "procs",
+        when = function(w) return w ~= nil and w.pages.procs ~= nil and w.pages.procs.each ~= nil end,
+        title = "Place and size each icon",
+        text = "Tick it, then Unlock all: drag any proc anywhere on your screen and scroll over it to size just that one.",
+        target = function(w) return w.pages.procs.each end,
+        side = "below",
+    },
+    {
+        -- (furiant on CurseForge, Squirt's yes 29 Dec 2026: Window.lua.) No
+        -- page: it's in the header, so What's new shows it over whichever page
+        -- is open and no page's own walkthrough has it.
+        version = "1.14.7",
+        title = "Unlock all",
+        text = "Shows your bars, proc alerts, DoTs, the pulse and the shield together, so you can move them all at once."
+            .. " Lock all puts them back.",
+        target = function(w) return w.unlockAll end,
+        side = "below",
+        align = "end",
+    },
 }
 
 -- Steps only a page's own walkthrough shows (the ? in the title bar), for

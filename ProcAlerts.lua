@@ -186,9 +186,16 @@ local function Holder()
     holder:SetScript("OnMouseUp", function(self, button)
         if self.moving and button == "RightButton" then P:Move(false) end
     end)
+    -- Scroll to resize while moving (Squirt, 29 Dec 2026): every alert, or
+    -- with Each proc its own size ticked, the one under the mouse.
+    holder:SetScript("OnMouseWheel", function(self, delta)
+        if self.moving then P:Wheel(delta) end
+    end)
     -- Off again after the handlers: the game turns the mouse on as a frame
     -- gets them, and the row then ate clicks with nothing showing (furiant, 25 Dec).
+    -- The wheel too: on only while you move them (P:Move).
     holder:EnableMouse(false)
+    holder:EnableMouseWheel(false)
     holder.anchors, holder.previews, holder.reactives = {}, {}, {}
     return holder
 end
@@ -477,20 +484,23 @@ function P:Apply()
     local size = ns.Get("procAlertSize") or 64
     if type(size) ~= "number" then size = 64 end
     local count = #ticked
-    frame:SetSize(math.max(size, count * size + (count - 1) * GAP), size)
+    local spots, wide, high = self:Lay(ticked, size)
+    frame:SetSize(math.max(size, wide), math.max(size, high))
     frame:SetShown(on or frame.moving == true)
     frame:EnableMouse(frame.moving == true) -- clicks only while you move it
-    local auras, reactives, purge, debuffs = {}, {}, nil, {}
+    frame:EnableMouseWheel(frame.moving == true) -- and the wheel
+    local auras, reactives, purge, debuffs, sizes = {}, {}, nil, {}, {}
     for i, proc in ipairs(ticked) do
-        local x = (i - (count + 1) / 2) * (size + GAP)
+        local x, y, own = spots[i].x, spots[i].y, spots[i].size
         if proc.debuff then
             debuffs[proc.debuff] = x
+            sizes[proc.debuff] = { own, y }
         elseif proc.purge then
-            purge = { proc = proc, x = x }
+            purge = { proc = proc, x = x, y = y, size = own }
         elseif proc.reactive then
-            reactives[#reactives + 1] = { proc = proc, x = x }
+            reactives[#reactives + 1] = { proc = proc, x = x, y = y, size = own }
         else
-            auras[#auras + 1] = { proc = proc, x = x }
+            auras[#auras + 1] = { proc = proc, x = x, y = y, size = own }
         end
     end
     -- Purge on target: its slot on while ticked, in its spot in the row.
@@ -499,8 +509,8 @@ function P:Apply()
         local anchor = Anchor("purge")
         anchor:ClearAllPoints()
         if purge then
-            anchor:SetPoint("CENTER", frame, "CENTER", purge.x, 0)
-            Fit(anchor, size)
+            anchor:SetPoint("CENTER", frame, "CENTER", purge.x, purge.y)
+            Fit(anchor, purge.size)
             for _, parts in ipairs(anchor.parts) do PaintActive(parts.active) end
         else
             anchor:SetPoint("CENTER", UIParent, "BOTTOMLEFT", AWAY, AWAY)
@@ -519,8 +529,9 @@ function P:Apply()
             local x = debuffs[debuff.debuff]
             anchor:ClearAllPoints()
             if x then
-                anchor:SetPoint("CENTER", frame, "CENTER", x, 0)
-                Fit(anchor, size)
+                local own = sizes[debuff.debuff] or { size, 0 }
+                anchor:SetPoint("CENTER", frame, "CENTER", x, own[2])
+                Fit(anchor, own[1])
                 for _, parts in ipairs(anchor.parts) do PaintActive(parts.active) end
             else
                 anchor:SetPoint("CENTER", UIParent, "BOTTOMLEFT", AWAY, AWAY)
@@ -540,8 +551,8 @@ function P:Apply()
             local key = Slot(i)
             local anchor = Anchor(i)
             anchor:ClearAllPoints()
-            anchor:SetPoint("CENTER", frame, "CENTER", entry.x, 0)
-            Fit(anchor, size)
+            anchor:SetPoint("CENTER", frame, "CENTER", entry.x, entry.y)
+            Fit(anchor, entry.size)
             for _, parts in ipairs(anchor.parts) do PaintActive(parts.active) end
             local ids = self:IDs(entry.proc)
             local sorted = {}
@@ -572,8 +583,8 @@ function P:Apply()
     for i, entry in ipairs(reactives) do
         local alert = Reactive(i)
         alert:ClearAllPoints()
-        alert:SetPoint("CENTER", frame, "CENTER", entry.x, 0)
-        alert:SetSize(size, size)
+        alert:SetPoint("CENTER", frame, "CENTER", entry.x, entry.y)
+        alert:SetSize(entry.size, entry.size)
         alert.spellID = self:Known(entry.proc.name)
         alert.icon:SetTexture(self:Art(entry.proc))
         ns.UseGlow(alert, GlowStyle())
@@ -585,33 +596,180 @@ function P:Apply()
         frame.reactives[i]:Hide()
     end
     HearReactives(#reactives > 0)
-    self:Previews(ticked, size, count)
+    self:Previews(ticked, size)
+end
+
+-- Each proc's size: its own while Each proc its own size is ticked and it
+-- has one, else the alerts' Size.
+function P:SizeOf(proc, size)
+    if ns.Get("procAlertEach") == true then
+        local own = ns.ProcSizes()[proc.name]
+        if type(own) == "number" then return own end
+    end
+    return size
+end
+
+-- The row laid out: each proc's middle from the row's and its size, side by
+-- side GAP apart, and the row's width and height. With Place and size each
+-- proc on its own ticked, a proc you've dragged sits where you put it instead.
+function P:Lay(list, size)
+    local each = ns.Get("procAlertEach") == true and ns.ProcPlaces() or nil
+    -- A proc dragged out of the row leaves it: the rest close up, and the
+    -- row (the box you drag them all by) only holds them (Squirt, 30 Dec 2026).
+    local spots, row, wide, high = {}, {}, 0, 0
+    for i, proc in ipairs(list) do
+        local own = self:SizeOf(proc, size)
+        local place = each and each[proc.name]
+        if place then
+            spots[i] = { size = own, x = place.x, y = place.y }
+        else
+            spots[i] = { size = own, y = 0 }
+            row[#row + 1] = spots[i]
+        end
+    end
+    for i, spot in ipairs(row) do
+        spot.x = wide + spot.size / 2
+        wide = wide + spot.size + (i < #row and GAP or 0)
+        high = math.max(high, spot.size)
+    end
+    for _, spot in ipairs(row) do spot.x = spot.x - wide / 2 end
+    return spots, wide, high
+end
+
+-- Reset's question: a box of the addon's own in the middle of the screen,
+-- in the /ccm window's confirm look, with Reset and Cancel.
+local asker
+function P:AskReset()
+    local T = ns.Theme
+    if not asker then
+        asker = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        asker:SetSize(320, 112)
+        asker:SetPoint("CENTER", 0, 120)
+        asker:SetFrameStrata("FULLSCREEN_DIALOG")
+        asker:EnableMouse(true)
+        T:Flat(asker, T.PANEL, T.CONTROL_BORDER)
+        local title = T:Text(asker, "GameFontHighlight")
+        title:SetPoint("TOPLEFT", 14, -14)
+        title:SetWidth(292)
+        title:SetJustifyH("LEFT")
+        title:SetText("Reset your proc alerts?")
+        local detail = T:Text(asker, "GameFontHighlightSmall", T.MUTED)
+        detail:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+        detail:SetWidth(292)
+        detail:SetJustifyH("LEFT")
+        detail:SetText("Every proc goes back in the row at the normal size.")
+        local yes = T:Button(asker, "Reset", 90, 22)
+        yes:SetPoint("BOTTOMRIGHT", -14, 14)
+        yes.label:SetTextColor(T.WARN[1], T.WARN[2], T.WARN[3])
+        local no = T:Button(asker, "Cancel", 90, 22)
+        no:SetPoint("RIGHT", yes, "LEFT", -6, 0)
+        yes:SetScript("OnClick", function()
+            asker:Hide()
+            P:ResetEach()
+        end)
+        no:SetScript("OnClick", function() asker:Hide() end)
+        asker:Hide()
+    end
+    asker:Show()
+end
+
+-- Reset: every proc's own spot and size forgotten, all back in the row at Size.
+function P:ResetEach()
+    if InCombatLockdown() then return end
+    for name in pairs(ns.ProcPlaces()) do ns.SetProcPlace(name, nil) end
+    for name in pairs(ns.ProcSizes()) do ns.SetProcSize(name, nil) end
+    self:Apply()
+end
+
+-- A proc's picture let go after a drag: its middle from the alerts' middle is its spot.
+function P:Dropped(preview)
+    preview:StopMovingOrSizing()
+    local proc = preview.proc
+    local frame = Holder()
+    local x, y = preview:GetCenter()
+    local cx, cy = frame:GetCenter()
+    if proc and x and y and cx and cy then
+        ns.SetProcPlace(proc.name, math.floor(x - cx + .5), math.floor(y - cy + .5))
+    end
+    self:Apply()
+end
+
+-- The mouse wheel while moving: bigger up, smaller down, 4 at a time; the
+-- proc under the mouse alone with Each proc its own size ticked.
+function P:Wheel(delta)
+    if InCombatLockdown() then return end
+    local limits, step = ns.PROC_SIZE, (delta > 0 and 4 or -4)
+    local size = ns.Get("procAlertSize") or 64
+    local function Within(value) return math.max(limits[1], math.min(limits[2], value)) end
+    local frame = Holder()
+    if ns.Get("procAlertEach") == true then
+        for i, preview in ipairs(frame.previews) do
+            local proc = frame.shownProcs and frame.shownProcs[i]
+            if proc and preview:IsShown() and preview:IsMouseOver() then
+                ns.SetProcSize(proc.name, Within(self:SizeOf(proc, size) + step))
+                self:Apply()
+                if ns.RefreshProcPage then ns.RefreshProcPage() end
+                return
+            end
+        end
+        return
+    end
+    ns.Set("procAlertSize", Within(size + step))
+    self:Apply()
+    if ns.RefreshProcPage then ns.RefreshProcPage() end
 end
 
 -- While moving: every ticked proc's picture in its spot, to see the row.
-function P:Previews(ticked, size, count)
+function P:Previews(ticked, size)
     local frame = Holder()
     local moving = frame.moving == true
     local shown = moving and ticked or {}
     if moving and #shown == 0 then
         -- (Nothing ticked yet: one stand-in, so there's something to drag.)
         shown = { self:List()[1] or { name = "?", ids = {} } }
-        count = 1
     end
+    size = type(size) == "number" and size or ns.Get("procAlertSize") or 64
+    local spots = self:Lay(shown, size)
+    frame.shownProcs = shown
+    local each = ns.Get("procAlertEach") == true
     for i, proc in ipairs(shown) do
         local preview = frame.previews[i]
         if not preview then
-            preview = frame:CreateTexture(nil, "OVERLAY")
-            preview:SetTexCoord(.08, .92, .08, .92)
+            -- A frame of its own, so with Place and size each proc on its own
+            -- ticked it drags by itself. It's only shown while they move.
+            preview = CreateFrame("Frame", nil, frame)
+            preview:SetFrameLevel(frame:GetFrameLevel() + 5)
+            preview:SetMovable(true)
+            preview:SetClampedToScreen(true)
+            preview:RegisterForDrag("LeftButton")
+            preview.tex = preview:CreateTexture(nil, "OVERLAY")
+            preview.tex:SetAllPoints()
+            preview.tex:SetTexCoord(.08, .92, .08, .92)
+            preview:SetScript("OnDragStart", function(self) self:StartMoving() end)
+            preview:SetScript("OnDragStop", function(self) P:Dropped(self) end)
+            preview:SetScript("OnMouseUp", function(self, button)
+                if button == "RightButton" then P:Move(false) end
+            end)
+            preview:SetScript("OnMouseWheel", function(_, delta) P:Wheel(delta) end)
+            preview:EnableMouse(false)
+            preview:EnableMouseWheel(false)
             frame.previews[i] = preview
         end
+        preview.proc = proc
         preview:ClearAllPoints()
-        preview:SetPoint("CENTER", frame, "CENTER", (i - (count + 1) / 2) * (size + GAP), 0)
-        preview:SetSize(size, size)
-        preview:SetTexture(self:Art(proc))
+        preview:SetPoint("CENTER", frame, "CENTER", spots[i].x, spots[i].y)
+        preview:SetSize(spots[i].size, spots[i].size)
+        preview.tex:SetTexture(self:Art(proc))
+        -- The mouse only while dragging one at a time; else the row drags whole.
+        preview:EnableMouse(moving and each)
+        preview:EnableMouseWheel(moving and each)
         preview:Show()
     end
-    for i = #shown + 1, #frame.previews do frame.previews[i]:Hide() end
+    for i = #shown + 1, #frame.previews do
+        frame.previews[i]:EnableMouse(false)
+        frame.previews[i]:EnableMouseWheel(false)
+        frame.previews[i]:Hide()
+    end
     if not frame.back then
         frame.back = frame:CreateTexture(nil, "BACKGROUND")
         frame.back:SetPoint("TOPLEFT", -8, 8)
@@ -619,10 +777,35 @@ function P:Previews(ticked, size, count)
         frame.back:SetColorTexture(0, 0, 0, .55)
         frame.hint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         frame.hint:SetPoint("TOP", frame, "BOTTOM", 0, -12)
-        frame.hint:SetText("Drag to move. Right-click to finish.")
+        frame.hint:SetText("Drag to move. Scroll to resize. Right-click to finish.")
+        frame.hint:SetJustifyH("CENTER")
+        -- Named over it as the others are while they move (Squirt, 29 Dec 2026).
+        frame.title = ns.Theme:Heading(frame, "Proc alerts")
+        frame.title:SetPoint("BOTTOM", frame.back, "TOP", 0, 6)
+        -- Each proc its own size, here while they move too (Squirt, 29 Dec 2026),
+        -- the same setting as the page's tick. Hidden while locked: no clicks then.
+        local each = ns.Theme:Check(frame, "Place and size each icon", function(self)
+            ns.Set("procAlertEach", self:GetChecked())
+            P:Apply()
+            if ns.RefreshProcPage then ns.RefreshProcPage() end
+        end)
+        each:SetPoint("TOP", frame.hint, "BOTTOM", -60, -6)
+        each:SetSize(18 + (each.text:GetStringWidth() or 0), 16)
+        frame.each = each
+        -- Reset (Squirt, 30 Dec 2026): every proc back in the row at Size.
+        local reset = ns.Theme:Button(frame, "Reset", 54, 18)
+        reset:SetPoint("LEFT", each, "RIGHT", 12, 0)
+        -- Asked first, in a box of its own (Squirt, 30 Dec 2026).
+        reset:SetScript("OnClick", function() P:AskReset() end)
+        frame.reset = reset
     end
     frame.back:SetShown(moving)
     frame.hint:SetShown(moving)
+    frame.title:SetShown(moving)
+    frame.each:SetChecked(ns.Get("procAlertEach") == true)
+    frame.each:SetShown(moving)
+    frame.reset:SetShown(moving)
+    if not moving and asker then asker:Hide() end
 end
 
 -- Move the alerts (its page): the row shown with its pictures, to drag. The
@@ -635,12 +818,26 @@ function P:Move(on)
     local was = frame.moving
     frame.moving = on and true or nil
     frame:EnableMouse(on and true or false)
+    frame:EnableMouseWheel(on and true or false)
     if frame.moveButton then frame.moveButton:SetText(on and "Done" or "Move the alerts") end
     self:Apply()
-    if on and ns.window then ns.window:Hide() end
-    if was and not on and ns.ShowWindow and not (ns.window and ns.window:IsShown()) then
+    -- With Unlock all on, the window stays the small strip it is.
+    local all = ns.AllUnlocked and ns.AllUnlocked()
+    if on and ns.window and not all then ns.window:Hide() end
+    if was and not on and not all and ns.ShowWindow and not (ns.window and ns.window:IsShown()) then
         ns.ShowWindow()
         if ns.window and ns.window.pages and ns.window.pages.procs then ns.window:Select("procs") end
+    end
+end
+
+-- Unlock all (Window.lua): the row out to drag with everything else, while
+-- the alerts are on; locked again with the rest.
+function P:MoveAll(on)
+    local moving = holder ~= nil and holder.moving == true
+    if on and self:On() and not moving then
+        self:Move(true)
+    elseif not on and moving then
+        self:Move(false)
     end
 end
 

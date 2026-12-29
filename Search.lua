@@ -78,7 +78,7 @@ local PAGES = {
     fill = { "Resource fill", "resource fill" },
     dots = { "DoTs", "dots dot damage over time" },
     announce = { "Announce", "announce announcing chat call out" },
-    procs = { "Proc alerts", "proc procs alert alerts big icon character" },
+    procs = { "Proc alerts", "proc procs alert alerts big icon character trigger glow glows interrupt kick break free fear" },
     presets = { "Presets", "presets preset" },
 }
 
@@ -339,6 +339,7 @@ Add("layout", "Line up", "line up layout on off turn around display", { label = 
 Add("layout", "Reset layout", "reset default start over", { label = "Reset", nth = 1 })
 Add("layout", "Undo", "undo back revert put back", { only = "Undo shows once you've picked a layout or used Reset." })
 Add("layout", "Unlock bars", "unlock lock @move", { label = { "Unlock bars", "Lock bars" } })
+Add("layout", "Unlock all", "unlock lock all everything edit mode layout mode procs dots pulse shield @move", { target = "unlockAll" })
 Add("layout", "Reset positions", "reset positions default home action bar back")
 Add("layout", "Find a debuff to track", "find search debuff track add", { target = "pages.layout.search" })
 Add("layout", "Move a bar by numbers", "numbers x y coordinates exact nudge offset pixel pixels @move",
@@ -528,7 +529,13 @@ Add("procs", "Show proc alerts", "proc procs alert alerts on show big icon", { l
 Add("procs", "Play a sound", "sound chime proc alert", { label = "Play a sound" })
 Add("procs", "Size", "size big small bigger smaller proc alert", { label = "Size" })
 Add("procs", "Glow", "glow proc edge gold off less none proc alert", { label = "Glow" })
+Add("procs", "Place and size each icon", "each own size place spot spread apart separate bigger smaller different scroll resize drag proc alert", { label = "Place and size each icon" })
 Add("procs", "Move the alerts", "move drag place where position proc alert", { label = "Show proc alerts" })
+-- Trigger glows (29 Dec 2026), in their own column at the top.
+Add("procs", "Interrupt glow", "interrupt kick pummel shield bash earth shock counterspell spell lock silence feral charge glow trigger cast casting", { label = "Interrupt" })
+Add("procs", "Break free glow", "break free will forsaken blink berserker rage fear feared charm stun stunned sleep glow trigger control", { label = "Break free" })
+Add("procs", "Dispel glow", "dispel cure cleanse purify remove curse lesser poison disease magic abolish decurse debuff glow trigger", { label = "Dispel" })
+Add("procs", "On action bars", "action bar bars buttons glow trigger interrupt break free", { label = "On action bars" })
 Add("procs", "Your procs", "proc procs clearcasting overpower riposte shadow trance enrage", { label = "YOUR PROCS", covers = procNames })
 Add("procs", "Purge on target", "purge dispel magic devour steal stealable target enemy buff alert", { label = "YOUR PROCS" })
 -- Debuffs on you (26 Dec 2026): a tick for each type.
