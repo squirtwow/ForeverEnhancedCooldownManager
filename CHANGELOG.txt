@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.14.7
+
+### Added
+- Added Trigger glows: your interrupt, break free and cure spells glow when you can use them, in a colour you pick, on your action bars too.
+- Added Unlock all: move and resize your bars and alerts all at once.
+- Added Place and size each icon for proc alerts.
+
 ## 1.14.6
 
 ### Added

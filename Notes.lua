@@ -10,6 +10,16 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.14.7",
+        sections = {
+            { "Added", {
+                "Added Trigger glows: your interrupt, break free and cure spells glow when you can use them, in a colour you pick, on your action bars too.",
+                "Added Unlock all: move and resize your bars and alerts all at once.",
+                "Added Place and size each icon for proc alerts.",
+            } },
+        },
+    },
+    {
         version = "1.14.6",
         sections = {
             { "Added", {
