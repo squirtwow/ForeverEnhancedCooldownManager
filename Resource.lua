@@ -463,6 +463,13 @@ end
 
 -- parent: the display, or the screen while the display is switched off.
 local function MakeCombo(parent)
+    -- (Retail: as many as you can hold, 6 or 7 with talents. Audit 31 Dec 2026.)
+    if ns.RETAIL and UnitPowerMax then
+        local ok, most = pcall(UnitPowerMax, "player", Enum and Enum.PowerType and Enum.PowerType.ComboPoints or 4)
+        if ok and issecretvalue and not issecretvalue(most) and type(most) == "number" and most >= 5 and most <= 10 then
+            COMBO_MAX = most
+        end
+    end
     combo = CreateFrame("Frame", nil, parent)
     R.combo = combo -- (for the tests)
     combo.home = parent
@@ -1487,10 +1494,16 @@ local function Hook()
         local health = frame.HealthBarsContainer and frame.HealthBarsContainer.healthBar or frame.healthbar
         Restyle(health, "prdHealth", HEAL_PIECES)
         Restyle(frame.PowerBar, "prdPower", COST_PIECES, true)
-        Restyle(frame.AlternatePowerBar, "prdPower")
-        -- (ResourceExtras.lua: the extra bar is always mana, and the swing
-        -- cost goes on the main power bar.)
-        if bars[frame.AlternatePowerBar] then bars[frame.AlternatePowerBar].powerType = 0 end
+        -- (Retail: only a mana extra bar takes the power colour; a monk's
+        -- Stagger keeps its own warning colours, Ebon Might and Soul
+        -- Fragments theirs. Audit 31 Dec 2026.)
+        local extra = frame.AlternatePowerBar
+        if not ns.RETAIL or (extra and extra.powerName == "MANA") then
+            Restyle(extra, "prdPower")
+            -- (ResourceExtras.lua: the extra bar is always mana, and the swing
+            -- cost goes on the main power bar.)
+            if bars[extra] then bars[extra].powerType = 0 end
+        end
         if ns.ResourceExtras then ns.ResourceExtras.main, ns.ResourceExtras.extra = frame.PowerBar, frame.AlternatePowerBar end
     end
     -- Combo points, for the classes that have them (the row may be up

@@ -181,7 +181,7 @@ end
 -- (tight: the closest its rows go, from row, in a box too tall for the
 -- window; endAt: Sound when the buff ends' own sound, past its longer words.)
 local PANEL = { width = 470, at = 96, row = 26, tight = 21, own = 84, tray = { 42, 64 }, soundAt = 150, sound = 160, mineAt = 324,
-    endAt = 236, away = { 168, 316 }, squeeze = 6, light = 180, unit = 104 }
+    endAt = 236, away = { 168, 316 }, squeeze = 6, light = 180, unit = 104, side = 78 }
 local PANEL_TIME = 75 -- the preview's cooldown, round and round: past a minute, then seconds
 local PANEL_NOTE = "On every bar it's on, and on Blizzard's icon for it while the look is on the Cooldown Manager."
 local PANEL_AURAS = " The Buffs and Debuffs bars change once you're out of combat."
@@ -431,12 +431,22 @@ local function PanelLight(window, dialog, shade, Changed)
             end
         end)
     window:Hint(light.less, "Or more for a finisher, like Eviscerate at 5. Or less for a builder, so it goes grey once you have enough.")
-    light.health = T:Check(dialog, "Health under", function(self)
+    light.health = T:Check(dialog, "Health", function(self)
         B:SetSpellLook(shade.name, "health", self:GetChecked() and (light.unit.selected or "target") or nil)
         if self:GetChecked() and light.at.current then B:SetSpellLook(shade.name, "healthAt", light.at.current) end
         Changed()
     end)
-    window:Hint(light.health, "Grey until the health picked is at or under this, like Execute at 20%. Works in combat.")
+    window:Hint(light.health, "Grey until the health picked is at or under this, like Execute at 20%, or at or over it. Works in combat.")
+    -- Under or over the percent (armrule's idea, CurseForge 100218734).
+    light.healthOver = T:Segmented(dialog, { { key = "under", label = "Under" }, { key = "over", label = "Over" } }, PANEL.side,
+        function(key)
+            light.healthOver:SetSelected(key)
+            if Look().health then
+                B:SetSpellLook(shade.name, "healthOver", key == "over" or nil)
+                Changed()
+            end
+        end)
+    window:Hint(light.healthOver, "Under for Execute: it lights as their health drops. Over for something to use while health is high.")
     light.at = T:Slider(dialog, "", ns.LIGHT_HEALTH, 1, width - PANEL.unit - 6, function(value)
         if Look().health then
             B:SetSpellLook(shade.name, "healthAt", value)
@@ -450,8 +460,8 @@ local function PanelLight(window, dialog, shade, Changed)
         self.value:SetText(value .. "%")
     end
     window:Hint(light.at, function()
-        if not light.health:GetChecked() then return "Tick Health under first." end
-        return "The health it lights up at, or under."
+        if not light.health:GetChecked() then return "Tick Health first." end
+        return Look().healthOver and "The health it lights up at, or over." or "The health it lights up at, or under."
     end)
     light.unit = T:Segmented(dialog, { { key = "target", label = "Target" }, { key = "player", label = "You" } }, PANEL.unit,
         function(key)
@@ -462,11 +472,20 @@ local function PanelLight(window, dialog, shade, Changed)
             end
         end)
     window:Hint(light.unit, "Whose health: your target's or yours.")
-    light.mana = T:Check(dialog, "Mana under", function(self)
+    light.mana = T:Check(dialog, "Mana", function(self)
         B:SetSpellLook(shade.name, "mana", self:GetChecked() and (light.manaAt.current or ns.LIGHT_MANA) or nil)
         Changed()
     end)
-    window:Hint(light.mana, "Grey until your mana is at or under this, like Evocation at 30%. Works in combat.")
+    window:Hint(light.mana, "Grey until your mana is at or under this, like Evocation at 30%, or at or over it. Works in combat.")
+    light.manaOver = T:Segmented(dialog, { { key = "under", label = "Under" }, { key = "over", label = "Over" } }, PANEL.side,
+        function(key)
+            light.manaOver:SetSelected(key)
+            if Look().mana then
+                B:SetSpellLook(shade.name, "manaOver", key == "over" or nil)
+                Changed()
+            end
+        end)
+    window:Hint(light.manaOver, "Under for Evocation: it lights as your mana runs low. Over for a costly spell, lit while you have plenty.")
     light.manaAt = T:Slider(dialog, "", ns.LIGHT_HEALTH, 1, width, function(value)
         if Look().mana then
             B:SetSpellLook(shade.name, "mana", value)
@@ -480,14 +499,39 @@ local function PanelLight(window, dialog, shade, Changed)
         self.value:SetText(value .. "%")
     end
     window:Hint(light.manaAt, function()
-        if not light.mana:GetChecked() then return "Tick Mana under first." end
-        return "The mana it lights up at, or under."
+        if not light.mana:GetChecked() then return "Tick Mana first." end
+        return Look().manaOver and "The mana it lights up at, or over." or "The mana it lights up at, or under."
     end)
     light.cast = T:Check(dialog, "Target casting something I can interrupt", function(self)
         B:SetSpellLook(shade.name, "interrupt", self:GetChecked() and true or nil)
         Changed()
     end)
     window:Hint(light.cast, "Shaded until your target casts a spell you can interrupt.")
+    -- Grey at a stack count (armrule's idea, CurseForge, 31 Dec 2026), a
+    -- row of its own (IconAuras.lua Stacked). (Not sooner under a health
+    -- percent too, as asked: the game won't let the addon touch the cover
+    -- in a fight, so the target's health can't change it.)
+    light.stacks = T:Check(dialog, "Stacks", function(self)
+        B:SetSpellLook(shade.name, "stacks", self:GetChecked() and (light.stacksAt.current or ns.LIGHT_STACKS[3]) or nil)
+        Changed()
+    end)
+    window:Hint(light.stacks, "Grey once its debuff on your target has this many stacks, like Sunder Armor at 5."
+        .. " Needs Show buff and debuff time on this bar. Works in combat.")
+    light.stacksAt = T:Slider(dialog, "", ns.LIGHT_STACKS, 1, width - PANEL.unit - 6, function(value)
+        if Look().stacks then
+            B:SetSpellLook(shade.name, "stacks", value)
+            Changed()
+        end
+    end, 0)
+    local setStacks = light.stacksAt.Set
+    function light.stacksAt:Set(value)
+        setStacks(self, value)
+        self.value:SetText(tostring(value))
+    end
+    window:Hint(light.stacksAt, function()
+        if not light.stacks:GetChecked() then return "Tick Stacks first." end
+        return "How many stacks it goes grey at."
+    end)
     -- A buff you put on others (armrule's idea, CurseForge 100122705), then,
     -- while it's ticked, not on a PvP flagged player, and which classes.
     light.missing = T:Check(dialog, "Target missing this buff", function(self)
@@ -538,16 +582,33 @@ local function PanelLight(window, dialog, shade, Changed)
         if look.points then self.less:SetSelected(look.less and "less" or "more") else self.less:SetSelected(self.less.selected or "more") end
         self.less:SetUsable(look.points ~= nil)
         -- (A warrior or rogue has no mana; one set already stays, so it can be unticked.)
-        self.magic = spell and ((class ~= "WARRIOR" and class ~= "ROGUE") or look.mana ~= nil)
+        -- (Retail: any class with mana, so not a hunter, DK or DH. Audit 31 Dec 2026.)
+        local hasMana = class ~= "WARRIOR" and class ~= "ROGUE"
+        if ns.RETAIL then
+            local ok, most = pcall(UnitPowerMax, "player", 0)
+            hasMana = ok and issecretvalue ~= nil and not issecretvalue(most) and type(most) == "number" and most > 0
+        end
+        self.magic = spell and (hasMana or look.mana ~= nil)
         self.mana:SetChecked(look.mana ~= nil)
         self.manaAt:Set(look.mana or ns.LIGHT_MANA)
         self.manaAt:SetUsable(look.mana ~= nil)
+        self.manaOver:SetSelected(look.manaOver and "over" or "under")
+        self.manaOver:SetUsable(look.mana ~= nil)
         self.health:SetChecked(look.health ~= nil)
         self.at:Set(look.healthAt or ns.LIGHT_HEALTH[3])
         self.at:SetUsable(look.health ~= nil)
+        self.healthOver:SetSelected(look.healthOver and "over" or "under")
+        self.healthOver:SetUsable(look.health ~= nil)
         self.unit:SetSelected(look.health or self.unit.selected or "target")
         self.unit:SetUsable(look.health ~= nil)
         self.cast:SetChecked(look.interrupt == true)
+        -- Stacks: not while it counts its ticks, which use the same spot on
+        -- the icon (a DoT's ticks, not a debuff that stacks); one set
+        -- already stays, so it can be unticked.
+        self.stackable = spell and (not B:CountsTicks(bar, name) or look.stacks ~= nil)
+        self.stacks:SetChecked(look.stacks ~= nil)
+        self.stacksAt:Set(look.stacks or ns.LIGHT_STACKS[3])
+        self.stacksAt:SetUsable(look.stacks ~= nil)
         self.buff = spell and (B:BuffsOthers(entry.spellID) or look.missing == true)
         self.missing:SetChecked(look.missing == true)
         self.noPvP:SetChecked(look.noPvP == true)
@@ -561,8 +622,9 @@ local function PanelLight(window, dialog, shade, Changed)
     function light:Place(At, row)
         local used = 0
         for _, part in ipairs({ self.points, self.count, self.less }) do part:SetShown(self.combo) end
-        for _, part in ipairs({ self.health, self.at, self.unit, self.cast }) do part:SetShown(self.on) end
-        for _, part in ipairs({ self.mana, self.manaAt }) do part:SetShown(self.magic) end
+        for _, part in ipairs({ self.health, self.healthOver, self.at, self.unit, self.cast }) do part:SetShown(self.on) end
+        for _, part in ipairs({ self.mana, self.manaOver, self.manaAt }) do part:SetShown(self.magic) end
+        for _, part in ipairs({ self.stacks, self.stacksAt }) do part:SetShown(self.stackable) end
         if self.combo then
             At(self.points, 16, row, 2)
             At(self.count, PANEL.light, row)
@@ -571,16 +633,23 @@ local function PanelLight(window, dialog, shade, Changed)
         end
         if self.on then
             At(self.health, 16, row + used, 2)
+            At(self.healthOver, PANEL.at, row + used)
             At(self.at, PANEL.light, row + used)
             At(self.unit, PANEL.width - 16 - PANEL.unit, row + used)
             used = used + 1
             if self.magic then
                 At(self.mana, 16, row + used, 2)
+                At(self.manaOver, PANEL.at, row + used)
                 At(self.manaAt, PANEL.light, row + used)
                 used = used + 1
             end
             At(self.cast, 16, row + used, 2)
             used = used + 1
+            if self.stackable then
+                At(self.stacks, 16, row + used, 2)
+                At(self.stacksAt, PANEL.light, row + used)
+                used = used + 1
+            end
         end
         local open = self.buff and self.missing:GetChecked() or false
         self.missing:SetShown(self.buff)
@@ -1613,6 +1682,14 @@ local HIDE_TICKS = {
     -- (the same player's second idea: shown again once you can reach it)
     { "hideRange", "Target out of range", "Hides this bar while your target is out of range of every spell on it. It shows once one can reach. Out of combat only." },
 }
+-- Retail's Skyriding (Squirt, 31 Dec 2026), there only (Forever has none):
+-- hide a bar while on a Skyriding mount, or (Not Skyriding) keep a bar of
+-- your Skyriding abilities for then alone, in a fight too.
+if ns.RETAIL then
+    HIDE_TICKS[#HIDE_TICKS + 1] = { "hideSkyriding", "Skyriding", "Hides this bar while you're on a Skyriding mount." }
+    HIDE_TICKS[#HIDE_TICKS + 1] = { "onlySkyriding", "Not Skyriding", "Hides this bar whenever you're not on a Skyriding mount,"
+        .. " in combat too. Make a bar for your Skyriding abilities and tick this: it shows only while you skyride." }
+end
 HIDE.paired = 4 -- (the first four two to a row)
 HIDE.rows = HIDE.paired / 2 + #HIDE_TICKS - HIDE.paired
 function ns.HideWhenPopup(window)
@@ -2445,8 +2522,48 @@ function ns.BuildBarPage(window, page, width)
     local anyCaster = Option("Light up for anyone's debuffs", "anyCaster", -129,
         "Each icon lights up while its debuff is on your target, whoever cast it, so another player's counts too."
             .. " Unticked, only the ones you cast count. A change in a fight shows once it ends.", 0)
+    -- The Debuffs bar only (a player's idea, 31 Dec 2026: one rotation bar),
+    -- a row of its own under Watch: each greyed spot shows its spell's
+    -- cooldown (Buffs.lua MissingCooldown). Usable with missing debuffs
+    -- greyed, whose spots it draws on. Off unless ticked.
+    local missingCooldown = Option("Show cooldowns while missing", "missingCooldown", -173, function()
+        if not ns.BarData(state.bar).showMissing then
+            return "Tick Show missing debuffs greyed first: the cooldowns show on those greyed spots."
+        end
+        return "While a debuff isn't up, its greyed spot shows the spell's cooldown. A spell with no debuff can go on"
+            .. " this bar too and shows just its cooldown."
+    end, 0)
+    missingCooldown:SetWidth(18 + (missingCooldown.text:GetStringWidth() or 0)) -- the label is its click area
+    -- And beside it, its numbers' colour (r.batsbak's idea: a colour apart
+    -- from the debuff time's), the countdown colour unless picked.
+    local function CooldownsChanged()
+        B:Changed()
+        window:Refresh()
+    end
+    local cooldownColour = ns.ColourChoice(window, options, 20, ns.SettingChoice("missingCooldownColour", {
+        keys = ns.MISSING_CD_COLOUR_KEYS,
+        colourOf = function(key)
+            if key == "default" then return ns.HexColour(ns.ColourKey("countdownColour")) or ns.COUNT_COLOURS[ns.Get("countdownColour")] or { 1, 1, 1 } end
+            return ns.COUNT_COLOURS[key] or { 1, 1, 1 }
+        end,
+        shown = function()
+            local key = ns.ColourKey("missingCooldownColour")
+            if key == "default" then key = ns.ColourKey("countdownColour") end
+            return ns.HexColour(key) or ns.COUNT_COLOURS[key] or { 1, 1, 1 }
+        end,
+        pick = function(key)
+            ns.Set("missingCooldownColour", ns.Get("missingCooldownColour") ~= key and key or "default")
+            CooldownsChanged()
+        end,
+        note = function(key)
+            if key == "default" then return "The countdown colour from the Look page." end
+            return (ns.COUNT_COLOUR_NAMES[key] or key) .. " cooldown numbers."
+        end,
+        about = "The colour of the cooldown numbers on greyed spots, so they stand apart from a debuff's time. Click for the colours.",
+    }, CooldownsChanged))
+    cooldownColour:SetPoint("LEFT", missingCooldown, "RIGHT", 8, 0)
     options.ticks = { hidePet = hidePet, hideOutside = hideOutside, missingColour = missingColour, debuffKeys = debuffKeys,
-        anyCaster = anyCaster }
+        anyCaster = anyCaster, missingCooldown = missingCooldown, cooldownColour = cooldownColour }
     local showNames = Option("Show spell names", "showNames", -22, "Each spell's name under its icon.")
     local showTimer = Option("Show countdown numbers", "showTimer", -44, "The numbers counting down on this bar's icons.")
     -- The cooldown bars only: an icon shows the time left on the buff its
@@ -3483,6 +3600,18 @@ function ns.BuildBarPage(window, page, width)
             watch.label:ClearAllPoints()
             watch.label:SetPoint("TOPLEFT", 0, anyAt - 26)
         end
+        -- Show cooldowns while missing: a row of its own under Watch.
+        local cooldowns = options.ticks.missingCooldown
+        cooldowns:SetShown(kind == "debuff")
+        cooldowns:SetChecked(data.missingCooldown)
+        cooldowns:SetUsable(data.showMissing == true)
+        options.ticks.cooldownColour:SetShown(kind == "debuff")
+        options.ticks.cooldownColour:Paint()
+        if cooldowns.placedAt ~= anyAt then
+            cooldowns.placedAt = anyAt
+            cooldowns:ClearAllPoints()
+            cooldowns:SetPoint("TOPLEFT", 0, anyAt - 44)
+        end
         showNames:SetChecked(data.showNames)
         outOfCombat:SetSelected(data.outOfCombat)
         outOfCombat.hideWhen:Paint(key) -- (Hide when: lit while any is ticked)
@@ -3522,13 +3651,13 @@ function ns.BuildBarPage(window, page, width)
             editing.label:ClearAllPoints()
             editing.label:SetPoint("TOPLEFT", 320, swapAt - 26)
         end
-        -- (A Debuffs page is two rows taller: Light up for anyone's debuffs,
-        -- then Watch, on the left; Swap with my form and Editing sit beside
+        -- (A Debuffs page is three rows taller: Light up for anyone's debuffs,
+        -- then Watch, then Show cooldowns while missing, on the left; Swap with my form and Editing sit beside
         -- them on the right, so they need no rows of their own there.)
         if aura then
             local base = counting and OPTIONS_TALL or OPTIONS
             if kind == "debuff" then
-                options:SetHeight(base + 44)
+                options:SetHeight(base + 66)
             else
                 options:SetHeight(base + (forms and 22 or 0) + (picking and 22 or 0))
             end
@@ -3551,7 +3680,7 @@ function ns.BuildBarPage(window, page, width)
             showSelf:SetWidth(18 + (showSelf.text:GetStringWidth() or 0)) -- the label is its click area
         end
         showItems:SetShown(not aura)
-        showRanks:SetShown(not aura)
+        showRanks:SetShown(not aura and not ns.RETAIL) -- (retail has no ranks)
         showItems:SetChecked(ns.Get("listItems"))
         showRanks:SetChecked(ns.Get("listRanks"))
         ticked:ClearAllPoints()

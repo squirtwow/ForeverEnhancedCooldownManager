@@ -37,6 +37,11 @@ S.SHIELDS = {
         { 6143, 8461, 8462, 10177, 28609 }, -- Frost Ward
     },
 }
+-- Retail's (audit 31 Dec 2026): Power Word: Shield, and each mage spec's barrier.
+if ns.RETAIL then
+    S.SHIELDS.PRIEST = { { 17 } }
+    S.SHIELDS.MAGE = { { 11426 }, { 235450 }, { 235313 } } -- Ice, Prismatic, Blazing Barrier
+end
 -- The Icon ring's picture: your class's shield spell.
 S.ICONS = { PRIEST = "Interface\\Icons\\Spell_Holy_PowerWordShield", MAGE = "Interface\\Icons\\Spell_Ice_Lament" }
 -- The themes (Squirt, 28 Dec 2026: Holy and Shadow for priests, then a set
@@ -130,7 +135,9 @@ local function Amount(id)
     if not get then return nil end
     local ok, text = pcall(get, id)
     if not ok or type(text) ~= "string" or not Open(text) then return nil end
-    return tonumber(text:match("[Aa]bsorb%a* (%d+)"))
+    -- (Thousands written with commas, as retail's "absorbing 52,391": audit 31 Dec 2026.)
+    local amount = text:match("[Aa]bsorb%a* ([%d,]+)")
+    return amount and tonumber((amount:gsub(",", ""))) or nil
 end
 
 -- Your best shield's amount, read out of a fight only (spell power seals in one).

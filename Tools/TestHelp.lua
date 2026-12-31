@@ -5497,7 +5497,8 @@ end)()
         tostring(Y(look.from) == tickY and Y(look.edge) == tickY), tostring(tickY + 2 - Y(look.at)), tostring(Y(look.at) - Y(look.size)),
         tostring(X(look.at)), tostring(S[look.at].width), tostring(opts.tickAt:IsVisible()), tostring(math.floor(S[bp.optionsArea].height)) }, " "),
         -- (Rows 25 apart since the Talent row, 21 Dec 2026, and 23 since the
-        -- Ignore range row, 22 Dec 2026: closer to fit.)
+        -- Ignore range row, 22 Dec 2026: closer to fit. No Stacks row while
+        -- it counts ticks, 31 Dec 2026, so still 23.)
         "false false true true true true true true true true 23 23 16 438 false 189",
         "ticked: kept; its bar's tick count beside and under the tick, the spots across the panel; none on the page, its options as before")
     Equal(look.at.selected .. " " .. tostring(look.from:GetChecked()) .. " " .. tostring(look.edge:GetChecked()) .. " " .. S[look.size.value].text
@@ -5654,7 +5655,8 @@ end)()
     panel:Refresh()
     Equal(Shown(panel) .. " | " .. S[panel.coolOnly.text].text .. " | " .. tostring(Y(panel.coolOnly) - Y(panel.ticks)) .. " | "
         .. Note(panel.coolOnly) .. " | " .. tostring(Fits(Note(panel.coolOnly))),
-        "MOONFIRE true false | Cooldown only | 26 | " .. COOL .. " | true",
+        -- (25 apart since the Stacks row, 31 Dec 2026.)
+        "MOONFIRE true false | Cooldown only | 25 | " .. COOL .. " | true",
         "with the times shown: the tick there, off, a row above Count ticks, saying what it does and fitting")
     Check(panel, "Cooldowns, Cooldown only off")
     -- Ticked: kept for that bar and entry, and Count ticks greyed with its

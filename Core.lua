@@ -5,6 +5,10 @@ local ADDON, ns = ...
 
 ns.TITLE = "Forever Enhanced Cooldown Manager"
 ns.MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
+-- Running on retail (Squirt playing retail, 31 Dec 2026): Forever's game
+-- data (Ranks.lua, the class lists) doesn't fit there, so the parts built on
+-- it read the game instead or step aside. Never on Forever.
+ns.RETAIL = type(GetBuildInfo) == "function" and (select(4, GetBuildInfo()) or 0) >= 100000
 
 -- The addon's version, filled in when it's packaged for release; "dev" for a
 -- copy straight from the source.
@@ -409,6 +413,31 @@ ns.FILL_POWERS = {
 -- share of base mana, Aimed Shot 75 Mana), and Focus is a hunter pet's power.
 -- The fill only ever reads your own power, never a pet's, so a Focus colour
 -- could never be drawn. Mana, Rage and Energy cover every class.
+-- Retail (audit 31 Dec 2026): its other powers too, so every spec's spenders
+-- fill. Each lists the classes that use it, and the Fill page shows a colour
+-- row only for the powers your class uses (FillPage.lua BuildColours), so a
+-- shaman sees Mana and Maelstrom and not eleven rows of other classes'.
+if ns.RETAIL then
+    local uses = {
+        mana = "PALADIN PRIEST SHAMAN MAGE WARLOCK MONK DRUID EVOKER",
+        rage = "WARRIOR DRUID", energy = "ROGUE MONK DRUID",
+    }
+    for _, power in ipairs(ns.FILL_POWERS) do power.classes = uses[power.key] end
+    for _, more in ipairs({ { "focus", "Focus", 2, "FOCUS", "Focus", "HUNTER" },
+        { "runic", "RunicPower", 6, "RUNIC_POWER", "Runic Power", "DEATHKNIGHT" },
+        { "shards", "SoulShards", 7, "SOUL_SHARDS", "Soul Shards", "WARLOCK" },
+        { "lunar", "LunarPower", 8, "LUNAR_POWER", "Astral Power", "DRUID" },
+        { "holy", "HolyPower", 9, "HOLY_POWER", "Holy Power", "PALADIN" },
+        { "maelstrom", "Maelstrom", 11, "MAELSTROM", "Maelstrom", "SHAMAN" },
+        { "chi", "Chi", 12, "CHI", "Chi", "MONK" },
+        { "insanity", "Insanity", 13, "INSANITY", "Insanity", "PRIEST" },
+        { "fury", "Fury", 17, "FURY", "Fury", "DEMONHUNTER" },
+        { "pain", "Pain", 18, "PAIN", "Pain", "DEMONHUNTER" },
+        { "essence", "Essence", 19, "ESSENCE", "Essence", "EVOKER" } }) do
+        ns.FILL_POWERS[#ns.FILL_POWERS + 1] = { key = more[1], kind = PowerType(more[2], more[3]), token = more[4],
+            name = more[5], setting = "fill" .. more[2], classes = more[6] }
+    end
+end
 for _, power in ipairs(ns.FILL_POWERS) do
     ns.DEFAULTS[power.setting] = "default"
     ns.DEFAULTS[power.setting .. "Custom"] = ""
@@ -484,8 +513,14 @@ ns.COUNTDOWN_SIZE = { 50, 150, 100 }
 ns.LIGHT_POINTS = { 1, 5, 3 }
 ns.LIGHT_HEALTH = { 1, 99, 20 } -- (a mana percent's limits too)
 ns.LIGHT_MANA = 30 -- its first pick
+-- Grey at a stack count (armrule, CurseForge, 31 Dec 2026): how many stacks.
+ns.LIGHT_STACKS = { 2, 10, 5 }
 ns.LIGHT_UNITS = { target = "Target", player = "You" }
 ns.LIGHT_CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+-- (Retail's four more, audit 31 Dec 2026.)
+if ns.RETAIL then
+    for _, class in ipairs({ "DEATHKNIGHT", "MONK", "DEMONHUNTER", "EVOKER" }) do ns.LIGHT_CLASSES[#ns.LIGHT_CLASSES + 1] = class end
+end
 -- The classes picked for a buff your target is missing, in that order with a
 -- space between ("MAGE PRIEST"); nil for every class (none picked, or all).
 function ns.LightClasses(text)
@@ -816,6 +851,15 @@ for _, key in ipairs(ns.GLOW_COLOUR_KEYS) do
 end
 ns.DEFAULTS.triggerInterruptColourCustom, ns.DEFAULTS.triggerBreakColourCustom = "", ""
 ns.DEFAULTS.triggerDispelColourCustom = ""
+-- Show cooldowns while missing's numbers (r.batsbak's idea, Discord, 31 Dec
+-- 2026: "maybe different color for numbers"): the countdown colour as ever
+-- (default), a count colour, or Custom with its own beside it. Yours, not
+-- shared, as the trigger glows' are.
+ns.MISSING_CD_COLOUR_KEYS = { "default" }
+for _, key in ipairs(ns.COUNT_COLOUR_KEYS) do ns.MISSING_CD_COLOUR_KEYS[#ns.MISSING_CD_COLOUR_KEYS + 1] = key end
+CHOICES.missingCooldownColour = { [ns.CUSTOM] = true }
+for _, key in ipairs(ns.MISSING_CD_COLOUR_KEYS) do CHOICES.missingCooldownColour[key] = true end
+ns.DEFAULTS.missingCooldownColour, ns.DEFAULTS.missingCooldownColourCustom = "default", ""
 -- Resource fill: its look, how much it moves, and one colour a power.
 CHOICES.fillStyle, CHOICES.fillMove = {}, {}
 for _, key in ipairs(ns.FILL_STYLE_KEYS) do CHOICES.fillStyle[key] = true end
@@ -847,6 +891,7 @@ for _, key in ipairs(ns.TICK_COLOUR_KEYS) do CHOICES.dotLineColour[key] = true e
 for _, key in ipairs(ns.DOT_COLOURS) do CUSTOM_KEPT[key .. "Custom"] = true end
 CUSTOM_KEPT.triggerInterruptColourCustom, CUSTOM_KEPT.triggerBreakColourCustom = true, true
 CUSTOM_KEPT.triggerDispelColourCustom = true
+CUSTOM_KEPT.missingCooldownColourCustom = true
 
 function ns.Valid(key, value)
     local default = ns.DEFAULTS[key]
@@ -1041,6 +1086,7 @@ ns.SHARE_BAR_FIELDS = { "size", "heightPct", "spacing", "perRow", "whenReady", "
     "x", "y", "tickAt", "tickSize", "tickColour", "tickFrom", "tickEdge", "tickCustom", "glowProcs", "onlyShort",
     "keepColour", "hidePet", "hideOutside", "missingColour", "debuffKeys", "anyCaster", "watch", "closeGaps",
     "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideForms", "hideNoTarget", "hideNoEnemy", "hideRange", "hideMatch",
+    "hideSkyriding", "onlySkyriding", "missingCooldown",
     "mouseover", "followCursor", "followX", "followY", "focusPlate", "focusSide", "focusX", "focusY", "combatMode", "ignoreRange" }
 -- Show in full on mouseover (BarExtras.lua): a bar faded or hidden out of
 -- combat shows in full while your mouse is over its spot. Follow my cursor
@@ -1062,7 +1108,13 @@ ns.OUT_OF_COMBAT = { "show", "fade", "hide" }
 -- target (or nothing you can attack targeted, or a target out of range of
 -- every spell on the bar), whichever are ticked: when any of them is so, or only when all
 -- are (hideMatch). Each bar its own, all off unless ticked (Bars.lua B:HideWhen).
+-- Skyriding (retail; Squirt, 31 Dec 2026): hideSkyriding hides a bar while
+-- you're on a Skyriding mount, out of combat as the rest. Its opposite,
+-- onlySkyriding (Not Skyriding in the pop-up), isn't one of these: it hides a
+-- bar whenever you're not on one, in a fight too, for a bar of just your
+-- Skyriding abilities (Bars.lua B:UpdateShown).
 ns.HIDE_WHEN = { "hideMounted", "hideTaxi", "hideResting", "hideForm", "hideNoTarget", "hideNoEnemy", "hideRange" }
+if ns.RETAIL then ns.HIDE_WHEN[#ns.HIDE_WHEN + 1] = "hideSkyriding" end
 ns.HIDE_MATCH = { "any", "all" }
 ns.HIDE_MATCH_NAMES = { any = "Any of these", all = "All of these" }
 ns.OUT_OF_COMBAT_NAMES = { show = "Show", fade = "Fade", hide = "Hide" }
@@ -1481,14 +1533,21 @@ function ns.CleanSpellLook(look)
     local less = points ~= nil and look.less == true or nil
     local mana = look.mana
     if not (type(mana) == "number" and mana == math.floor(mana) and mana >= under[1] and mana <= under[2]) then mana = nil end
+    -- Or over the percent instead (armrule, CurseForge 100218734).
+    local healthOver = health ~= nil and look.healthOver == true or nil
+    local manaOver = mana ~= nil and look.manaOver == true or nil
     -- A buff your target is missing (armrule, CurseForge 100122705): for the
     -- classes picked, and not on one flagged for PvP.
     local missing = look.missing == true or nil
     local classes = missing and ns.LightClasses(look.classes) or nil
     local noPvP = missing and look.noPvP == true or nil
-    if not (font or size or reagents or points or health or interrupt or mana or missing) then return nil end
+    -- Grey at a stack count (armrule, CurseForge, 31 Dec 2026: Sunder Armor at 5).
+    local stacks, most = look.stacks, ns.LIGHT_STACKS
+    if not (type(stacks) == "number" and stacks == math.floor(stacks) and stacks >= most[1] and stacks <= most[2]) then stacks = nil end
+    if not (font or size or reagents or points or health or interrupt or mana or missing or stacks) then return nil end
     return { font = font, size = size, reagents = reagents, points = points, less = less, health = health, healthAt = at,
-        interrupt = interrupt, mana = mana, missing = missing, classes = classes, noPvP = noPvP }
+        interrupt = interrupt, mana = mana, missing = missing, classes = classes, noPvP = noPvP, healthOver = healthOver, manaOver = manaOver,
+        stacks = stacks }
 end
 
 -- A profile's own looks: only entries on one of its lists (a form's too),
@@ -1851,6 +1910,8 @@ local function Lists(profile)
     if profile.barOptions ~= nil and type(profile.barOptions) ~= "table" then profile.barOptions = nil end
     -- Other settings per profile: its settings, the same.
     if profile.otherSettings ~= nil and type(profile.otherSettings) ~= "table" then profile.otherSettings = nil end
+    -- Proc alerts per character: its proc alerts, the same.
+    if profile.procSettings ~= nil and type(profile.procSettings) ~= "table" then profile.procSettings = nil end
     return profile
 end
 
@@ -2641,7 +2702,7 @@ end
 -- again), only for an entry on one of your lists. A look left with none
 -- goes. True when it changed.
 local LOOK_FIELDS = { "font", "size", "reagents", "points", "less", "health", "healthAt", "interrupt", "mana",
-    "missing", "classes", "noPvP" }
+    "missing", "classes", "noPvP", "healthOver", "manaOver", "stacks" }
 local IS_LOOK_FIELD = {}
 for _, field in ipairs(LOOK_FIELDS) do IS_LOOK_FIELD[field] = true end
 
@@ -3296,6 +3357,10 @@ function ns.ResolveProfile(final)
     -- settings, so login redraws them (ns.loginSwap; Topo, Discord, 23 Dec:
     -- the texture went back to Glass on every alt).
     if db.otherPerProfile == true and db.otherOwner ~= active then ns.loginSwap = ns.OtherSwap(active) or nil end
+    -- Proc alerts per character: this character's own.
+    if db.procPerProfile == true and db.procOwner ~= active and ns.ProcSwap(active) and ns.ProcAlerts then
+        ns.ProcAlerts:Apply()
+    end
     return true
 end
 
@@ -3352,6 +3417,7 @@ local function Switch(name)
         LoadOptions(name)
     end
     local other = ns.OtherSwap(name)
+    local procs = ns.ProcSwap(name) -- (Proc alerts per character)
     Chars()[PlayerGUID()] = name
     active = name
     ns.talentNote = nil
@@ -3363,6 +3429,10 @@ local function Switch(name)
     if ns.Skin and ns.Skin.started then ns.Skin:ApplySpellLooks() end
     -- Other settings per profile: everything else it brought in.
     if other then ns.OtherApplied() end
+    if (procs or other) and ns.ProcAlerts then
+        ns.ProcAlerts:Apply()
+        if ns.RefreshProcPage then ns.RefreshProcPage() end
+    end
 end
 
 -- Role links, and talent trees linked to a profile, follow a profile
@@ -3488,6 +3558,7 @@ local function Duplicate(from)
     profile.place = PlaceForCopy(from)
     profile.barOptions = OptionsForCopy(from)
     profile.otherSettings = ns.OtherForCopy(from)
+    profile.procSettings = ns.ProcForCopy(from)
     return profile
 end
 
@@ -3887,6 +3958,14 @@ end
 -- are yours on every character. Every setting is copied, not a list of
 -- them, so one added later comes along too.
 local ACCOUNT_ONLY = {}
+-- Proc alerts per character's settings (below): while it's ticked these
+-- are its own, so Other settings per profile leaves them where they are as
+-- it brings a profile's in (Squirt, 31 Dec 2026: with both ticked, the
+-- next character's came in first and were saved as the last one's procs).
+local PROC_KEYS = { "procAlerts", "procAlertSize", "procAlertEach", "procAlertSound", "procAlertGlow" }
+local PROC_TABLES = { "procPicks", "procSizes", "procPlaces", "procSpot" }
+local PROC_KEY = {}
+for _, key in ipairs(PROC_KEYS) do PROC_KEY[key] = true end
 for _, key in ipairs({ "accent", "windowScale", "listItems", "listRanks", "listTicked", "layoutPreview", "growArrows",
     "snapGrid", "snapSize", "minimap", "minimapAngle", "minimapFree", "minimapX", "minimapY", "talentSwitch",
     "updateNotice", "noWhatsNew" }) do ACCOUNT_ONLY[key] = true end
@@ -3920,8 +3999,9 @@ local function LoadOther(name)
     local profile = Profiles()[name]
     local saved = type(profile) == "table" and profile.otherSettings
     if type(saved) ~= "table" then return false end
+    local procsOwn = db.procPerProfile == true
     for key in pairs(ns.DEFAULTS) do
-        if not ACCOUNT_ONLY[key] then
+        if not ACCOUNT_ONLY[key] and not (procsOwn and PROC_KEY[key]) then
             local value = saved[key]
             db[key] = type(value) == "table" and CopyTable(value) or value
         end
@@ -3974,6 +4054,78 @@ function ns.OtherForCopy(from)
     local saved = type(from) == "table" and from.otherSettings
     if type(saved) ~= "table" then return nil end
     return OtherNow(saved)
+end
+
+-- Proc alerts per character (armrule, CurseForge, 31 Dec 2026: "make the
+-- proc alert settings char specific"): while ticked (the Proc alerts page)
+-- each profile, a character's own unless shared, keeps its own proc alerts:
+-- on or off, size, sound, glow, which are ticked, and their sizes and spots.
+-- Saved into the profile you leave (db.procOwner) as the next one's come
+-- in, as Other settings per profile does; with both ticked these follow
+-- this copy (swapped after it). A profile with none yet keeps those on screen.
+
+local function ProcNow()
+    local copy = {}
+    for _, key in ipairs(PROC_KEYS) do copy[key] = db[key] end
+    for _, key in ipairs(PROC_TABLES) do
+        if type(db[key]) == "table" then copy[key] = CopyTable(db[key]) end
+    end
+    return copy
+end
+
+local function SaveProcs()
+    local owner = db.procOwner
+    local profile = type(owner) == "string" and Profiles()[owner]
+    if type(profile) == "table" then profile.procSettings = ProcNow() end
+end
+
+local function LoadProcs(name)
+    db.procOwner = name
+    local profile = Profiles()[name]
+    local saved = type(profile) == "table" and profile.procSettings
+    if type(saved) ~= "table" then return false end
+    for _, key in ipairs(PROC_KEYS) do db[key] = saved[key] end
+    for _, key in ipairs(PROC_TABLES) do db[key] = type(saved[key]) == "table" and CopyTable(saved[key]) or nil end
+    return true
+end
+
+function ns.ProcPerProfile()
+    return db ~= nil and db.procPerProfile == true
+end
+
+-- On: every profile starts with the proc alerts on screen, so nothing
+-- changes until you change them. Off: those on screen are every
+-- character's again, and the profiles' copies go.
+function ns.SetProcPerProfile(on)
+    if not db then return "" end
+    on = on == true
+    if on == ns.ProcPerProfile() then return "" end
+    db.procPerProfile = on or nil
+    for _, profile in pairs(Profiles()) do profile.procSettings = on and ProcNow() or nil end
+    db.procOwner = on and active or nil
+    if on then return "Each character keeps its own proc alerts now, starting with these." end
+    return "Your proc alerts are every character's again."
+end
+
+-- Save the profile you leave's, then bring name's in. True if anything
+-- changed. Nil name: only save, and the next load is new.
+function ns.ProcSwap(name)
+    if not db or db.procPerProfile ~= true then return false end
+    SaveProcs()
+    if name == nil then
+        db.procOwner = nil
+        return false
+    end
+    return LoadProcs(name)
+end
+
+-- A copy for a new profile made from another: the profile you're on's are
+-- the ones on screen.
+function ns.ProcForCopy(from)
+    if db.procPerProfile ~= true then return nil end
+    if from == Profiles()[active] then return ProcNow() end
+    local saved = type(from) == "table" and from.procSettings
+    return type(saved) == "table" and CopyTable(saved) or nil
 end
 
 -- After a profile's settings came in: everything that shows them reads them
@@ -4168,6 +4320,7 @@ function ns.ImportProfile(text, shared, withLook)
         end
         -- And other settings per profile.
         ns.OtherSwap(nil)
+        ns.ProcSwap(nil)
         UseSetup(shared.setup)
     end
     Switch(name)
@@ -4269,8 +4422,10 @@ function ns.SaveRole(role)
     -- bar spots and sizes, not the ones on screen now; with Bar options per
     -- profile on, its own bar options too.
     local place, options, other = Profiles()[name].place, Profiles()[name].barOptions, Profiles()[name].otherSettings
+    local procs = Profiles()[name].procSettings
     Profiles()[name] = Duplicate(Profiles()[active])
     Profiles()[name].place, Profiles()[name].barOptions, Profiles()[name].otherSettings = place, options, other
+    Profiles()[name].procSettings = procs
     ns.PruneCustom()
     return true, ("Saved your lists over %s, your %s profile."):format(name, word)
 end
@@ -4303,6 +4458,7 @@ local TREE_ROLES = {
 }
 local TALENT_EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED", "TRAIT_CONFIG_LIST_UPDATED",
     "ACTIVE_TALENT_GROUP_CHANGED" }
+if ns.RETAIL then TALENT_EVENTS[#TALENT_EVENTS + 1] = "PLAYER_SPECIALIZATION_CHANGED" end -- (a spec change there)
 local talentWatch -- the frame hearing talent changes, made the first time the tick is on
 local talentWaiting -- a check held until the fight ends
 
@@ -4331,6 +4487,23 @@ end
 -- Your talent trees in the game's order: { id, name, points } each; nil
 -- while they can't be read.
 function ns.TalentTrees()
+    -- Retail (audit 31 Dec 2026): your specs, the one you're in leading,
+    -- each with the role the game gives it. Talent groups are Forever's.
+    local specs = ns.RETAIL and C_SpecializationInfo
+    if specs and specs.GetSpecialization and specs.GetSpecializationInfo and specs.GetNumSpecializationsForClassID then
+        local _, _, classID = UnitClass("player")
+        local okN, count = pcall(specs.GetNumSpecializationsForClassID, classID)
+        local okC, current = pcall(specs.GetSpecialization)
+        if not (okN and okC and Plain(count) and Plain(current) and Finite(count) and Finite(current) and count > 0) then return nil end
+        local trees, roles = {}, { TANK = "tank", HEALER = "healer", DAMAGER = "damage" }
+        for i = 1, count do
+            local ok, id, name, _, _, role = pcall(specs.GetSpecializationInfo, i)
+            if ok and Plain(id) and Finite(id) and id > 0 and Plain(name) and type(name) == "string" and name ~= "" then
+                trees[#trees + 1] = { id = id, name = name, points = i == current and 1 or 0, role = Plain(role) and roles[role] or nil }
+            end
+        end
+        return #trees > 0 and trees or nil
+    end
     local traits = C_Traits
     local config = type(traits) == "table" and TalentConfig()
     if not config then return nil end
@@ -4448,7 +4621,8 @@ function ns.TreeRole(tree)
     local class = db and Class()
     local saved = class and type(db.treeRoles) == "table" and type(db.treeRoles[class]) == "table" and db.treeRoles[class][tree.id]
     if ns.TREE_ROLE_NAMES[saved] then return saved end
-    return class and TREE_ROLES[class] and TREE_ROLES[class][tree.name] or "damage"
+    -- (Retail: the role the game gives the spec, ns.TalentTrees.)
+    return tree.role or class and TREE_ROLES[class] and TREE_ROLES[class][tree.name] or "damage"
 end
 
 -- The profile of your own a tree is linked to, while it's there; nil while
@@ -4633,6 +4807,11 @@ function ns.BarData(key)
     -- A Debuffs bar only (a player's idea): its missing debuffs greyed
     -- stay with no enemy targeted, off unless ticked.
     bar.greyedNoTarget = kind == "debuff" and bar.greyedNoTarget == true
+    -- A Debuffs bar only (a player's idea, 31 Dec 2026: one rotation bar for a
+    -- bear): a missing debuff's greyed spot shows its spell's cooldown, so a
+    -- spell with no debuff can sit there too (Buffs.lua MissingCooldown). Off
+    -- unless ticked.
+    bar.missingCooldown = kind == "debuff" and bar.missingCooldown == true
     -- The Buffs and Debuffs bars (a player's idea, and on the Buffs bar
     -- since a player asked for his missing buffs in colour, 24 Nov 2026):
     -- its missing spots in colour rather than grey, still faded. Off unless
@@ -4661,6 +4840,8 @@ function ns.BarData(key)
     if not ns.HIDE_MATCH_NAMES[bar.hideMatch] then bar.hideMatch = "any" end
     -- Show in full on mouseover (a player's idea): every bar, off unless ticked.
     bar.mouseover = bar.mouseover == true
+    -- Not Skyriding (retail): every bar, off unless ticked.
+    bar.onlySkyriding = bar.onlySkyriding == true
     -- In combat (a player's idea, Zalik): Show, Fade or Hide in a fight,
     -- every bar, Show unless picked (Bars.lua B:UpdateShown).
     if not ns.OUT_OF_COMBAT_NAMES[bar.combatMode] then bar.combatMode = "show" end
@@ -4696,6 +4877,7 @@ function ns.BarData(key)
     -- cooldown bar's only, off unless ticked (Bars.lua SpellState).
     bar.ignoreRange = not ns.AURA_BARS[key] and bar.ignoreRange == true
     bar.selfDebuffs = bar.selfDebuffs == true -- the Buffs and Debuffs bars: debuffs you put on yourself, off unless ticked
+    bar.selfPicks = nil -- (picks of them, tried 31 Dec 2026: the game won't match a debuff on you by its ID)
     -- The tick count of the Debuffs bar, and of the Cooldowns and Utility
     -- bars (Count ticks on a spell's icon, IconAuras.lua), each bar its own:
     -- top left, its automatic size, white, from 1, unless you choose.

@@ -41,6 +41,30 @@ local CURES = {
     { id = 2893, class = "DRUID", types = { Poison = true } }, -- Abolish Poison
     { id = 475, class = "MAGE", types = { Curse = true } }, -- Remove Lesser Curse
 }
+-- Retail's own (audit 31 Dec 2026): every class's interrupts, ways to break
+-- free, and cures, by their retail IDs; Forever's above aren't retail's
+-- (Earth Shock is no interrupt there, 528 is Dispel Magic on an enemy).
+if ns.RETAIL then
+    SPELLS.interrupt = { 1766, 6552, 2139, 15487, 57994, 47528, 183752, 116705, 351338, 96231, 106839, 78675, 147362, 187707,
+        19647, 119914, 31935 }
+    SPELLS.breakFree = { 59752, 20589, 7744, 1953, 212653, 18499, 49039, 642, 45438, 1044 }
+    CURES = {
+        { id = 527, class = "PRIEST", types = { Magic = true, Disease = true } }, -- Purify
+        { id = 213634, class = "PRIEST", types = { Disease = true } }, -- Purify Disease
+        { id = 77130, class = "SHAMAN", types = { Magic = true, Curse = true } }, -- Purify Spirit
+        { id = 51886, class = "SHAMAN", types = { Curse = true } }, -- Cleanse Spirit
+        { id = 4987, class = "PALADIN", types = { Magic = true, Disease = true, Poison = true } }, -- Cleanse
+        { id = 213644, class = "PALADIN", types = { Disease = true, Poison = true } }, -- Cleanse Toxins
+        { id = 88423, class = "DRUID", types = { Magic = true, Curse = true, Poison = true } }, -- Nature's Cure
+        { id = 2782, class = "DRUID", types = { Curse = true, Poison = true } }, -- Remove Corruption
+        { id = 475, class = "MAGE", types = { Curse = true } }, -- Remove Curse
+        { id = 115450, class = "MONK", types = { Magic = true, Poison = true, Disease = true } }, -- Detox (Mistweaver)
+        { id = 218164, class = "MONK", types = { Poison = true, Disease = true } }, -- Detox
+        { id = 360823, class = "EVOKER", types = { Magic = true, Poison = true } }, -- Naturalize
+        { id = 365585, class = "EVOKER", types = { Poison = true } }, -- Expunge
+        { id = 374251, class = "EVOKER", types = { Poison = true, Curse = true, Disease = true } }, -- Cauterizing Flame
+    }
+end
 for _, cure in ipairs(CURES) do SPELLS.dispel[#SPELLS.dispel + 1] = cure.id end
 -- What each break-free spell breaks, so it lights only for that: Will of the
 -- Forsaken fear, charm and sleep; Blink stuns and roots; Berserker Rage fear
@@ -52,6 +76,14 @@ local BREAKS = {
     [18499] = { FEAR = true, FEAR_MECHANIC = true, CONFUSE = true },
 }
 local LOST = {} -- every kind any of them breaks
+if ns.RETAIL then
+    local ALL = { STUN = true, STUN_MECHANIC = true, FEAR = true, FEAR_MECHANIC = true, CHARM = true, SLEEP = true, ROOT = true,
+        CONFUSE = true }
+    BREAKS[59752], BREAKS[642], BREAKS[45438] = ALL, ALL, ALL -- Every Man for Himself, Divine Shield, Ice Block
+    BREAKS[20589], BREAKS[1044] = { ROOT = true }, { ROOT = true } -- Escape Artist, Blessing of Freedom
+    BREAKS[212653] = BREAKS[1953] -- Shimmer, as Blink
+    BREAKS[49039] = BREAKS[7744] -- Lichborne, as Will of the Forsaken
+end
 for _, kinds in pairs(BREAKS) do
     for kind in pairs(kinds) do LOST[kind] = true end
 end
@@ -284,8 +316,11 @@ end
 
 -- The glow's look: the loop alone, round its icon's size, in Dispel's colour.
 -- Out of a fight only (the icon is the game's).
+local function Locked(object) return object and object.IsForbidden and object:IsForbidden() end
 local function DressCure(active, target)
     if not active or InCombatLockdown() then return end
+    -- In a battleground the game can lock these frames (forbidden): leave them be.
+    if Locked(active.frame) or Locked(active.loop) or Locked(target) then return end
     active.frame:Show()
     for _, strip in ipairs(active.strips or {}) do strip:Hide() end
     local loop = active.loop
@@ -341,7 +376,9 @@ local function ApplyCures()
         local _, class = UnitClass("player")
         local seen = {}
         for _, cure in ipairs(CURES) do
-            local name = cure.class == class and SpellName(cure.id)
+            -- (Retail: the ones you know, as two of a name differ: a Mistweaver's
+            -- Detox takes Magic, the others' doesn't.)
+            local name = cure.class == class and (not ns.RETAIL or (IsPlayerSpell and IsPlayerSpell(cure.id))) and SpellName(cure.id)
             if name and not seen[name] then
                 seen[name] = true
                 want[#want + 1] = { name = name, types = cure.types, where = "bar" }

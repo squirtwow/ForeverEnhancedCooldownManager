@@ -358,6 +358,156 @@ local function PlaceTicks(bar, data)
     end
 end
 
+-- Grey at a stack count -----------------------------------------------------------------
+-- (armrule's idea, CurseForge, 31 Dec 2026: Sunder Armor or Lacerate grey
+-- once there are enough on the target, like the combo points rule.) Set in
+-- a spell's Light up rows, on a Cooldowns or Utility bar showing buff and
+-- debuff time. Stacks are secret in a fight, so the game decides: one more
+-- slot on the bar's debuff container for each such spell ("s1", "s2" ...),
+-- told the same spells as the icon's debuff time, whose stack count is
+-- drawn through a rule set out of a fight: nothing under the count, a dark
+-- square over the icon from it up (as Dim until Warn at draws its cover,
+-- Buffs.lua). The cover is the game's to draw: the addon never touches it
+-- in a fight (it can't), only its rule out of one.
+local COVER = "|TInterface\\Buttons\\WHITE8X8:%d:%d:0:0:8:8:0:8:0:8:0:0:0|t"
+local COVER_ALPHA = .65 -- a covered icon, about as dark as one you can't cast
+
+-- Each spell with a stack count now, in order, and the count it greys at.
+local function Stacked(bar)
+    local wanted, seen = {}, {}
+    for _, item in ipairs(BarSpells(bar)) do
+        local look = not seen[item.name] and ns.SpellLook(item.name)
+        local ids, sorted
+        if look and look.stacks then ids, sorted = IDs(bar, item) end
+        if ids then
+            seen[item.name] = true
+            wanted[#wanted + 1] = { name = item.name, ids = ids, sorted = table.concat(sorted, ","), at = look.stacks }
+        end
+    end
+    return wanted
+end
+
+-- A rule slot's icon, made as the slot is added (never later): over its
+-- anchor, no mouse, holding only the cover, above the debuff time's icon.
+local function StackLook(slot)
+    return function(button)
+        button:EnableMouse(false)
+        button:SetAllPoints(slot.anchor)
+        local ok, cover = pcall(function()
+            local formatter = C_StringUtil.CreateNumericRuleFormatter()
+            formatter:AddBreakpoint({ threshold = 0, format = "" })
+            local frame = CreateFrame("Frame", nil, button)
+            frame:SetAllPoints()
+            frame:SetFrameLevel(button:GetFrameLevel() + 4)
+            frame:SetAlpha(COVER_ALPHA)
+            local text = frame:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+            text:SetPoint("CENTER")
+            button:SetApplicationCount(text, { formatter = formatter })
+            return { frame = frame, text = text, formatter = formatter, rule = "" }
+        end)
+        slot.cover = ok and cover or false
+        if not ok and not A.stackError then A.stackError = tostring(cover) end
+    end
+end
+
+local function StackSlot(bar, i)
+    if bar.stackSlots[i] then return bar.stackSlots[i] end
+    local slot = { key = "s" .. i }
+    local anchor = CreateFrame("Frame", nil, bar)
+    anchor:EnableMouse(false)
+    anchor:SetSize(1, 1)
+    anchor:SetPoint("CENTER", UIParent, "BOTTOMLEFT", AWAY, AWAY)
+    slot.anchor = anchor
+    bar.stackSlots[i] = slot
+    local container = bar.auraContainers[TARGET.key]
+    ns.BuffBar.Add(container, "AddAuraSlot", slot.key, TARGET.filter, { initializeFrame = ns.BuffBar.Guard(StackLook(slot)) })
+    container:SetAuraSlotEnabled(slot.key, false)
+    return slot
+end
+
+-- Tells the rule slots which spell each covers, making what's needed. Never
+-- in a fight (A:Apply); only what changed is sent.
+local function ApplyStacks(bar, on)
+    local wanted = on and Stacked(bar) or {}
+    if not bar.stackSlots and #wanted == 0 then return end
+    bar.stackSlots, bar.stackApplied = bar.stackSlots or {}, bar.stackApplied or {}
+    for i = 1, #wanted do StackSlot(bar, i) end
+    local container = bar.auraContainers[TARGET.key]
+    for i, slot in ipairs(bar.stackSlots) do
+        local want = wanted[i]
+        local signature = want and (want.name .. ":" .. want.sorted) or ""
+        if bar.stackApplied[i] ~= signature then
+            bar.stackApplied[i] = signature
+            if want then
+                container:SetAuraSlotCandidateFilters(slot.key, { includeSpellIDs = want.ids, isFromPlayerOrPlayerPet = true })
+                container:SetAuraSlotEnabled(slot.key, true)
+            else
+                container:SetAuraSlotEnabled(slot.key, false)
+            end
+        end
+        slot.name, slot.at = want and want.name or nil, want and want.at or nil
+    end
+end
+
+-- Each rule slot over its spell's icon, found by name (the addon's own
+-- frames: fine in a fight), its cover sized for that icon and its rule set
+-- out of a fight only; one changed in a fight waits for it to end.
+local function PlaceStacks(bar, data)
+    if not bar.stackSlots then return end
+    local fight, base = InCombatLockdown(), ns.IconSize(data)
+    for _, slot in ipairs(bar.stackSlots) do
+        local target
+        for j = 1, slot.name and bar.count or 0 do
+            local icon = bar.icons[j]
+            if icon and icon.name == slot.name and icon:IsShown() then
+                target = icon
+                break
+            end
+        end
+        local anchor = slot.anchor
+        anchor:ClearAllPoints()
+        if target then
+            anchor:SetAllPoints(target)
+        else
+            anchor:SetSize(1, 1)
+            anchor:SetPoint("CENTER", UIParent, "BOTTOMLEFT", AWAY, AWAY)
+        end
+        local wide = target and target.size or (slot.name and ns.IconSizeFor(bar.key, slot.name, base)) or base
+        local high = ns.IconHeight(data, wide)
+        local rule = slot.at and (slot.at .. ":" .. wide .. ":" .. high) or ""
+        local cover = slot.cover
+        if cover and cover.rule ~= rule then
+            if fight then
+                bar.auraPending = true
+            else
+                cover.formatter:ClearBreakpoints()
+                cover.formatter:AddBreakpoint({ threshold = 0, format = "" })
+                if slot.at then cover.formatter:AddBreakpoint({ threshold = slot.at, format = COVER:format(high, wide) }) end
+                cover.rule = rule
+            end
+        end
+    end
+end
+
+-- For /ccm debug: an icon's stack count, while set: its slot, whether its
+-- cover was made (or the game's error) and its rule. Only the addon's own
+-- notes: the cover is the game's and can't be read in a fight.
+function A:StackReport(bar, name)
+    local look = ns.SpellLook(name)
+    if not (look and look.stacks) then return "" end
+    local parts = {}
+    for _, slot in ipairs(bar and bar.stackSlots or {}) do
+        if slot.name == name then
+            local cover = slot.cover
+            parts[#parts + 1] = slot.key .. ": cover " .. (cover == nil and "not made" or cover == false and "refused" or "made")
+                .. ", rule " .. tostring(cover and cover.rule)
+        end
+    end
+    if #parts == 0 then parts[1] = not self:On(bar) and "Show buff and debuff time is off" or "no slot" end
+    return " | greys at " .. look.stacks .. " stacks: " .. table.concat(parts, "; ")
+        .. (A.stackError and (" | error: " .. A.stackError) or "") .. (bar and bar.auraPending and ", waiting for the fight to end" or "")
+end
+
 -- For /ccm debug: an icon's Count ticks, while ticked: its pace and its
 -- count's slot, or why it has none.
 function A:TickReport(bar, name)
@@ -421,8 +571,9 @@ local function Place(bar, data)
             end
         end
     end
-    -- And the counts of the icons counting their ticks.
+    -- And the counts of the icons counting their ticks, and the stack covers.
     PlaceTicks(bar, data)
+    PlaceStacks(bar, data)
 end
 
 -- Tells the containers which spell goes in which place. Never in combat;
@@ -457,8 +608,10 @@ function A:Apply(bar)
             end
         end
     end
-    -- And which spell each count slot counts (Count ticks).
+    -- And which spell each count slot counts (Count ticks), and each stack
+    -- rule covers (Grey at a stack count).
     ApplyTicks(bar, on)
+    ApplyStacks(bar, on)
     Place(bar, bar.data)
 end
 

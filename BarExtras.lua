@@ -224,6 +224,13 @@ end
 X.INTERRUPTS = { ROGUE = { "Kick" }, WARRIOR = { "Pummel", "Shield Bash" }, MAGE = { "Counterspell" }, SHAMAN = { "Earth Shock" },
     PRIEST = { "Silence" }, PALADIN = { "Hammer of Justice" }, WARLOCK = { "Spell Lock" }, DRUID = { "Feral Charge", "Bash" },
     HUNTER = { "Scatter Shot", "Intimidation" } }
+-- Retail's (audit 31 Dec 2026): every class, Earth Shock no interrupt there.
+if ns.RETAIL then
+    X.INTERRUPTS = { ROGUE = { "Kick" }, WARRIOR = { "Pummel" }, MAGE = { "Counterspell" }, SHAMAN = { "Wind Shear" },
+        PRIEST = { "Silence" }, PALADIN = { "Rebuke", "Avenger's Shield" }, WARLOCK = { "Spell Lock", "Axe Toss" },
+        DRUID = { "Skull Bash", "Solar Beam" }, HUNTER = { "Counter Shot", "Muzzle" }, DEATHKNIGHT = { "Mind Freeze" },
+        MONK = { "Spear Hand Strike" }, DEMONHUNTER = { "Disrupt" }, EVOKER = { "Quell" } }
+end
 
 -- Your class's interrupts you know, by name.
 function X:Interrupts()

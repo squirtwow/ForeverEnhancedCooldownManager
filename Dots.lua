@@ -160,7 +160,9 @@ local ticker
 
 -- Whether the DoTs part runs at all.
 function D:On()
-    return ns.Get("dots") == true
+    -- (Retail: off for now. Which spells are DoTs and how often they tick
+    -- come from Forever's data, wrong there. Audit 31 Dec 2026.)
+    return ns.Get("dots") == true and not ns.RETAIL
 end
 
 -- And whether the list of running spells draws: the master tick and its own.

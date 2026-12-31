@@ -6810,6 +6810,52 @@ end)()
         "15 15 1302304 1295720 1296225 nil", "all 15 imbues, each with its spell")
 end)()
 
+-- Arcane Blast's stacks (furiant, 31 Dec 2026): a debuff on you the game won't
+-- let an addon pick out by ID, so counted from your casts: an entry for a
+-- mage who knows any rank, Buffs bar only, lit with the count and 15 seconds
+-- from the first cast, at most 4.
+;(function()
+    Start(40, "MAGE", nil, {
+        { name = "Arcane Blast", subName = "Rank 5", spellID = 1239700, iconID = 135735 },
+        { name = "Frostbolt", subName = "Rank 1", spellID = 116, iconID = 135846 },
+    })
+    local entry = ns.Spells:Find("Arcane Blast's stacks")
+    Equal(tostring(entry and entry.kind) .. " " .. tostring(entry and entry.stacks) .. " " .. tostring(entry and entry.line == ns.Spells:Find("Arcane Blast").line),
+        "enchant true true", "an entry once Arcane Blast is known, listed with it")
+    w:Select("cd")
+    Equal(tostring(Row("Arcane Blast's stacks") ~= nil) .. " " .. tostring((B:Add("cd", "Arcane Blast's stacks"))), "false false", "not on Cooldowns")
+    w:Select("buff")
+    local row = Row("Arcane Blast's stacks")
+    Equal(tostring(row ~= nil), "true", "listed on Buffs")
+    row.check:Click()
+    w:Hide()
+    B:Changed()
+    local buff = B:Get("buff")
+    Equal(tostring(buff.imbues[1] and buff.imbues[1].stacks), "true", "its spot counts the stacks")
+    local function Cast(id)
+        Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-0-0-0-0-0", id)
+        NextFrame(B)
+    end
+    local holder = buff.holders[1]
+    Equal(tostring(holder.enchantLit), "false", "dark before a cast")
+    local start = clock
+    Cast(1239700)
+    Equal(tostring(holder.enchantLit) .. " " .. tostring(S[holder.enchant.count].text) .. " " .. tostring(Last(holder.enchant.cooldown, "SetCooldown", 2)),
+        "true 1 15", "one cast: lit, 1, 15 seconds")
+    Cast(116)
+    Equal(S[holder.enchant.count].text, "1", "Frostbolt doesn't count")
+    clock = start + 5
+    for _ = 1, 5 do Cast(1239700) end
+    Equal(tostring(S[holder.enchant.count].text) .. " " .. tostring(Last(holder.enchant.cooldown, "SetCooldown", 1)),
+        "4 " .. tostring(start), "at most 4, timed from the first cast")
+    clock = start + 16
+    B:EnchantsChanged()
+    Equal(tostring(holder.enchantLit) .. " " .. tostring(S[holder.enchant.count].text), "false ", "run out: dark, no count")
+    Cast(1239700)
+    Equal(S[holder.enchant.count].text, "1", "a cast after: 1 again")
+    clock = start
+end)()
+
 -- A warlock's Firestone and Spellstone go on the weapon from the bag: each
 -- is an entry in the Weapon enchants section once any rank of the spell
 -- that makes it is known, for the Buffs bar only, lit by any of its stones.
@@ -12545,16 +12591,20 @@ end)()
     -- those: here only Ready glow, as the Cooldown pulse's page isn't loaded (Tools/TestPulse.lua
     -- tours its steps).
     local latest, nine, eight, six, pulse, newest, waiting, unreleased = {}, {}, {}, {}, {}, {}, {}, {}
+    released = {} -- (a global: this file's main chunk is at Lua's 200 locals)
     for _, step in ipairs(nextSteps) do
         -- (The newest update's come last: 1.11.0's, or the next update's while
         -- they wait for their number.)
         if step.version == ns.UNRELEASED or step.version == "1.11.0" or step.version == "1.13.0" or step.version == "1.14.1"
             or step.version == "1.14.2" or step.version == "1.14.4" or step.version == "1.14.5" or step.version == "1.14.6"
-            or step.version == "1.14.7" then
+            or step.version == "1.14.7" or step.version == "1.14.8" then
             waiting[#waiting + 1] = step
         end
         -- (1.14.7's are the newest: Unlock all, 29 Dec 2026; Trigger glows waits for its page.)
-        if step.version == ns.UNRELEASED or step.version == "1.14.7" then unreleased[#unreleased + 1] = step end
+        -- (The next update's own once it has one.)
+        if step.version == ns.UNRELEASED then unreleased[#unreleased + 1] = step end
+        -- (And the newest release's, while none wait: 1.14.8's, 31 Dec 2026.)
+        if step.version == "1.14.8" then released[#released + 1] = step end
         if step.version == "1.9.0" then latest[#latest + 1] = step end
         if step.version == "1.9.1" then nine[#nine + 1] = step end
         if step.version == "1.10.0" then newest[#newest + 1] = step end
@@ -12566,7 +12616,7 @@ end)()
     local BEFORE = "Ready glow, Dim on cooldown, " .. EIGHT .. ", "
     local LAST = LATEST .. ", " .. NINE .. ", " .. NEWEST .. (#waiting > 0 and (", " .. Titles(waiting)) or "")
     local TAIL = BEFORE .. LAST
-    local NEWS_NOW = #unreleased > 0 and Titles(unreleased) or #waiting > 0 and Titles(waiting) or NEWEST
+    local NEWS_NOW = #unreleased > 0 and Titles(unreleased) or #released > 0 and Titles(released) or #waiting > 0 and Titles(waiting) or NEWEST
     Equal(tostring(#ns.KnownForms()) .. " " .. LATEST .. " | " .. EIGHT .. " | " .. Titles(six) .. " | " .. Titles(pulse) .. " | "
         .. NINE .. " | " .. NEWEST .. " | " .. tostring(NEXT:sub(-#TAIL) == TAIL),
         "0 Only when missing, Colour swatch, Icon details, Block design, Colour fade | One icon each, Glow when missing, Count ticks"
@@ -12894,7 +12944,7 @@ end)()
         "/ccm new offers it too")
     notes.tour:Click()
     -- (The newest there are: the next update's while they wait for their number, else 1.11.0's, else 1.10.0's.)
-    local newestThere = #unreleased > 0 and unreleased or #waiting > 0 and waiting or newest
+    local newestThere = #unreleased > 0 and unreleased or #released > 0 and released or #waiting > 0 and waiting or newest
     Equal(S[box.count].text .. " " .. S[box.title].text, "1 of " .. #newestThere .. " " .. newestThere[1].title:upper(),
         "the next update's steps, the newest there are")
     tw.news:Click()
@@ -15250,7 +15300,7 @@ end)()
     -- Arcane Blast's stacks (a player's 400573): by that ID on any bar, by the
     -- spell's name only on the aura bars, as the spell goes on a cooldown bar.
     local stacks = ns.Spells:SelfDebuffNote("400573")
-    Equal(stacks ~= nil and stacks:find("Show your debuffs on you", 1, true) ~= nil and #stacks <= 94, true, "400573 points to the tick, in one line")
+    Equal(stacks ~= nil and stacks:find("Buffs bar's list", 1, true) ~= nil and #stacks <= 94, true, "400573 points to the Buffs bar's entry, in one line")
     local blast = {}
     for _, bar in ipairs({ "buff", "debuff", "cd" }) do
         blast[#blast + 1] = tostring(ns.Spells:SelfDebuffNote("Arcane Blast", bar) == stacks) .. tostring(select(2, B:Add(bar, "400573")) == stacks)

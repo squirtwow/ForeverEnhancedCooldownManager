@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.14.8
+
+### Added
+- Added Show cooldowns while missing to Debuffs bars, with a colour for its numbers.
+- Added Stacks to a spell's Light up settings: it greys once its debuff has that many stacks.
+- Added Each character its own to Proc alerts.
+- Added Over or Under to an icon's Health and Mana settings.
+- Added Arcane Blast's stacks to the Buffs bar.
+- Added spell charges: a spell with charges shows how many are left.
+
+### Changed
+- Spells that turn into another spell now show that spell's icon and cooldown.
+- Turning off Each character its own or Other settings per profile now asks first.
+
+### Fixed
+- Fixed Trigger Glows throwing errors in battlegrounds.
+
 ## 1.14.7
 
 ### Added

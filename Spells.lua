@@ -186,6 +186,7 @@ local FAMILIES = {
         19008, 5509, 19009, -- Healthstone
         19010, 5510, 19011, -- Greater
         19012, 9421, 19013, -- Major
+        224464, -- (retail's Demonic Healthstone)
     } },
     { key = "family:healing", name = "Healing Potions", items = {
         118, 268881, -- Minor
@@ -256,7 +257,8 @@ local TRAPS = { ["Freezing Trap"] = true, ["Immolation Trap"] = true, ["Frost Tr
 
 -- The trap a bar entry is (by its key, a fixed rank's too), or nil.
 function S:Trap(key)
-    if type(key) ~= "string" then return nil end
+    -- (Retail: traps don't share a cooldown there. Audit 31 Dec 2026.)
+    if type(key) ~= "string" or RETAIL then return nil end
     local name = key:match("^[^@#]+")
     return TRAPS[name] and name or nil
 end
@@ -352,6 +354,23 @@ end
 -- Scroll of Agility rank's Agility). With no name, just the IDs known and
 -- their auras (a spell pinned to one ID). A name a later build changed
 -- counts as the new one too.
+-- Retail's Cooldown Manager data (ReadViewer, below): each spell's other
+-- aura IDs, and the buffs and procs tracked for your spec.
+local RETAIL = ns.RETAIL
+-- Retail's forms (audit 31 Dec 2026), beside Forms.lua's Forever ones: the
+-- spells that give a warrior's stances, Shadowform, Subterfuge's Stealth and
+-- talented Moonkin Form there; flight and its swimming count as Travel Form.
+if RETAIL and ns.FORM_GIVERS and ns.FORM_LISTS and ns.FORMS then
+    local more = { [17] = 386164, [18] = 386208, [19] = 386196, [28] = 232698, [30] = 115191, [31] = 197625 }
+    for form, id in pairs(more) do
+        ns.FORM_GIVERS[form] = ns.FORM_GIVERS[form] or {}
+        table.insert(ns.FORM_GIVERS[form], id)
+    end
+    ns.FORMS[35], ns.FORM_LISTS[35], ns.FORM_GIVERS[35] = "Moonkin Form", 31, {}
+    ns.FORM_LISTS[4], ns.FORM_LISTS[27], ns.FORM_LISTS[29] = 3, 3, 3
+end
+local viewerLinks, viewerBuffs = {}, {}
+
 local function BuffIDs(name, known)
     local ids, seen = {}, {}
     local function Add(list)
@@ -363,6 +382,13 @@ local function BuffIDs(name, known)
         end
     end
     Add(known)
+    -- Retail (audit 31 Dec 2026): the IDs known, and the other aura IDs
+    -- Blizzard's Cooldown Manager links to them. Forever's tables by name
+    -- below would add Forever's IDs.
+    if RETAIL then
+        for _, id in ipairs(known or {}) do Add(viewerLinks[id]) end
+        return ids
+    end
     local ranks, named = ns.RANKS or {}, ns.NAME_AURAS or {}
     if name then
         local now = RENAMED[name]
@@ -379,6 +405,7 @@ local function BuffIDs(name, known)
         Add(PetOnly(name))
     end
     for _, id in ipairs(known or {}) do
+        Add(viewerLinks[id]) -- (retail: Blizzard's Cooldown Manager's other aura IDs, ReadViewer)
         Add(ns.PASSIVE_BUFFS and ns.PASSIVE_BUFFS[id])
         Add(ns.PASSIVE_DEBUFFS and ns.PASSIVE_DEBUFFS[id])
     end
@@ -426,6 +453,28 @@ local function AddStones()
     end
 end
 
+-- Arcane Blast's stacks (furiant on CurseForge, 30 Dec 2026): a debuff on
+-- you, which the game never lets an addon pick out by its ID, so counted
+-- from your casts instead (Buffs.lua F:StackCast). An entry of its own once
+-- you know any rank (build 70707's data: up to 4 stacks, 15 sec from the
+-- first cast). Only for the Buffs bar, as a stone is.
+S.STACK_CASTS = { [400574] = true, [1239696] = true, [1239697] = true, [1239699] = true, [1239700] = true }
+S.STACKS_NAME, S.STACKS_MAX, S.STACKS_LASTS = "Arcane Blast's stacks", 4, 15
+
+local function AddStacks()
+    if RETAIL then return end -- (Forever's Arcane Blast; retail's charges are a power)
+    for id in pairs(S.STACK_CASTS) do
+        if knownIDs[id] then
+            -- (Listed with Arcane Blast, in its spellbook line.)
+            local blast = byKey["Arcane Blast"]
+            Add({ key = S.STACKS_NAME, name = S.STACKS_NAME, kind = "enchant", stacks = true, line = blast and blast.line or "",
+                known = { 400573 }, byRank = {}, rank = 0, spellID = 400573,
+                icon = C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(400573) or 135735, rankText = "" })
+            return
+        end
+    end
+end
+
 -- Main hand enchant and Off hand enchant, for every class, first in the
 -- Weapon enchants section: each lit by whatever is on that hand for a time,
 -- an oil or a sharpening stone too, and showing which (Buffs.lua). Only for
@@ -459,7 +508,9 @@ local function ScanSpellbook()
                     local name = item and Text(item.name)
                     local spellID = item and (item.spellID or item.actionID)
                     if name and EITHER[name] then bookNames[name] = true end
-                    if name and spellID and not item.isPassive then
+                    -- (Retail: the dungeon teleports, Path of ..., left out:
+                    -- dozens of them, nothing to track. Squirt, 31 Dec 2026.)
+                    if name and spellID and not item.isPassive and not (RETAIL and name:find("^Path of ")) then
                         local sub = Text(item.subName) or ""
                         local rank = tonumber(sub:match("%d+")) or 0
                         local entry = byKey[name] or Add({ key = name, name = name, kind = "spell",
@@ -477,6 +528,7 @@ local function ScanSpellbook()
         end
     end
     AddStones()
+    AddStacks()
     AddHands()
     -- Totems and weapon enchants (a rogue's poisons and a warlock's stones
     -- too) are sections of their own on the lists, after your spellbook's
@@ -533,8 +585,74 @@ local function FollowNames()
     if moved and ns.RenameSaved then ns.RenameSaved() end
 end
 
+-- Retail (Squirt playing retail, 31 Dec 2026): Blizzard's own Cooldown
+-- Manager data for your spec. Each spell's other aura IDs (a buff kept under
+-- another ID than its spell), so the Buffs and Debuffs bars light for them,
+-- and the buffs and procs it tracks for your spec (Lava Surge), listed with
+-- the procs. On Forever, Ranks.lua does both, so this reads nothing there.
+local viewerSeen = {}
+local function ReadViewer()
+    wipe(viewerLinks)
+    wipe(viewerBuffs)
+    wipe(viewerSeen)
+    local api = C_CooldownViewer
+    if not (RETAIL and api and api.GetCooldownViewerCategorySet and api.GetCooldownViewerCooldownInfo) then return end
+    local kinds = Enum and Enum.CooldownViewerCategory or {}
+    -- Tracked buffs and bars, raid buffs (Blessing of the Bronze), the ones
+    -- for any spec, and your trinkets' (audit 31 Dec 2026: all nine sets).
+    local buffKinds = { [kinds.TrackedBuff or 2] = true, [kinds.TrackedBar or 3] = true, [kinds.GroupBuff or 4] = true,
+        [kinds.SpecAgnosticTracked or 6] = true, [kinds.EquipSlotTracked or 8] = true }
+    for category = 0, 8 do
+        local ok, ids = pcall(api.GetCooldownViewerCategorySet, category, false)
+        for _, cooldownID in ipairs(ok and type(ids) == "table" and ids or {}) do
+            local fine, info = pcall(api.GetCooldownViewerCooldownInfo, cooldownID)
+            local spell = fine and type(info) == "table" and info.spellID
+            if Open(spell) and type(spell) == "number" then
+                local links = viewerLinks[spell] or {}
+                for _, linked in ipairs(info.linkedSpellIDs or {}) do
+                    if Open(linked) and type(linked) == "number" then links[#links + 1] = linked end
+                end
+                viewerLinks[spell] = links
+                -- And by the spell it's turned into, which your icon may show.
+                local over = info.overrideSpellID
+                if Open(over) and type(over) == "number" and over ~= spell then viewerLinks[over] = links end
+                if buffKinds[category] and not viewerSeen[spell] then
+                    viewerSeen[spell] = true
+                    viewerBuffs[#viewerBuffs + 1] = spell
+                end
+            end
+        end
+    end
+end
+
 local function ScanProcs()
     local _, class = UnitClass("player")
+    -- Retail: the buffs and procs Blizzard's Cooldown Manager tracks for
+    -- your spec, unless the spellbook has them already.
+    -- One your spellbook has by that name already (Dancing Rune Weapon,
+    -- Voidform, Spell Reflection: their buff under another ID) takes the
+    -- tracked buff's IDs, so its Buffs bar spot lights (talent audit, 31 Dec).
+    for _, id in ipairs(viewerBuffs) do
+        local name = C_Spell.GetSpellName and Text(C_Spell.GetSpellName(id))
+        local ids = { id }
+        for _, linked in ipairs(viewerLinks[id] or {}) do ids[#ids + 1] = linked end
+        local have = name and byKey[name]
+        if have and have.ids then
+            local seen = {}
+            for _, old in ipairs(have.ids) do seen[old] = true end
+            for _, new in ipairs(ids) do
+                if not seen[new] then
+                    seen[new] = true
+                    have.ids[#have.ids + 1] = new
+                end
+            end
+        elseif name and not have then
+            Add({ key = name, name = name, kind = "proc", line = S.LINES.procs, ids = ids, spellID = id,
+                icon = C_Spell.GetSpellTexture(id), rankText = "" })
+        end
+    end
+    -- (Retail: Forever's lists step aside, their IDs aren't retail's.)
+    if RETAIL then return end
     for _, id in ipairs(PROCS[class] or {}) do
         local name = C_Spell.GetSpellName and Text(C_Spell.GetSpellName(id))
         if name and not byKey[name] then
@@ -670,6 +788,7 @@ end
 -- shared with a hunter, say) isn't offered it and passes over it on a bar,
 -- where it stays for the characters that use it. Unknown: it does.
 function S:UsesAmmo()
+    if RETAIL then return false end -- (retail has no ammo)
     local _, class = UnitClass("player")
     if not (Open(class) and type(class) == "string") then return true end
     return AMMO_CLASSES[class] == true
@@ -690,6 +809,7 @@ end
 -- shared profile passes over them on a bar, where they stay for the
 -- warlock. Unknown: it does.
 function S:UsesShards()
+    if RETAIL then return false end -- (retail's shards are a power, not an item)
     local _, class = UnitClass("player")
     if not (Open(class) and type(class) == "string") then return true end
     return class == "WARLOCK"
@@ -934,7 +1054,9 @@ local function ScanItems()
     -- Healthstones and potions, one entry each whatever rank you carry.
     local _, class = UnitClass("player")
     for _, family in ipairs(FAMILIES) do
-        if not (family.mana and NO_MANA[class]) then AddFamily(family) end
+        -- (Retail: Healthstones only; Forever's potions are never carried there,
+        -- and retail's own are listed from your bags.)
+        if not (family.mana and NO_MANA[class]) and not (RETAIL and family.key ~= "family:healthstone") then AddFamily(family) end
     end
     if C_Container and C_Container.GetContainerNumSlots then
         for bag = 0, BAGS do
@@ -1072,7 +1194,8 @@ end
 -- spell, which has no cooldown).
 local function Tracked(name, added)
     local id = added[#added]
-    local ranks = ns.RANKS and ns.RANKS[name]
+    -- (Retail: the ID added as it is; Forever's ranks of the name aren't retail's.)
+    local ranks = not RETAIL and ns.RANKS and ns.RANKS[name] or nil
     -- A pet's ability no class list names (Devour Magic): the rank your pet
     -- knows, when that isn't the one added.
     local own = not ranks and PetOnly(name)
@@ -1161,6 +1284,7 @@ function S:Scan()
     wipe(byKey)
     wipe(knownIDs)
     wipe(bookNames)
+    ReadViewer()
     ScanSpellbook()
     FollowNames()
     ScanProcs()
@@ -1194,6 +1318,20 @@ function S:Fresh()
     return list
 end
 
+-- Retail: the buffs and procs Blizzard's Cooldown Manager tracks for your
+-- spec (ReadViewer), each as its IDs with its other aura IDs after, for Proc
+-- alerts and the Cooldown pulse. Empty on Forever.
+function S:ViewerProcs()
+    Ready()
+    local out = {}
+    for _, id in ipairs(viewerBuffs) do
+        local ids = { id }
+        for _, linked in ipairs(viewerLinks[id] or {}) do ids[#ids + 1] = linked end
+        out[#out + 1] = ids
+    end
+    return out
+end
+
 -- The list as last read, even if something has changed since. For the tests.
 function S:List()
     return list
@@ -1220,7 +1358,8 @@ end
 -- in Cat Form, Ambush in Stealth): a list is for a form, stealthed or not.
 function S:FormCasts(key, form)
     local spells, rules, lists = ns.FORM_SPELLS, ns.FORM_RULES, ns.FORM_LISTS
-    if not (spells and rules and lists and type(key) == "string") then return true end
+    -- (Retail: Forever's form rules don't fit, so every spell goes along. Audit 31 Dec 2026.)
+    if RETAIL or not (spells and rules and lists and type(key) == "string") then return true end
     local entry = self:Find(key) -- an item's has no spell
     local _, pinned = Pinned(key)
     local ids = entry and entry.spellID and { entry.spellID } or pinned and { pinned } or ns.RANKS and ns.RANKS[Base(key)] or {}
@@ -1261,7 +1400,8 @@ end
 -- none of yours); false while the game won't say your class, or when no
 -- class is named.
 function S:AnotherClass(key)
-    if type(key) ~= "string" then return false end
+    -- (Retail: Forever's class lists don't fit there; audit 31 Dec 2026.)
+    if type(key) ~= "string" or RETAIL then return false end
     local name = Base(key)
     local classes = (ByName(ns.SPELL_CLASSES, name) or "") .. " " .. (ProcClasses()[name] or "")
     if not classes:find("%a") then return false end
@@ -1301,8 +1441,12 @@ local asked = {}
 -- Nil while no one can say.
 local function IsPassive(id)
     if type(id) ~= "number" then return nil end
-    Gather()
-    if coveredIDs[id] then return passiveIDs[id] == true end
+    -- (Retail: the game's own answer; Forever's data covers other spells under
+    -- some of the same IDs.)
+    if not RETAIL then
+        Gather()
+        if coveredIDs[id] then return passiveIDs[id] == true end
+    end
     if asked[id] ~= nil then return asked[id] end
     local api = C_Spell and C_Spell.IsSpellPassive
     if not api then return nil end
@@ -1394,7 +1538,7 @@ end
 -- data marks it a debuff), but the spell itself goes on a cooldown bar by its
 -- name: so by the stacks' ID on any bar, by name only on the aura bars.
 local STACKS_ID, STACKS_SPELL = 400573, "arcane blast"
-local STACKS_NOTE = "Arcane Blast's stacks can't be added. Tick \"Show your debuffs on you\" on Buffs or Debuffs."
+local STACKS_NOTE = "For Arcane Blast's stacks, tick \"Arcane Blast's stacks\" in the Buffs bar's list."
 
 -- Why typed text (a name or spell ID) or a bar entry's key can't go on a bar
 -- (bar: its key) because it's one of those debuffs, pointing to the tick that
@@ -1404,7 +1548,7 @@ function S:SelfDebuffNote(text, bar)
     if type(text) ~= "string" then return nil end
     local trimmed = Base(text:match("^%s*(.-)%s*$"))
     local id, lower = tonumber(trimmed), trimmed:lower()
-    if id == STACKS_ID or (bar and ns.AURA_BARS[bar] and lower == STACKS_SPELL) then return STACKS_NOTE end
+    if not RETAIL and (id == STACKS_ID or (bar and ns.AURA_BARS[bar] and lower == STACKS_SPELL)) then return STACKS_NOTE end
     for spellID, name in pairs(SELF_DEBUFFS) do
         if spellID == id or name:lower() == lower then return SelfNote(name) end
     end
@@ -1549,7 +1693,11 @@ function S:ForMe(key, bar, remember, ruled)
     -- the profile for the spec that has it (terninn, 18 Dec 2026: Preparation
     -- stayed on the bar after a dual spec swap). About to be added, it goes
     -- on, and shows once you take it.
-    if not remember and talents and talents[Base(key)] == false and not (ns.AURA_BARS and bar and ns.AURA_BARS[bar]) then
+    -- (Retail: a spell in your spellbook stays. The talent read there takes in
+    -- other specs' and hero trees' nodes, so a name you have from elsewhere,
+    -- a Mistweaver's Detox, read as untaken. Talent audit, 31 Dec 2026.)
+    if not remember and talents and talents[Base(key)] == false and not (ns.AURA_BARS and bar and ns.AURA_BARS[bar])
+        and not (RETAIL and byKey[key] and not byKey[key].added) then
         return false
     end
     local entry = byKey[key]
@@ -1566,9 +1714,11 @@ function S:ForMe(key, bar, remember, ruled)
         return false
     end
     local added = entry ~= nil or remember ~= nil
-    local classes = ByName(ns.SPELL_CLASSES, name)
-    local procs = ProcClasses()[name]
-    local races = ByName(ns.SPELL_RACES, name)
+    -- Retail (audit 31 Dec 2026): Forever's class and race lists don't fit
+    -- (DK's Death Coil is a warlock's there), so none judge it.
+    local classes = not RETAIL and ByName(ns.SPELL_CLASSES, name) or nil
+    local procs = not RETAIL and ProcClasses()[name] or nil
+    local races = not RETAIL and ByName(ns.SPELL_RACES, name) or nil
     local racial = races and not classes and not procs
     if added and (ns.BAR_KIND and ns.BAR_KIND[bar] or bar) == "buff" and not racial then return true end
     if classes or procs then
@@ -1799,11 +1949,16 @@ function S:Suggest(text, limit, bar)
     for _, entry in ipairs(list) do
         if not (aura and S:IsItem(entry)) then Consider(entry.name, entry.icon, entry.spellID, true) end
     end
-    for name, ids in pairs(ns.RANKS or {}) do Consider(name, nil, ids[#ids], false, IconID(ids)) end
+    -- (Retail: only your own lists and pets. Forever's names below would
+    -- offer Forever's spells and buffs. Audit 31 Dec 2026.)
+    if not RETAIL then
+        for name, ids in pairs(ns.RANKS or {}) do Consider(name, nil, ids[#ids], false, IconID(ids)) end
+    end
     -- Your pets' abilities no class list names (a felhunter's Devour Magic).
     for name, ids in pairs(MyPets()) do
         if PetOnly(name) then Consider(name, nil, ids[#ids], false) end
     end
+    if not RETAIL then
     -- The scrolls' imbues (Imbue Flame), for the Buffs bar (B:WouldShow).
     for name, id in pairs(ns.IMBUE_SPELLS or {}) do Consider(name, nil, id, false) end
     -- Food buffs no one learns (Well Fed), for the Buffs bar too.
@@ -1830,6 +1985,7 @@ function S:Suggest(text, limit, bar)
             end
         end
     end
+    end -- (not RETAIL)
     table.sort(found, function(a, b)
         if a.tier ~= b.tier then return a.tier < b.tier end
         return a.name < b.name
@@ -1881,6 +2037,14 @@ function S:Resolve(text, bar)
     -- every name it offers again on every keystroke (BarPage.lua) and no name
     -- here is in any of those lists: the game data leaves out every name they
     -- hold (Tools/GenerateRanks.mjs), so none of them would answer first.
+    -- Retail (audit 31 Dec 2026): the game's own answer next. Forever's
+    -- names below would lead to Forever's IDs (Healing Wave, Death Coil).
+    if RETAIL then
+        local info = C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(text)
+        local name = info and Text(info.name)
+        if name and type(info.spellID) == "number" and Open(info.spellID) then return name, { info.spellID } end
+        if itemKey then return itemKey, nil, PetJoin(byKey[itemKey], bar) end
+    end
     local buff = ItemBuffs()[lower]
     if buff then return buff, { ns.ITEM_BUFFS[buff] } end
     if itemKey then return itemKey, nil, PetJoin(byKey[itemKey], bar) end

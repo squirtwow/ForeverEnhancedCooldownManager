@@ -992,6 +992,12 @@ for name, imbue in pairs(IMBUES) do
     ns.IMBUE_SPELLS[name] = imbue[1]
     ENCHANTS[name] = { imbue[2] }
 end
+-- Retail (audit 31 Dec 2026): a rogue's poisons are buffs on you there, not
+-- weapon enchants, so they go as any buff; and a shaman's weapons put on
+-- retail's own enchants (Windfury 5401, Flametongue 5400, Earthliving 6498).
+if ns.RETAIL then
+    ENCHANTS = { ["Windfury Weapon"] = { 5401 }, ["Flametongue Weapon"] = { 5400 }, ["Earthliving Weapon"] = { 6498 } }
+end
 -- (The spell lists give these a section of their own: Spells.lua.)
 ns.WEAPON_ENCHANTS = ENCHANTS
 -- Your class's own enchants (a warlock's stones, a rogue's poisons, a
@@ -1270,7 +1276,47 @@ end
 -- hands alone (ids.handsOnly) with no weapon in any of them, so nothing's
 -- missing. ids.skip: a hand entry ticked Others only, which an enchant with
 -- an entry of its own on the bar, or one of your class's own, doesn't light.
+-- Arcane Blast's stacks, counted from your casts (Spells.lua S.STACK_CASTS):
+-- the game never lets an addon pick a debuff on you out by its ID, so its
+-- own aura can't be watched. Up to S.STACKS_MAX, for S.STACKS_LASTS seconds
+-- from the first cast; a cast after they've run out starts again at one.
+local stacks = { count = 0, ends = nil }
+
+-- Your cast heard (Bars.lua): true when it was an Arcane Blast. Its spell
+-- ID may be secret, which is never one.
+function F:StackCast(id)
+    local casts = ns.Spells and ns.Spells.STACK_CASTS
+    if not (casts and Open(id) and type(id) == "number" and casts[id]) then return false end
+    local now = GetTime()
+    if stacks.ends and stacks.ends > now then
+        stacks.count = math.min(stacks.count + 1, ns.Spells.STACKS_MAX)
+    else
+        stacks.count, stacks.ends = 1, now + ns.Spells.STACKS_LASTS
+    end
+    return true
+end
+
+-- Whether a bar has a spot for them.
+function F:HasStacks(bar)
+    for _, ids in pairs(bar and bar.imbues or {}) do
+        if ids.stacks then return true end
+    end
+    return false
+end
+
+-- How many now (0 once they've run out).
+local function Stacks()
+    if stacks.ends and stacks.ends > GetTime() then return stacks.count end
+    stacks.count, stacks.ends = 0, nil
+    return 0
+end
+
 local function EnchantOn(ids)
+    -- (Arcane Blast's stacks: lit while there are any, with their time.)
+    if ids.stacks then
+        local on = Stacks() > 0
+        return on, on and stacks.ends or nil, on and ns.Spells.STACKS_LASTS or nil, nil, nil, false
+    end
     local now, on, ends, total, id, at = GetTime(), false, nil, nil, nil, nil
     local bare, skip = ids.handsOnly == true, ids.skip
     for slot in pairs(HANDS) do
@@ -1334,6 +1380,7 @@ end
 -- Seconds until an enchant on a hand runs out, or nil with none running.
 function F:NextEnchantEnd()
     local now, soonest = GetTime(), nil
+    if stacks.ends and stacks.ends > now then soonest = stacks.ends end
     for slot in pairs(HANDS) do
         for _, hand in ipairs(hands[slot] or {}) do
             if hand.ends and hand.ends > now and (not soonest or hand.ends < soonest) then soonest = hand.ends end
@@ -1391,6 +1438,8 @@ function F:PaintEnchants(bar)
             else
                 parts.cooldown:Clear()
             end
+            -- Arcane Blast's stacks: how many, in the corner.
+            parts.count:SetText(ids.stacks and on and tostring(stacks.count) or "")
         elseif holder.enchantLit ~= nil then
             holder.enchantLit = nil
             holder.icon:SetDesaturated(not self:InColour(bar.data))
@@ -1398,6 +1447,7 @@ function F:PaintEnchants(bar)
             if holder.glowHost then holder.glowHost:SetAlpha(1) end
             if holder.enchant then
                 holder.enchant.cooldown:Clear()
+                holder.enchant.count:SetText("")
                 Style:WarnText(holder.enchant.cooldown, nil)
             end
         end
@@ -1525,6 +1575,7 @@ function F:UpdateTarget(bar)
     bar.enemy = hostile and true or false
     for _, holder in ipairs(bar.holders) do
         holder.icon:SetAlpha(bar.enemy and .45 or 0)
+        if holder.spotTimer then holder.spotTimer:SetAlpha(bar.enemy and 1 or 0) end -- (Show cooldowns while missing)
         if holder.spotKey then holder.spotKey:SetAlpha(bar.enemy and 1 or 0) end -- (its key, F:Keys)
         Style:Away(holder.shape, not bar.enemy) -- (Blizzard's frame round it goes too)
     end
@@ -1947,6 +1998,60 @@ end
 
 
 
+-- Show cooldowns while missing (a player's idea, 31 Dec 2026: one rotation
+-- bar for a bear, Primal Bite between Faerie Fire and Lacerate): on a Debuffs
+-- bar with missing debuffs greyed, each greyed spot shows its spell's
+-- cooldown. While the debuff is up the game's icon covers the spot and
+-- shows its time instead; a spell with no debuff is always missing, so its
+-- spot shows only its cooldown. The game's answer goes to the sweep as it
+-- is (secret in a fight, never read here). Made the first time it's wanted.
+local cooldownSpots = {} -- (the spots showing one, asked again as cooldowns change)
+
+local function SpotCooldown(holder)
+    local timer, id = holder.spotTimer, holder.spotID
+    if not (timer and id) then return end
+    local duration = C_Spell.GetSpellCooldownDuration and C_Spell.GetSpellCooldownDuration(id, true)
+    if duration then timer:SetCooldownFromDurationObject(duration) else timer:Clear() end
+end
+
+local function MissingCooldown(holder, ids, showTimer, face, look)
+    local id = KnownID(ids)
+    local timer = holder.spotTimer
+    if not id then
+        holder.spotID, cooldownSpots[holder] = nil, nil
+        if timer then timer:Clear() end
+        return
+    end
+    if not timer then
+        timer = CreateFrame("Cooldown", nil, holder, "CooldownFrameTemplate")
+        timer:SetAllPoints(holder.icon)
+        timer:SetDrawBling(false)
+        holder.spotTimer = timer
+        if not cooldownSpots.listener then
+            local listener = CreateFrame("Frame")
+            listener:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+            listener:SetScript("OnEvent", function()
+                for spot in pairs(cooldownSpots) do
+                    if spot ~= listener then SpotCooldown(spot) end
+                end
+            end)
+            cooldownSpots.listener = listener
+        end
+    end
+    Style:CooldownLook(timer)
+    timer:SetHideCountdownNumbers(not showTimer)
+    timer:SetCountdownFont(Style:Countdown(face, look))
+    -- Its numbers in the colour picked beside the tick (default: the
+    -- countdown colour, as the font above already has it).
+    local key = ns.ColourKey("missingCooldownColour")
+    local colour = key ~= "default" and (ns.HexColour(key) or ns.COUNT_COLOURS[key]) or nil
+    local get = timer.GetCountdownFontString
+    local numbers = type(get) == "function" and get(timer) or nil
+    if numbers and colour then numbers:SetTextColor(colour[1], colour[2], colour[3]) end
+    holder.spotID, cooldownSpots[holder] = id, true
+    SpotCooldown(holder)
+end
+
 -- Places the holders for the bar's entries and works out each one's spell
 -- IDs; joined entries count as one, with every linked spell's IDs.
 function F:Layout(bar, data)
@@ -2017,6 +2122,8 @@ function F:Layout(bar, data)
                     enchants.hands = enchants.hands or {}
                     enchants.hands[found.hand] = true
                     if others[name] then enchants.skip = namedOnBar end
+                elseif found.stacks and weapons then
+                    enchants.stacks = true -- (Arcane Blast's stacks: counted, F:StackCast)
                 elseif list then
                     named = true
                     for _, id in ipairs(list) do enchants[id], namedOnBar[id] = true, true end
@@ -2070,6 +2177,8 @@ function F:Layout(bar, data)
             -- (A packed bar offers no names: its icons have no spot for one.)
             holder.label:SetShown(data.showNames and not packed)
             MissingGlow(holder, glow, own, ownHigh, readyIDs)
+            MissingCooldown(holder, data.missingCooldown and data.showMissing and not packed and entry.ids or nil, data.showTimer,
+                math.min(own, ownHigh), look)
             bar.slotIDs[count] = ids
             bar.names[count] = table.concat(group, "+")
             bar.tickPaces[count], bar.tickShows[count] = pace, shows
@@ -2108,6 +2217,7 @@ function F:Layout(bar, data)
     for i = count + 1, ns.BUFF_SLOTS do
         bar.holders[i]:Hide()
         MissingGlow(bar.holders[i], false)
+        MissingCooldown(bar.holders[i], nil)
         bar.slotIDs[i], bar.names[i], bar.tickPaces[i], bar.tickShows[i], bar.only[i] = nil, nil, nil, nil, nil
         if bar.every then bar.every[i] = nil end
         bar.looks[i], bar.holders[i].look, bar.warns[i], bar.holders[i].ownSize = nil, nil, nil, nil

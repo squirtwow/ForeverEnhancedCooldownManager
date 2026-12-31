@@ -4261,7 +4261,7 @@ local function BuildWindow()
     -- top of this file): both were held back from the 28 Nov 2026 release and
     -- are back on, the fill seen in game and the DoTs list's row fixed.
     local fillPage = ns.FILL_PAGE_READY == true and ns.BuildFillPage ~= nil and ns.Fill ~= nil
-    local dotsPage = ns.DOTS_PAGE_READY == true and ns.BuildDotsPage ~= nil and ns.Dots ~= nil
+    local dotsPage = ns.DOTS_PAGE_READY == true and ns.BuildDotsPage ~= nil and ns.Dots ~= nil and not ns.RETAIL
     -- Announce (22 Dec 2026), last: a new file, so after a full restart.
     local announcePage = ns.BuildAnnouncePage ~= nil
     -- Proc alerts (23 Dec 2026), after it: a new file too.
@@ -4401,6 +4401,12 @@ local function BuildWindow()
                     preview:SetShown(spells[i] ~= nil)
                 end
             end
+        end
+        -- A page this game doesn't have (DoTs, picked on Forever, opened on
+        -- retail): the Look page instead. Audit 31 Dec 2026.
+        if not barPage and not self.pages[selected] then
+            selected = self.pages.look and "look" or next(self.pages)
+            self.selected = selected
         end
         for key, page in pairs(self.pages) do
             page:SetShown(key == (barPage and "bar" or selected))

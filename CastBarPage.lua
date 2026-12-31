@@ -435,7 +435,8 @@ function ns.BuildCastBarPage(window, page, width)
     end
 
     function page:Refresh()
-        local casts, swinging = ns.Get("castBar"), ns.Get("swingTimer")
+        -- (Retail: no swing timer, so its ticks are gone. Audit 31 Dec 2026.)
+        local casts, swinging = ns.Get("castBar"), ns.Get("swingTimer") and not ns.RETAIL
         self.off:Update(casts or swinging)
         local over = ns.Get("castAbove") and true or false
         local where = over and "above" or "under"
@@ -462,6 +463,7 @@ function ns.BuildCastBarPage(window, page, width)
             or ("It sits " .. (over and "above" or "under") .. " your resource display and keeps its room between casts."))
         shown:SetChecked(casts)
         swings:SetChecked(swinging)
+        swings:SetShown(not ns.RETAIL)
         always:SetChecked(ns.Get("swingAlways"))
         always:SetShown(swinging and true or false)
         together:SetChecked(ns.Get("swingBoth"))

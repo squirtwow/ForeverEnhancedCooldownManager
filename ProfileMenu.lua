@@ -203,7 +203,18 @@ function ns.BuildProfileMenu(window, header, anchor)
     window.profileOptions = options
 
     -- Other settings per profile: its own row under Bar options per profile.
+    -- Unticking asks first (Squirt, 31 Dec 2026): the other profiles' own
+    -- settings go, and the ones on screen become everyone's.
     local other = T:Check(panel, "Other settings per profile", function(self)
+        if not self:GetChecked() and ns.OtherPerProfile() then
+            self:SetChecked(true)
+            window:Ask("Turn off Other settings per profile?", "This profile's settings become every character's,"
+                .. " and the other profiles' own settings are lost.", "Turn off", function()
+                window:Say(ns.SetOtherPerProfile(false))
+                window:Refresh()
+            end)
+            return
+        end
         window:Say(ns.SetOtherPerProfile(self:GetChecked()))
         self:SetChecked(ns.OtherPerProfile())
         window:Refresh()

@@ -463,6 +463,9 @@ local CHANNEL_TICKS = {
     [1510] = 6, [14294] = 6, [14295] = 6, -- Volley
     [1316697] = 6, -- Wrack
 }
+-- (Retail: none yet. These are Forever's counts by Forever's IDs; some IDs are
+-- retail's too with other counts. Audit 31 Dec 2026.)
+if ns.RETAIL then CHANNEL_TICKS = {} end
 local MARK_COLOURS = { white = { 1, 1, 1, .8 }, black = { 0, 0, 0, .85 } }
 local NOTCH = .35 -- each notch's share of the bar's height
 local NONE = {}
@@ -1325,7 +1328,8 @@ end
 -- bar is off), restyled, and the rows moved to make room or close up.
 function C:Apply()
     if not row then return end
-    local casts, swings = ns.Get("castBar") == true, ns.Get("swingTimer") == true
+    -- (Retail has no swing event, so no swing timer there: audit 31 Dec 2026.)
+    local casts, swings = ns.Get("castBar") == true, ns.Get("swingTimer") == true and not ns.RETAIL
     row:SetShown(casts or swings)
     if not casts then DropCast() end
     if not swings then DropSwing() end
@@ -1385,8 +1389,19 @@ function C:Start()
     -- Auto-attack and Auto Shot switching off.
     pcall(events.RegisterEvent, events, "PLAYER_LEAVE_COMBAT")
     pcall(events.RegisterEvent, events, "STOP_AUTOREPEAT_SPELL")
+    -- Retail's empowered casts (an Evoker's Fire Breath, held in stages):
+    -- Blizzard's own bar draws those, shown for them, ours back after.
+    pcall(events.RegisterUnitEvent, events, "UNIT_SPELLCAST_EMPOWER_START", "player")
+    pcall(events.RegisterUnitEvent, events, "UNIT_SPELLCAST_EMPOWER_STOP", "player")
     events:SetScript("OnEvent", function(_, event, ...)
-        if event == "PLAYER_SWING" then
+        if event == "UNIT_SPELLCAST_EMPOWER_START" then
+            if ns.Get("castBar") == true then
+                DropCast()
+                Native(true)
+            end
+        elseif event == "UNIT_SPELLCAST_EMPOWER_STOP" then
+            if ns.Get("castBar") == true then Native(false) end
+        elseif event == "PLAYER_SWING" then
             C:Swing(...)
         elseif event == "PLAYER_LEAVE_COMBAT" or event == "STOP_AUTOREPEAT_SPELL" then
             C:SwingStopped(event == "STOP_AUTOREPEAT_SPELL")

@@ -3132,7 +3132,7 @@ end
     -- (The next update's steps, 3 Dec 2026: Hide when on every bar's page,
     -- My layouts, Window size, Bar options per profile, Vertical power bar.)
     local SPELL = BAR .. ", HEALTHSTONES AND POTIONS, DIM WHEN READY, DIM ON COOLDOWN, SWAP YOUR ICONS, AN ICON'S OWN SETTINGS, EXTRA BARS,"
-        .. " HIDE WHEN, MORE HIDE WHEN, IGNORE RANGE, TALENT, GLOW WHEN READY | 13" -- (1.14.1: Ignore range and Talent; then Glow when ready, 23 Dec 2026)
+        .. " HIDE WHEN, MORE HIDE WHEN, IGNORE RANGE, TALENT, GLOW WHEN READY, OVER OR UNDER, GREY AT A STACK COUNT | 15" -- (1.14.1: Ignore range and Talent; then Glow when ready, 23 Dec 2026; Over or under and Grey at a stack count, the next update's, 31 Dec 2026)
     local expected = {
         cd = SPELL .. " | cd true",
         util = SPELL .. " | util true",
@@ -3140,7 +3140,7 @@ end
             .. " SHOW EACH PROC, TALENT, HIDE IN BGS, KEYBINDS ON BUFFS, MISSING ONES GREYED, ONLY MISSING ONES, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU"
             .. " | 16 | buff true", -- (Hide in BGs, 24 Dec 2026; Keybinds on buffs, the next update's, 26 Dec 2026)
         debuff = BAR .. ", COUNT TICKS, AN ICON'S OWN SETTINGS, EXTRA BARS, HIDE WHEN, MORE HIDE WHEN, TALENT, WATCH YOUR FOCUS,"
-            .. " MISSING ONES GREYED, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 12 | debuff true", -- (Watch, the next update's, 25 Dec 2026)
+            .. " COOLDOWNS WHILE MISSING, MISSING ONES GREYED, JOIN TWO INTO ONE, YOUR DEBUFFS ON YOU | 13 | debuff true", -- (Watch, the next update's, 25 Dec 2026; Cooldowns while missing, 31 Dec 2026)
         look = "THE LOOK, KEYBINDS ON ICONS, FONT AND BAR TEXTURE, READY GLOW, COLOUR SWATCH, ICON DETAILS, BLOCK DESIGN,"
             .. " COLOUR FADE, VERTICAL POWER BAR, HIGHLIGHT POWER, COUNTDOWN COLOURS | 11 | look true",
         layout = "LAYOUTS, LIVE PREVIEW, ALL BARS, GROW ARROWS, MY LAYOUTS | 5 | layout true",
@@ -3342,8 +3342,8 @@ end)()
     w:Select("debuff")
     help:Click()
     -- Past Add spells, This bar's options, 1.8.1's Count ticks, 1.10.0's two, 1.11.0's Hide when, More Hide when, 1.14.1's Talent
-    -- and the next update's Watch your focus.
-    for _ = 1, 9 do box.next:Click() end
+    -- and the next update's Watch your focus and Cooldowns while missing.
+    for _ = 1, 10 do box.next:Click() end
     Equal(S[box.text].text, "Ticked, each debuff keeps its spot, greyed while it's missing from your target."
         .. " Unticked, only the ones up show, in one row.", "the Debuffs bar's: from your target")
     -- Its own Your debuffs on you, at the end of the bar.

@@ -153,6 +153,8 @@ Add(AURA, "Show missing icons greyed", "missing absent reminder not up @grey",
     { label = { "Show missing buffs greyed", "Show missing debuffs greyed", "Show missing icons greyed" } })
 Add({ "debuff" }, "Keep them greyed with no target", "no target targetless keep @grey missing",
     { needs = { "Show missing debuffs greyed", "Show missing icons greyed" } })
+Add({ "debuff" }, "Show cooldowns while missing", "cooldown cooldowns missing greyed rotation spell no debuff primal bite",
+    { needs = { "Show missing debuffs greyed", "Show missing icons greyed" } })
 Add({ "buff" }, "Only show missing", "missing only reminder absent not up @hide")
 Add({ "buff" }, "Hide with my pet", "pet pets demon minion summon summoned @hide", { label = "Hide w/ pet" })
 Add({ "buff" }, "Only in instances", "instance instances dungeon dungeons raid raids battleground battlegrounds bg pvp inside @hide")
@@ -209,8 +211,9 @@ Add(COOL, "Ignore range", "range out of range red tint far melee distance ignore
 Add({ "cd", "util", "debuff" }, "Glow when ready", "glow ready off cooldown available usable devouring plague missing resist", Spell())
 Add(COOL, "Whole bar","range out of range red tint far melee distance ignore whole bar every icon", Spell())
 Add(COOL, "Combo points", "combo points point cp finisher builder light lit up rogue druid eviscerate rip minimum or less more fewer", Spell())
-Add(COOL, "Health under", "health hp percent execute low target light lit up below under", Spell())
-Add(COOL, "Mana under", "mana percent low evocation light lit up below under", Spell())
+Add(COOL, "Health", "health hp percent execute low target light lit up below under over above high", Spell())
+Add(COOL, "Mana", "mana percent low evocation light lit up below under over above high", Spell())
+Add(COOL, "Stacks", "stacks stack count sunder armor lacerate debuff enough grey light lit up", Spell())
 Add(COOL, "Target missing this buff", "buff buffing missing target friendly blessing fortitude intellect mark light lit up", Spell())
 Add(COOL, "Not if PvP flagged", "pvp flag flagged buff target", Spell())
 Add(COOL, "Only for", "class classes buff blessing target paladin", Spell())
@@ -530,6 +533,7 @@ Add("procs", "Play a sound", "sound chime proc alert", { label = "Play a sound" 
 Add("procs", "Size", "size big small bigger smaller proc alert", { label = "Size" })
 Add("procs", "Glow", "glow proc edge gold off less none proc alert", { label = "Glow" })
 Add("procs", "Place and size each icon", "each own size place spot spread apart separate bigger smaller different scroll resize drag proc alert", { label = "Place and size each icon" })
+Add("procs", "Each character its own", "character characters alt alts own per profile separate proc alert", { label = "Each character its own" })
 Add("procs", "Move the alerts", "move drag place where position proc alert", { label = "Show proc alerts" })
 -- Trigger glows (29 Dec 2026), in their own column at the top.
 Add("procs", "Interrupt glow", "interrupt kick pummel shield bash earth shock counterspell spell lock silence feral charge glow trigger cast casting", { label = "Interrupt" })

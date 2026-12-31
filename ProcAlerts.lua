@@ -75,6 +75,17 @@ P.DEBUFFS = {
 function P:List()
     local class = self:Class() or ""
     local list = self.LISTS[class] or {}
+    -- Retail (audit 31 Dec 2026): your spec's buffs and procs as Blizzard's
+    -- Cooldown Manager tracks them, every class, instead of Forever's list
+    -- (its IDs aren't retail's, and its reactive abilities would light
+    -- whenever you can pay for them there).
+    if ns.RETAIL and ns.Spells and ns.Spells.ViewerProcs then
+        list = {}
+        for _, ids in ipairs(ns.Spells:ViewerProcs()) do
+            local name = C_Spell.GetSpellName and C_Spell.GetSpellName(ids[1])
+            if type(name) == "string" and name ~= "" then list[#list + 1] = { name = name, ids = ids } end
+        end
+    end
     if not self.PURGE_ART[class] then return list end
     local all = {}
     for i, proc in ipairs(list) do all[i] = proc end

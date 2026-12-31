@@ -1942,7 +1942,8 @@ for _, key in ipairs({ "procAlerts", "procAlertSize", "procAlertEach", "procAler
 end
 -- So do Trigger glows (TriggerGlows.lua, 29 Dec 2026), colours included.
 for _, key in ipairs({ "triggerInterrupt", "triggerBreak", "triggerActionBars", "triggerInterruptColour", "triggerInterruptColourCustom",
-    "triggerBreakColour", "triggerBreakColourCustom", "triggerDispel", "triggerDispelColour", "triggerDispelColourCustom" }) do
+    "triggerBreakColour", "triggerBreakColourCustom", "triggerDispel", "triggerDispelColour", "triggerDispelColourCustom",
+    "missingCooldownColour", "missingCooldownColourCustom" }) do -- (and Show cooldowns while missing's colour, 31 Dec 2026)
     H.NOT_SHARED[#H.NOT_SHARED + 1] = key
 end
 -- So does the Shield arc (ShieldArc.lua, 28 Dec 2026).
@@ -1989,7 +1990,7 @@ do
     Equal(table.concat(fields, ","), "size,heightPct,spacing,perRow,whenReady,onCooldown,dimUnusable,dimOpacity,outOfCombat,showMissing,"
         .. "onlyMissing,greyedNoTarget,showNames,showTimer,showAuras,showGCD,selfDebuffs,grow,wrap,point,x,y,tickAt,tickSize,tickColour,"
         .. "tickFrom,tickEdge,tickCustom,glowProcs,onlyShort,keepColour,hidePet,hideOutside,missingColour,debuffKeys,anyCaster,watch,closeGaps,"
-        .. "hideMounted,hideTaxi,hideResting,hideForm,hideForms,hideNoTarget,hideNoEnemy,hideRange,hideMatch,"
+        .. "hideMounted,hideTaxi,hideResting,hideForm,hideForms,hideNoTarget,hideNoEnemy,hideRange,hideMatch,hideSkyriding,onlySkyriding,missingCooldown,"
         .. "mouseover,followCursor,followX,followY,focusPlate,focusSide,focusX,focusY,combatMode,ignoreRange",
         "each bar setting shared has its own check, and only those; Swap with my form isn't one (it's the profile's)")
     -- Every bar setting a bar keeps is shared (ns.BarData), Glow for more

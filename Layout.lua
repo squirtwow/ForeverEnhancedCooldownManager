@@ -163,6 +163,11 @@ local function Bars(frame)
     list[#list + 1] = frame.PowerBar
     if not (ns.Resource and ns.Resource:ExtraHidden()) then list[#list + 1] = frame.AlternatePowerBar end
     list[#list + 1] = ns.Resource and ns.Resource:ComboRow()
+    -- Retail's class resources under the bars (runes, Holy Power, Soul
+    -- Shards, Chi, Arcane Charges, Essence) count too, so rows don't sit on
+    -- them. Forever's display has none. Audit 31 Dec 2026.
+    local class = ns.RETAIL and frame.ClassFrameContainer
+    if class and class:IsShown() and (class:GetAlpha() or 0) > 0 then list[#list + 1] = class end
     return list
 end
 

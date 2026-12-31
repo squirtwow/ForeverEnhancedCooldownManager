@@ -130,6 +130,30 @@ function ns.BuildProcAlertsPage(window, page, width)
     about:SetJustifyH("LEFT")
     about:SetText("A big icon near your character while a proc is up, with its time and a sound.")
 
+    -- Each character its own (armrule, CurseForge, 31 Dec 2026): on the
+    -- title's row, clear of the line under it. Off unless ticked (Core.lua
+    -- ns.SetProcPerProfile).
+    -- Unticking asks first (Squirt, 31 Dec 2026): the other characters' own
+    -- proc alerts go, and this character's become everyone's.
+    local perChar = T:Check(page, "Each character its own", function(self)
+        if not self:GetChecked() and ns.ProcPerProfile() then
+            self:SetChecked(true)
+            window:Ask("Turn off Each character its own?", "This character's proc alerts become every character's,"
+                .. " and the other characters' own are lost.", "Turn off", function()
+                window:Say(ns.SetProcPerProfile(false))
+                page:Refresh()
+            end)
+            return
+        end
+        window:Say(ns.SetProcPerProfile(self:GetChecked()))
+        self:SetChecked(ns.ProcPerProfile())
+    end)
+    perChar:SetPoint("LEFT", title, "LEFT", 220, 0)
+    perChar:SetSize(18 + (perChar.text:GetStringWidth() or 0), 16)
+    window:Hint(perChar, "Each character keeps its own proc alerts: which are ticked, their size, sound, glow and spots."
+        .. " Characters sharing a profile share them.")
+    page.perChar = perChar
+
     local on = T:Check(page, "Show proc alerts", function(self)
         ns.Set("procAlerts", self:GetChecked())
         Apply()
@@ -393,6 +417,7 @@ function ns.BuildProcAlertsPage(window, page, width)
     function page:Refresh()
         local P = ns.ProcAlerts
         self.on:SetChecked(ns.Get("procAlerts") == true)
+        self.perChar:SetChecked(ns.ProcPerProfile())
         self.sound:SetChecked(ns.Get("procAlertSound") == true)
         self.size:Set(ns.Get("procAlertSize"))
         self.each:SetChecked(ns.Get("procAlertEach") == true)

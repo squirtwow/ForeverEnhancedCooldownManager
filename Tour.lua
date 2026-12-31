@@ -923,6 +923,70 @@ local NEWS = {
         side = "below",
         align = "end",
     },
+    {
+        -- (furiant on CurseForge, Squirt's yes 31 Dec 2026: Spells.lua AddStacks,
+        -- Buffs.lua F:StackCast.) A mage's only: one who knows Arcane Blast.
+        version = "1.14.8",
+        page = "cd",
+        bars = { buff = true },
+        when = function() return ns.Spells:Find(ns.Spells.STACKS_NAME) ~= nil end,
+        title = "Arcane Blast's stacks",
+        text = "Tick Arcane Blast's stacks in this list to see how many stacks you have and how long they last.",
+        target = function(w) return w.pages.bar.listPanel end,
+        side = "above",
+    },
+    {
+        -- (armrule on CurseForge, Squirt's yes 31 Dec 2026: Bars.lua LIGHT.Curve, BarPage.lua.)
+        version = "1.14.8",
+        page = "cd",
+        bars = SPELL_BARS,
+        title = "Over or under",
+        text = "Click an icon for its own settings: Health and Mana can now light it at a percent or over, as well as at it or under.",
+        target = function(w) return w.pages.bar.tray end,
+        side = "below",
+    },
+    {
+        -- (Retail only: Forever has no Skyriding, and its pop-up no such ticks.)
+        version = "1.14.8",
+        page = "cd",
+        when = function() return ns.Bars ~= nil and C_PlayerInfo ~= nil and type(C_PlayerInfo.GetGlidingInfo) == "function"
+            and ns.RETAIL == true end,
+        title = "Skyriding",
+        text = "Hide when can now hide a bar while you skyride. Tick Not Skyriding on a bar of your Skyriding abilities to see it only then.",
+        target = function(w) return w.pages.bar.hideWhen end,
+        side = "below",
+        align = "end",
+    },
+    {
+        -- (A player's idea, 31 Dec 2026: one rotation bar for a bear.)
+        version = "1.14.8",
+        page = "debuff",
+        bars = { debuff = true },
+        title = "Cooldowns while missing",
+        text = "Each greyed spot can show its spell's cooldown, so a spell with no debuff, like Primal Bite, fits on this bar too.",
+        target = function(w) return w.pages.bar.optionsArea.ticks.missingCooldown end,
+        side = "below",
+    },
+    {
+        -- (armrule's idea, CurseForge, 31 Dec 2026.)
+        version = "1.14.8",
+        page = "procs",
+        when = function(w) return w ~= nil and w.pages.procs ~= nil and w.pages.procs.perChar ~= nil end,
+        title = "Proc alerts per character",
+        text = "Tick Each character its own and every character keeps its own proc alerts, sizes and spots.",
+        target = function(w) return w.pages.procs.perChar end,
+        side = "below",
+    },
+    {
+        -- (armrule's idea, CurseForge, 31 Dec 2026.)
+        version = "1.14.8",
+        page = "cd",
+        bars = SPELL_BARS,
+        title = "Grey at a stack count",
+        text = "Click a spell's icon for Stacks: it greys once its debuff has that many, like Sunder Armor at 5. Needs Show buff and debuff time.",
+        target = function(w) return w.pages.bar.tray end,
+        side = "below",
+    },
 }
 
 -- Steps only a page's own walkthrough shows (the ? in the title bar), for

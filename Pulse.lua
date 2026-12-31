@@ -593,16 +593,18 @@ end
 local covered
 function P:BaseCooldown(spellID)
     if type(spellID) ~= "number" then return 0 end
-    local seconds = ns.COOLDOWNS and ns.COOLDOWNS[spellID]
+    -- (Retail: the game alone. Forever's data has other spells under some of
+    -- the same IDs. Audit 31 Dec 2026.)
+    local seconds = not ns.RETAIL and ns.COOLDOWNS and ns.COOLDOWNS[spellID]
     if seconds then return seconds end
-    if not covered then
+    if not covered and not ns.RETAIL then
         covered = {}
         for _, ids in pairs(ns.RANKS or {}) do
             for _, id in ipairs(ids) do covered[id] = true end
         end
     end
     local api = _G.GetSpellBaseCooldown
-    if covered[spellID] or not api then return 0 end
+    if (covered and covered[spellID]) or not api then return 0 end
     local ok, ms = pcall(api, spellID)
     if ok and Open(ms) and type(ms) == "number" and ms > 0 then return ms / 1000 end
     return 0
@@ -1016,7 +1018,11 @@ function P:Procs()
     local _, class = UnitClass("player")
     local found, picks = {}, ns.PulsePicks()
     if not (Open(class) and type(class) == "string") then return found end
-    for _, ids in ipairs(self.PROCS[class] or {}) do
+    -- Retail (audit 31 Dec 2026): your spec's buffs and procs as Blizzard's
+    -- Cooldown Manager tracks them, every class; Forever's IDs aren't retail's.
+    local lists = self.PROCS[class] or {}
+    if ns.RETAIL and ns.Spells and ns.Spells.ViewerProcs then lists = ns.Spells:ViewerProcs() end
+    for _, ids in ipairs(lists) do
         local name = C_Spell.GetSpellName and C_Spell.GetSpellName(ids[1])
         local icon = C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(ids[1])
         if Open(name) and type(name) == "string" and name ~= "" then

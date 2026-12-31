@@ -198,7 +198,14 @@ local function BuildColours(window, page, inner)
     colours:SetSize(inner, 60)
     page.colours = colours
     page.rows = {}
-    for i, power in ipairs(ns.FILL_POWERS) do
+    -- On retail a row only for the powers your class uses (Core.lua's
+    -- classes on each power); every row where the class can't be told.
+    local class = type(UnitClass) == "function" and select(2, UnitClass("player")) or nil
+    local shown = 0
+    for _, power in ipairs(ns.FILL_POWERS) do
+      if not (power.classes and class and not (" " .. power.classes .. " "):find(" " .. class .. " ", 1, true)) then
+        shown = shown + 1
+        local i = shown
         local x, y = ((i - 1) % 2) * COLUMN, math.floor((i - 1) / 2) * -28
         local label = T:Text(colours, "GameFontHighlight")
         label:SetPoint("TOPLEFT", x, y - 4)
@@ -226,8 +233,10 @@ local function BuildColours(window, page, inner)
         chosen:SetPoint("TOPLEFT", x + LABEL + SWATCH + 20, y - 4)
         chosen:SetWidth(COLOUR_NAME)
         page.rows[i] = { power = power, choice = choice, chosen = chosen }
+      end
     end
-    -- Under the four rows, at the right, clear of their names.
+    colours:SetHeight(math.max(60, math.ceil(shown / 2) * 28 + 4))
+    -- Under the rows, at the right, clear of their names.
     local reset = T:Button(page, "Game's colours", 130, 22)
     reset:SetPoint("TOPRIGHT", page.colours, "BOTTOMRIGHT", -16, -6)
     reset:SetScript("OnClick", function()
@@ -237,7 +246,7 @@ local function BuildColours(window, page, inner)
         Changed()
         window:Say("Every power fills in the game's own colour again.")
     end)
-    window:Hint(reset, "Puts all four colours back to the game's own.")
+    window:Hint(reset, "Puts every colour back to the game's own.")
     page.reset = reset
 end
 

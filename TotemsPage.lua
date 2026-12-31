@@ -268,6 +268,10 @@ function ns.BuildTotemsPage(window, page, width)
         for index, letter in ipairs(M:Order()) do
             if self.order[index] then self.order[index]:SetSelected(letter) end
         end
+        -- (Retail: no elements to order, nor their buffs to go red by.)
+        self.range:SetShown(not ns.RETAIL)
+        if self.orderLabel then self.orderLabel:SetShown(not ns.RETAIL) end
+        for _, picker in pairs(self.order) do picker:SetShown(not ns.RETAIL) end
 
         -- How many are down: out of a fight only (the game won't say in one).
         local said = "Off. Tick the box below to start."

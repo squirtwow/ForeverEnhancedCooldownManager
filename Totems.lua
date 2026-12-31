@@ -295,6 +295,8 @@ local function Shown(spot, active)
         placed:SetAlpha(1)
         empty:SetAlpha(0)
     end
+    -- (Retail: no element to grey, so an empty spot shows nothing.)
+    if ns.RETAIL then empty:SetAlpha(0) end
 end
 
 -- One slot read: its time, whether a totem is down, its art, and which totem
@@ -346,7 +348,12 @@ local function Read(spot)
         end
     end
     spot.standing, spot.source = standing, source
-    spot.label:SetText(standing and SHORT[standing] or ELEMENTS[spot.letter].name)
+    if ns.RETAIL then
+        -- (Retail: the totem's own name as the game gives it, or none.)
+        spot.label:SetText(okI and Open(have) and have and name or "")
+    else
+        spot.label:SetText(standing and SHORT[standing] or ELEMENTS[spot.letter].name)
+    end
     Warn(spot)
     if spot.at and spot.at.name == standing then Watch() end
 end
@@ -380,7 +387,7 @@ end
 -- are, on the same map. Plain; true when red.
 local function Far(spot)
     local at, out = spot.at, false
-    if at and at.name == spot.standing and ns.Get("totemRange") == true and ns.Get("totemBar") == true then
+    if at and at.name == spot.standing and (not ns.RETAIL and ns.Get("totemRange") == true) and ns.Get("totemBar") == true then
         local x, y, instance = Here()
         if x and instance == at.instance then
             local dx, dy = x - at.x, y - at.y
@@ -396,7 +403,7 @@ end
 -- Then the red for one too far away.
 function Warn(spot)
     local standing = spot.standing
-    local on = ns.Get("totemRange") == true and ns.Get("totemBar") == true and state.ranged == true and standing ~= nil
+    local on = (not ns.RETAIL and ns.Get("totemRange") == true) and ns.Get("totemBar") == true and state.ranged == true and standing ~= nil
         and TOTEMS[standing] ~= nil and TOTEMS[standing][2] ~= nil and GetTime() >= spot.graceUntil
     spot.warn:SetAlpha(on and 1 or 0)
     Far(spot)
@@ -413,7 +420,7 @@ local function Look()
         Far(spot)
         if spot.at and spot.at.name == spot.standing then any = true end
     end
-    if any and state.on and ns.Get("totemRange") == true then
+    if any and state.on and (not ns.RETAIL and ns.Get("totemRange") == true) then
         C_Timer.After(LOOK_EVERY, Look)
     else
         state.watching = false
@@ -462,7 +469,7 @@ end
 -- range is wanted and switched on or off as it's ticked; never in a fight.
 local function Range()
     if not state.made then return end
-    local want = ns.Get("totemRange") == true and ns.Get("totemBar") == true
+    local want = (not ns.RETAIL and ns.Get("totemRange") == true) and ns.Get("totemBar") == true
     if not (want or state.ranged) then return end
     if InCombatLockdown() then
         state.pending.range = true
@@ -507,7 +514,8 @@ end
 -- and none refused this session. For the tests and the Totems page
 -- (TotemsPage.lua).
 function M:CanRange()
-    return CustomAuraContainerSlotDefaultOptions ~= nil and ns.BuffBar ~= nil and state.errors.range == nil
+    -- (Retail: off. Its totems' buffs aren't Forever's. Audit 31 Dec 2026.)
+    return not ns.RETAIL and CustomAuraContainerSlotDefaultOptions ~= nil and ns.BuffBar ~= nil and state.errors.range == nil
 end
 
 -- Layout ------------------------------------------------------------------------------------
@@ -666,6 +674,9 @@ end
 -- The elements' letters in the order picked (a broken saved order is the
 -- default's: ns.Get checks it).
 function M:Order()
+    -- (Retail: no elements, and totems take the first free slot, so the
+    -- spots go in slot order. Audit 31 Dec 2026.)
+    if ns.RETAIL then return { "f", "e", "w", "a" } end
     local letters = {}
     for letter in tostring(ns.Get("totemOrder")):gmatch(".") do letters[#letters + 1] = letter end
     return letters
@@ -1032,7 +1043,7 @@ end
 -- chosen now. Returns its size, for the page to fit it in its box.
 function M:DrawPreview(preview)
     local width, height = Lay(preview, preview.spots, Data(), InCombatLockdown())
-    local range = ns.Get("totemRange") == true
+    local range = (not ns.RETAIL and ns.Get("totemRange") == true)
     for _, letter in ipairs(LETTERS) do
         local spot, sample = preview.spots[letter], SAMPLES[letter]
         if sample then

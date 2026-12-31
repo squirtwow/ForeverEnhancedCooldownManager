@@ -168,13 +168,19 @@ end
 -- key here.
 local function Pick(list)
     if type(list) ~= "table" then return nil end
+    local manaAmount, mana
     for _, entry in ipairs(list) do
         local kind = Open(entry) and type(entry) == "table" and entry.type or nil
         local power = Open(kind) and type(kind) == "number" and byKind[kind] or nil
         local amount = power and entry.cost or nil
-        if power and Open(amount) and type(amount) == "number" and amount > 0 then return amount, power end
+        if power and Open(amount) and type(amount) == "number" and amount > 0 then
+            -- (Retail: a spell costing mana and Essence or Holy Power fills
+            -- with the other one, the one you run short of. Audit 31 Dec 2026.)
+            if not (ns.RETAIL and power.key == "mana") then return amount, power end
+            manaAmount, mana = manaAmount or amount, mana or power
+        end
     end
-    return nil
+    return manaAmount, mana
 end
 
 -- What the game says a spell costs: the amount, its power, and whether the

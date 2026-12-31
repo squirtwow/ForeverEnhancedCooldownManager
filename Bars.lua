@@ -34,11 +34,13 @@ local function Gated(names)
     end
     return set
 end
-local REACTIVE = Gated(ns.REACTIVE or {})
+-- (Retail: none. Its reactive abilities are usable whenever you can pay, so
+-- they'd glow nonstop; the game lights its own procs there. Audit 31 Dec 2026.)
+local REACTIVE = ns.RETAIL and {} or Gated(ns.REACTIVE or {})
 -- Lit in any stance (a player's idea, 23 Nov 2026): Overpower's point from
 -- the target's dodge, read straight, so it lights in Berserker or Defensive
 -- Stance too, for a stance dance into Battle Stance. Only while ticked.
-local ANY_STANCE = Gated({ Overpower = true })
+local ANY_STANCE = ns.RETAIL and {} or Gated({ Overpower = true })
 
 local bars = {}
 local unlocked, inCombat, editMode = false, false, false
@@ -528,7 +530,7 @@ end
 -- reagents let you cast it, in the spot an item's count goes. The game can
 -- keep the number secret in a fight: the last one shown then stays.
 local function ReagentCount(icon)
-    if not (icon.look and icon.look.reagents and icon.spellID) or not C_Spell.GetSpellCastCount then return end
+    if not (icon.look and icon.look.reagents and icon.spellID) or not C_Spell.GetSpellCastCount or icon.charged then return end
     local ok, count = pcall(C_Spell.GetSpellCastCount, icon.spellID)
     if ok and Open(count) and type(count) == "number" then icon.count:SetText(count) end
 end
@@ -596,6 +598,42 @@ local function WandWorn()
     return Open(class) and Open(subclass) and class == WEAPON and subclass == WAND
 end
 
+-- Charges (Squirt playing retail, 31 Dec 2026: Lava Burst has two there):
+-- how many are left, in the count's spot, and the recharge as a moving edge
+-- only (no dark sweep, no numbers, like the game's own buttons), so a spell
+-- with a charge left never looks on cooldown: the full sweep stays the
+-- spell's own cooldown, which runs only with none left (Squirt, seen 31 Dec:
+-- the recharge on the full sweep "puts it on CD when it's not on CD"). The
+-- count can be secret in a fight; it goes to the text as it is. How many a
+-- spell can hold never is. A spell with one charge or none shows as before.
+local function Charges(icon)
+    local get = C_Spell.GetSpellCharges
+    local info = get and get(icon.spellID)
+    local most = info and info.maxCharges
+    if not (Open(most) and type(most) == "number" and most > 1) then
+        if icon.charged then
+            icon.charged = nil
+            icon.count:SetText("")
+            if icon.recharge then icon.recharge:Clear() end
+        end
+        return
+    end
+    icon.charged = true
+    icon.count:SetText(info.currentCharges)
+    local edge = icon.recharge
+    if not edge then
+        edge = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
+        edge:SetAllPoints(icon.texture)
+        edge:SetDrawSwipe(false)
+        edge:SetDrawEdge(true)
+        edge:SetDrawBling(false)
+        edge:SetHideCountdownNumbers(true)
+        icon.recharge = edge
+    end
+    local recharge = C_Spell.GetSpellChargeDuration and C_Spell.GetSpellChargeDuration(icon.spellID)
+    if recharge then edge:SetCooldownFromDurationObject(recharge) else edge:Clear() end
+end
+
 local function SpellCooldownOnly(icon, data)
     local id = icon.spellID
     if wanding and icon.readID == id then
@@ -648,6 +686,7 @@ local function SpellCooldownOnly(icon, data)
             icon.gapHidden, gapsDue = nil, true
         end
     end
+    Charges(icon)
     if data.showGCD then
         Global(icon, active)
     elseif icon.gcdShown then
@@ -746,30 +785,37 @@ function LIGHT.Few(look)
 end
 
 -- In full up to the percent, grey above it: one curve per percent. clear:
--- the mana shade's, nothing up to the percent and black above it.
-function LIGHT.Curve(at, clear)
-    local curves = LIGHT.curves
-    if clear then
-        local key = "clear" .. at
-        if curves[key] then return curves[key] end
-        local curve = LIGHT.NewCurve()
-        if not curve then return nil end
-        curve:AddPoint(0, CreateColor(0, 0, 0, 0))
-        curve:AddPoint(at / 100, CreateColor(0, 0, 0, 0))
-        curve:AddPoint(at / 100 + .00001, CreateColor(0, 0, 0, LIGHT.UNLIT))
-        curve:AddPoint(1, CreateColor(0, 0, 0, LIGHT.UNLIT))
-        curves[key] = curve
-        return curve
+-- the mana shade's, nothing up to the percent and black above it. over
+-- (armrule's idea, CurseForge 100218734): the other way round, lit at the
+-- percent or over it.
+local function Steps(curve, share, low, high, over)
+    if over then
+        curve:AddPoint(0, low)
+        if share > .00001 then curve:AddPoint(share - .00001, low) end
+        curve:AddPoint(share, high)
+        curve:AddPoint(1, high)
+    else
+        curve:AddPoint(0, high)
+        curve:AddPoint(share, high)
+        curve:AddPoint(share + .00001, low)
+        curve:AddPoint(1, low)
     end
-    if curves[at] then return curves[at] end
+end
+function LIGHT.Curve(at, clear, over)
+    local curves = LIGHT.curves
+    local key = (clear and "clear" or "") .. (over and "over" or "") .. at
+    if curves[key] then return curves[key] end
     local curve = LIGHT.NewCurve()
     if not curve then return nil end
-    local grey, share = LIGHT.GREY, at / 100
-    curve:AddPoint(0, CreateColor(1, 1, 1))
-    curve:AddPoint(share, CreateColor(1, 1, 1))
-    curve:AddPoint(share + .00001, CreateColor(grey[1], grey[2], grey[3]))
-    curve:AddPoint(1, CreateColor(grey[1], grey[2], grey[3]))
-    curves[at] = curve
+    local share = at / 100
+    if clear then
+        -- (The shade: clear while it should light, black while it shouldn't.)
+        Steps(curve, share, CreateColor(0, 0, 0, LIGHT.UNLIT), CreateColor(0, 0, 0, 0), over)
+    else
+        local grey = LIGHT.GREY
+        Steps(curve, share, CreateColor(grey[1], grey[2], grey[3]), CreateColor(1, 1, 1), over)
+    end
+    curves[key] = curve
     return curve
 end
 
@@ -813,14 +859,19 @@ function LIGHT.ManaShade(icon, look)
         icon.unmana = shade
     end
     shade:Show()
-    local result = LIGHT.Mana(LIGHT.Curve(look.mana, true))
+    local result = LIGHT.Mana(LIGHT.Curve(look.mana, true, look.manaOver))
     if result == nil or not pcall(LIGHT.LayShade, shade, result) then shade:Hide() end
 end
 
 -- Grey unless the unit's health is at or under the percent (no such unit:
 -- grey), or, with no health asked for, your mana.
 function LIGHT.Health(icon, look)
-    local curve, result = LIGHT.Curve(look.health and (look.healthAt or ns.LIGHT_HEALTH[3]) or look.mana), nil
+    local curve, result
+    if look.health then
+        curve = LIGHT.Curve(look.healthAt or ns.LIGHT_HEALTH[3], false, look.healthOver)
+    else
+        curve = LIGHT.Curve(look.mana, false, look.manaOver)
+    end
     if not look.health then
         result = LIGHT.Mana(curve)
     elseif curve and UnitHealthPercent and UnitExists(look.health) then
@@ -970,7 +1021,7 @@ local function SpellState(icon, hasTarget, data)
     -- (icon.rangeOff), or the whole bar (data.ignoreRange), both ticked in
     -- an icon's box (Squirt, 22 Dec 2026).
     if hasTarget and C_Spell.IsSpellInRange and not (data and data.ignoreRange) and not icon.rangeOff then
-        inRange = C_Spell.IsSpellInRange(id, "target")
+        inRange = C_Spell.IsSpellInRange(icon.rangeID or id, "target")
     end
     local tint = TINT.ready
     if Open(inRange) and inRange == false then
@@ -1553,6 +1604,8 @@ local function LayoutAuras(bar, data)
         return
     end
     if ns.BuffBar:HasEnchants(bar) then B:EnchantClock() end
+    -- (Arcane Blast's stacks on it: your casts heard, HearTraps.)
+    HearTraps()
     if ns.BuffBar:Watches(bar.key, data) or bar.lowUnread then Again(bar) end
     -- Fixed spots go in rows like icons; packed buffs are laid out by the
     -- game in one row (after the spots of buffs ticked Only when missing,
@@ -1820,17 +1873,34 @@ local function Layout(bar)
             icon.count:SetFontObject(Style:Count(icon.face))
             -- (A spot holding another spell now: its last open read isn't this one's.)
             if icon.name ~= name then icon.gapHidden = nil end
-            icon.spellID, icon.name, icon.reactive = entry.spellID, name, B:Reactive(entry)
+            -- A talent or proc turning it into another spell (Squirt playing
+            -- retail, 31 Dec 2026; the game's own Cooldown Manager does the
+            -- same): that spell's cooldown, picture, range and glow. Read
+            -- again when the game says it changed (B:Start).
+            local spellID = entry.spellID
+            local over = spellID and not ITEM_KINDS[entry.kind] and C_Spell.GetOverrideSpell
+                and C_Spell.GetOverrideSpell(spellID)
+            if Open(over) and type(over) == "number" and over ~= 0 and over ~= spellID then spellID = over end
+            icon.spellID, icon.name, icon.reactive = spellID, name, B:Reactive(entry)
             icon.anyStance = B:AnyStance(entry) or nil
             icon.rangeOff = B:RangeOff(bar.key, name) or nil -- (Ignore range, this icon's own: SpellState)
             icon.readyGlow = B:GlowReady(bar.key, name) or nil -- (Glow when ready: ReadyGlow)
             icon.kind, icon.itemID, icon.slot, icon.current = entry.kind, entry.itemID, entry.slot, entry.current
             -- A spot that showed a spell's global cooldown and now holds an item.
             if icon.gcdShown and ITEM_KINDS[entry.kind] then NoGlobal(icon) end
+            -- And one that showed a spell's charges: its recharge edge off.
+            if icon.charged and ITEM_KINDS[entry.kind] then
+                icon.charged = nil
+                if icon.recharge then icon.recharge:Clear() end
+            end
+            -- Range by the spell itself, as Blizzard's own Cooldown Manager
+            -- checks it (audit 31 Dec 2026), whatever it's turned into.
+            icon.rangeID = entry.spellID
             WatchRange(icon, on and not ITEM_KINDS[entry.kind] and entry.spellID or nil)
             KeyLook(icon, own)
             ShowKey(icon)
-            local art = entry.icon or (entry.spellID and C_Spell.GetSpellTexture(entry.spellID))
+            local art = (spellID ~= entry.spellID and C_Spell.GetSpellTexture(spellID)) or entry.icon
+                or (entry.spellID and C_Spell.GetSpellTexture(entry.spellID))
             icon.texture:SetTexture(art)
             icon.count:SetText("")
             icon.label:SetWidth(own + spacing)
@@ -2021,7 +2091,7 @@ function B:Report(add, say)
                         tostring(icon.reactive), say(usable), say(noMana), tostring(glow:IsShown()), glow.proc and "proc" or "edge", loop,
                         say(icon:GetWidth()), tostring(icon.ranged == true), tostring(icon.cantCast == true),
                         tostring(icon.short), icon.shortSecret and " (game's own)" or "", trap, cool,
-                        ns.IconAuras:TickReport(bar, icon.name)))
+                        ns.IconAuras:TickReport(bar, icon.name) .. ns.IconAuras:StackReport(bar, icon.name)))
                 end
             end
             if not aura then
@@ -2299,7 +2369,7 @@ local function OutOfReach(bar)
     local far = false
     for i = 1, bar.count or 0 do
         local icon = bar.icons[i]
-        local id = icon and not ITEM_KINDS[icon.kind] and icon.kind ~= "ammo" and icon.kind ~= "shards" and icon.spellID
+        local id = icon and not ITEM_KINDS[icon.kind] and icon.kind ~= "ammo" and icon.kind ~= "shards" and (icon.rangeID or icon.spellID)
         if id then
             local ok, near = pcall(C_Spell.IsSpellInRange, id, "target")
             if ok and Open(near) then
@@ -2325,6 +2395,7 @@ do
         return ("," .. data.hideForms .. ","):find("," .. form .. ",", 1, true) ~= nil
     end
     local READS = {
+        hideSkyriding = function() return B:Skyriding() end,
         hideMounted = function() return IsMounted ~= nil and Is(IsMounted()) end,
         hideTaxi = function() return UnitOnTaxi ~= nil and Is(UnitOnTaxi("player")) end,
         hideResting = function() return IsResting ~= nil and Is(IsResting()) end,
@@ -2361,13 +2432,23 @@ do
         return any
     end
     -- Whether any bar you have is ticked for this (a field of ns.HIDE_WHEN),
-    -- so what it follows is heard.
+    -- so what it follows is heard. Skyriding's event serves Not Skyriding too.
     function B:HidesWhen(field)
         for _, key in ipairs(ns.BAR_KEYS) do
-            if ns.BarData(key)[field] == true then return true end
+            local data = ns.BarData(key)
+            if data[field] == true or (field == "hideSkyriding" and data.onlySkyriding == true) then return true end
         end
         return false
     end
+end
+
+-- On a Skyriding mount (retail; Squirt, 31 Dec 2026): the game says you can
+-- glide. Never on a client without it (Forever). A secret answer: not.
+function B:Skyriding()
+    local info = C_PlayerInfo and C_PlayerInfo.GetGlidingInfo
+    if type(info) ~= "function" then return false end
+    local ok, _, canGlide = pcall(info)
+    return ok and Open(canGlide) and canGlide == true or false
 end
 
 function B:UpdateShown()
@@ -2402,6 +2483,10 @@ function B:UpdateShown()
             local extras = ns.BarExtras
             if extras and extras:Hovered(bar, mode, inCombat or unlocked or editMode) then mode = "show" end
             if extras and extras:FocusAway(bar) then mode = "hide" end
+            -- Not Skyriding (Hide when): a bar of your Skyriding abilities,
+            -- gone whenever you're not on a Skyriding mount, in a fight too;
+            -- shown while unlocked or in Edit Mode, to be placed.
+            if bar.data.onlySkyriding == true and not (unlocked or editMode) and not self:Skyriding() then mode = "hide" end
             if bar.kind == "aura" and self:Away(bar.data, key) then mode = "hide" end
             -- A bar taken out of your layout doesn't show at all.
             local out = ns.Layout ~= nil and ns.Layout:IsHidden(key) or not ns.HasBar(key)
@@ -3597,7 +3682,9 @@ end
 -- ticks) whose icon counts them while it shows the debuff's time on your
 -- target (Show buff and debuff time, IconAuras.lua).
 function B:TickPace(name)
-    if type(name) ~= "string" or type(ns.TICK_PERIODS) ~= "table" then return nil end
+    -- (Retail: none. Forever's paces are fixed; retail's ticks speed up with
+    -- haste, so a count would drift. Audit 31 Dec 2026.)
+    if ns.RETAIL or type(name) ~= "string" or type(ns.TICK_PERIODS) ~= "table" then return nil end
     return ns.Spells:ByName(ns.TICK_PERIODS, name:match("^[^@#]+"))
 end
 
@@ -4557,7 +4644,17 @@ end
 
 local TALENT_CHANGES = { ACTIVE_TALENT_GROUP_CHANGED = true, PLAYER_TALENT_UPDATE = true, TRAIT_CONFIG_UPDATED = true }
 local TALENT_WAIT = 1
+-- A spell learned (Squirt, 31 Dec 2026: Dash, added to a Debuffs bar before
+-- he had it, got no spot until a reload): read again a moment later too, as
+-- for talents, in case the spellbook fills in after the game tells us.
+local LEARNED = { LEARNED_SPELL_IN_SKILL_LINE = true, LEARNED_SPELL_IN_TAB = true }
 local function Listing(_, event)
+    -- A spell turned into another or back: the bars laid out again (each icon
+    -- follows it), the spell list as it was, as procs flip these in fights.
+    if event == "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED" then
+        if B:Enabled() then RebuildSoon() end
+        return
+    end
     -- A new zone (Only in instances, buff by buff): only the Buffs bars whose
     -- buffs left out change are laid out again (B:AwayChanged), nothing else.
     if event == "ZONE_CHANGED_NEW_AREA" then
@@ -4580,7 +4677,7 @@ local function Listing(_, event)
     -- A spec swap or a talent change (a player's: Preparation stayed on his
     -- Utility bar in his other spec): read your spellbook again now, and once
     -- more a moment later, in case the game fills it in after telling us.
-    if TALENT_CHANGES[event] then
+    if TALENT_CHANGES[event] or LEARNED[event] then
         C_Timer.After(TALENT_WAIT, function()
             ns.Spells:Stale()
             if (ns.window ~= nil and ns.window:IsShown()) or B:Enabled() then RebuildSoon() end
@@ -4617,7 +4714,7 @@ local reaching = false
 -- are on and a bar you have is ticked for it (each event the game lacks is
 -- left out; your form is heard with the form events above, and your target
 -- always is). The event, and the tick it's for; then those heard now.
-local HIDE_EVENTS = { PLAYER_MOUNT_DISPLAY_CHANGED = "hideMounted", PLAYER_CONTROL_LOST = "hideTaxi",
+local HIDE_EVENTS = { PLAYER_CAN_GLIDE_CHANGED = "hideSkyriding", PLAYER_MOUNT_DISPLAY_CHANGED = "hideMounted", PLAYER_CONTROL_LOST = "hideTaxi",
     PLAYER_CONTROL_GAINED = "hideTaxi", PLAYER_UPDATE_RESTING = "hideResting" }
 local hideHeard = {}
 
@@ -4654,7 +4751,10 @@ local function OnEvent(_, event, arg, ...)
         checking = true
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         -- (The unit, the cast's GUID, then its spell ID.)
-        Laid((select(2, ...)))
+        local id = (select(2, ...))
+        Laid(id)
+        -- Arcane Blast: its stacks' spots lit on the next frame.
+        if traps.stacks and ns.BuffBar:StackCast(id) then B.enchanting = true end
     elseif event == "UNIT_INVENTORY_CHANGED" or event == "WEAPON_ENCHANT_CHANGED" then
         -- A weapon enchant on or off, read on the next frame however many came.
         B.enchanting = true
@@ -5042,6 +5142,16 @@ end
 -- Whether an icon laid out on a bar you have is ticked Show the trap I last
 -- laid. A trap you don't know yet, or one on another class's character
 -- (a profile used on all of them), has no icon there, so it doesn't count.
+-- Arcane Blast's stacks on a Buffs bar (Buffs.lua F:StackCast): counted
+-- from your casts, so those are heard too.
+local function StacksShown()
+    for _, key in ipairs(ns.BAR_KEYS) do
+        local bar = ns.BAR_KIND[key] == "buff" and bars[key]
+        if bar and ns.BuffBar:HasStacks(bar) then return true end
+    end
+    return false
+end
+
 local function TrapShown()
     for _, key in ipairs(ns.BAR_KEYS) do
         local bar = bars[key]
@@ -5058,7 +5168,9 @@ end
 -- shows on one (Laid, above): in a fight too, as that's when traps are
 -- laid. Otherwise nothing is heard and nothing done.
 HearTraps = function()
-    local want = listening and TrapShown() or false
+    -- (Arcane Blast's stacks only asked about while a spot shows them: OnEvent.)
+    traps.stacks = listening and StacksShown() or false
+    local want = listening and (TrapShown() or traps.stacks) or false
     if want == traps.hearing then return end
     traps.hearing = want
     if want then
@@ -5223,8 +5335,13 @@ function B:Start()
     watch:RegisterUnitEvent("UNIT_PET", "player")
     -- And a new zone, for buffs ticked Only in instances (B:AwayChanged).
     watch:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+    -- And a spell turned into another or back (the icon follows it), where
+    -- the game has the event.
+    pcall(watch.RegisterEvent, watch, "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED")
     -- And a spec swap or talent change: a talent you no longer have leaves your bars.
     for event in pairs(TALENT_CHANGES) do watch:RegisterEvent(event) end
+    -- And a spell learned (where the client has the event).
+    for event in pairs(LEARNED) do pcall(watch.RegisterEvent, watch, event) end
     watch:SetScript("OnEvent", Listing)
     self.watch = watch
     -- Bars come back in full while Edit Mode is open.

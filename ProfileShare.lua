@@ -310,7 +310,7 @@ local BAR_CHECKS = {
     dimUnusable = Bool,
     dimOpacity = function(v) return Within(v, ns.BAR_LIMITS.dimOpacity) end,
     outOfCombat = function(v) return ns.OUT_OF_COMBAT_NAMES[v] ~= nil end,
-    showMissing = Bool, onlyMissing = Bool, greyedNoTarget = Bool, showNames = Bool, showTimer = Bool, showAuras = Bool,
+    showMissing = Bool, onlyMissing = Bool, greyedNoTarget = Bool, missingCooldown = Bool, showNames = Bool, showTimer = Bool, showAuras = Bool,
     showGCD = Bool, selfDebuffs = Bool,
     grow = function(v) return ns.GROW_NAMES[v] ~= nil end,
     wrap = function(v) return ns.WRAP_NAMES[v] ~= nil end,
@@ -337,6 +337,7 @@ local BAR_CHECKS = {
     -- ns.HideForms) and Any of these or All of these.
     hideMounted = Bool, hideTaxi = Bool, hideResting = Bool, hideForm = Bool, hideNoTarget = Bool, hideNoEnemy = Bool,
     hideRange = Bool,
+    hideSkyriding = Bool, onlySkyriding = Bool, -- (retail Skyriding, Core.lua)
     hideForms = function(v) return type(v) == "string" and ns.HideForms(v) == v end,
     hideMatch = function(v) return ns.HIDE_MATCH_NAMES[v] ~= nil end,
     -- Show in full on mouseover, Follow my cursor and By my focus's
@@ -354,7 +355,7 @@ P.BAR_CHECKS = BAR_CHECKS
 local BAR_DEFAULTS = { size = ns.BAR_LIMITS.size[3], heightPct = ns.BAR_LIMITS.heightPct[3], spacing = ns.BAR_LIMITS.spacing[3],
     perRow = ns.BAR_LIMITS.perRow[3],
     whenReady = "show", onCooldown = "show", dimUnusable = false, dimOpacity = ns.BAR_LIMITS.dimOpacity[3],
-    outOfCombat = "show", showMissing = false, onlyMissing = false, greyedNoTarget = false, showNames = false, showTimer = true,
+    outOfCombat = "show", showMissing = false, onlyMissing = false, greyedNoTarget = false, missingCooldown = false, showNames = false, showTimer = true,
     showAuras = false, showGCD = false, selfDebuffs = false, grow = "centre", wrap = "down",
     tickAt = "TOPLEFT", tickSize = ns.TICK_SIZE[3], tickColour = "white", tickFrom = 1, tickEdge = false, tickCustom = "",
     glowProcs = false, onlyShort = false, keepColour = false, hidePet = false, hideOutside = false,
@@ -362,7 +363,7 @@ local BAR_DEFAULTS = { size = ns.BAR_LIMITS.size[3], heightPct = ns.BAR_LIMITS.h
     hideMounted = false, hideTaxi = false, hideResting = false, hideForm = false, hideNoTarget = false, hideNoEnemy = false, hideRange = false,
     hideForms = "", hideMatch = "any", mouseover = false, followCursor = false, followX = ns.FOLLOW_X[3], followY = ns.FOLLOW_Y[3],
     focusPlate = false, focusSide = "above", focusX = ns.FOCUS_OFFSET[3], focusY = ns.FOCUS_OFFSET[3], combatMode = "show",
-    ignoreRange = false }
+    ignoreRange = false, hideSkyriding = false, onlySkyriding = false }
 -- A bar setting only some bars have, and which: Glow for more procs and Show
 -- only when I can't afford it are a cooldown bar's (Cooldowns, Utility, and
 -- their extra bars). On any other bar a string's is left out and counted,
