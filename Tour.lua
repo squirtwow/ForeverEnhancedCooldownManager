@@ -987,6 +987,16 @@ local NEWS = {
         target = function(w) return w.pages.bar.tray end,
         side = "below",
     },
+    {
+        -- (Retail only: Squirt, 1 Jan 2027. Forever has no Skyriding page.)
+        version = ns.UNRELEASED,
+        page = "skyriding",
+        when = function(w) return w ~= nil and w.pages.skyriding ~= nil end,
+        title = "Skyriding bar",
+        text = "Tick Show the Skyriding bar for your Skyriding abilities while you're on a Skyriding mount. Drag them into the order you like.",
+        target = function(w) return w.pages.skyriding.on end,
+        side = "below",
+    },
 }
 
 -- Steps only a page's own walkthrough shows (the ? in the title bar), for

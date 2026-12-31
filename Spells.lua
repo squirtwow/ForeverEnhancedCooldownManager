@@ -170,6 +170,9 @@ end
 
 S.LINES = { procs = "Procs", items = "Items", added = "Added", totems = "Totems", weapons = "Weapon enchants", trinkets = "Trinkets",
     potions = "Potions" }
+-- Retail's own lines on the Buffs list (RetailAuras.lua): its sections.
+S.RETAIL_LINES = { talents = "Talents", flasks = "Flasks and runes", potions = "Potions", food = "Food", enchants = "Weapon enchants",
+    imbues = "Imbues and poisons", group = "Group buffs", tracking = "Tracking" }
 
 -- Healthstones and potions come in ranks, and you carry whichever you have:
 -- a family is one entry for every rank of one, showing the best you carry.
@@ -494,6 +497,46 @@ local function AddHands()
     end
 end
 
+-- Retail (Squirt's idea, 1 Jan 2027): the spells inside your spellbook's
+-- flyouts (a mage's portals, a hunter's Call Pet) and your pet's own, which
+-- the book's lines leave out. Each a plain spell on its own line, as the
+-- book's are; never a passive, nor a dungeon teleport (Path of ...).
+local function RetailExtra(name, spellID, icon, line)
+    if not (name and spellID) or name:find("^Path of ") then return end
+    local entry = byKey[name] or Add({ key = name, name = name, kind = "spell", line = line, known = {}, byRank = {}, rank = -1 })
+    entry.known[#entry.known + 1] = spellID
+    knownIDs[spellID] = true
+    if entry.rank < 0 then entry.spellID, entry.icon, entry.rank, entry.rankText = spellID, icon, 0, "" end
+end
+
+local function RetailFlyout(flyoutID)
+    if not (GetFlyoutInfo and GetFlyoutSlotInfo) or type(flyoutID) ~= "number" then return end
+    local ok, title, _, slots, known = pcall(GetFlyoutInfo, flyoutID)
+    if not (ok and known and type(slots) == "number") then return end
+    for slot = 1, slots do
+        local got, spellID, _, isKnown, spellName = pcall(GetFlyoutSlotInfo, flyoutID, slot)
+        if got and isKnown and C_Spell.IsSpellPassive and not C_Spell.IsSpellPassive(spellID) then
+            RetailExtra(Text(spellName), spellID, C_Spell.GetSpellTexture(spellID), Text(title) or "")
+        end
+    end
+end
+
+local function RetailPet()
+    local pet = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet
+    if not (pet and C_SpellBook.HasPetSpells) then return end
+    local count = C_SpellBook.HasPetSpells()
+    if type(count) ~= "number" then return end
+    for index = 1, count do
+        local kind = C_SpellBook.GetSpellBookItemType(index, pet)
+        if kind ~= ITEM.FutureSpell and kind ~= ITEM.Flyout then
+            local item = C_SpellBook.GetSpellBookItemInfo(index, pet)
+            if item and not item.isPassive then
+                RetailExtra(Text(item.name), item.spellID or item.actionID, item.iconID, "Pet")
+            end
+        end
+    end
+end
+
 local function ScanSpellbook()
     if not (C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines) then return end
     for line = 1, C_SpellBook.GetNumSpellBookSkillLines() or 0 do
@@ -503,7 +546,10 @@ local function ScanSpellbook()
             local last = (info.itemIndexOffset or 0) + (info.numSpellBookItems or 0)
             for index = first, last do
                 local kind = C_SpellBook.GetSpellBookItemType(index, BANK)
-                if kind ~= ITEM.FutureSpell and kind ~= ITEM.Flyout then
+                if RETAIL and kind == ITEM.Flyout then
+                    local flyout = C_SpellBook.GetSpellBookItemInfo(index, BANK)
+                    RetailFlyout(flyout and flyout.actionID)
+                elseif kind ~= ITEM.FutureSpell and kind ~= ITEM.Flyout then
                     local item = C_SpellBook.GetSpellBookItemInfo(index, BANK)
                     local name = item and Text(item.name)
                     local spellID = item and (item.spellID or item.actionID)
@@ -527,6 +573,7 @@ local function ScanSpellbook()
             end
         end
     end
+    if RETAIL then RetailPet() end
     AddStones()
     AddStacks()
     AddHands()
@@ -625,34 +672,71 @@ local function ReadViewer()
     end
 end
 
+-- A buff offered on the Buffs list by its first ID's name: one your list
+-- has by that name already (Dancing Rune Weapon, Voidform, Spell
+-- Reflection: their buff under another ID) takes these IDs too, so its
+-- Buffs bar spot lights (talent audit, 31 Dec 2026); else a new entry.
+local function Offer(ids, line)
+    local id = ids[1]
+    local name = C_Spell.GetSpellName and Text(C_Spell.GetSpellName(id))
+    if not name then return end
+    local have = byKey[name]
+    if have and have.ids then
+        local seen = {}
+        for _, old in ipairs(have.ids) do seen[old] = true end
+        for _, new in ipairs(ids) do
+            if not seen[new] then
+                seen[new] = true
+                have.ids[#have.ids + 1] = new
+            end
+        end
+    elseif not have then
+        Add({ key = name, name = name, kind = "proc", line = line, ids = ids, spellID = id,
+            icon = C_Spell.GetSpellTexture(id), rankText = "" })
+    end
+end
+
+-- Retail's own buffs (RetailAuras.lua, Squirt's idea, 1 Jan 2027: scan
+-- what you have, plus short fixed lists): a talent's buffs only while you
+-- have the talent, hero talents too (IsPlayerSpell: read again as your
+-- talents or spec change, Bars.lua), then the fixed lists, a class's for
+-- that class only.
+local function RetailBuffs(class)
+    local known = IsPlayerSpell or (C_SpellBook and C_SpellBook.IsSpellKnown)
+    if known then
+        for talent, auras in pairs(ns.RETAIL_TALENT_AURAS or {}) do
+            local ok, has = pcall(known, talent)
+            if ok and has == true then
+                -- Each buff by its own name (one talent can give two).
+                local byName = {}
+                for _, id in ipairs(auras) do
+                    local name = C_Spell.GetSpellName and Text(C_Spell.GetSpellName(id))
+                    if name then
+                        byName[name] = byName[name] or {}
+                        table.insert(byName[name], id)
+                    end
+                end
+                for _, ids in pairs(byName) do Offer(ids, S.RETAIL_LINES.talents) end
+            end
+        end
+    end
+    for _, buff in ipairs(ns.RETAIL_BUFFS or {}) do
+        if not buff.class or buff.class == class then Offer(buff.ids, S.RETAIL_LINES[buff.section] or S.LINES.procs) end
+    end
+end
+
 local function ScanProcs()
     local _, class = UnitClass("player")
     -- Retail: the buffs and procs Blizzard's Cooldown Manager tracks for
     -- your spec, unless the spellbook has them already.
-    -- One your spellbook has by that name already (Dancing Rune Weapon,
-    -- Voidform, Spell Reflection: their buff under another ID) takes the
-    -- tracked buff's IDs, so its Buffs bar spot lights (talent audit, 31 Dec).
     for _, id in ipairs(viewerBuffs) do
-        local name = C_Spell.GetSpellName and Text(C_Spell.GetSpellName(id))
         local ids = { id }
         for _, linked in ipairs(viewerLinks[id] or {}) do ids[#ids + 1] = linked end
-        local have = name and byKey[name]
-        if have and have.ids then
-            local seen = {}
-            for _, old in ipairs(have.ids) do seen[old] = true end
-            for _, new in ipairs(ids) do
-                if not seen[new] then
-                    seen[new] = true
-                    have.ids[#have.ids + 1] = new
-                end
-            end
-        elseif name and not have then
-            Add({ key = name, name = name, kind = "proc", line = S.LINES.procs, ids = ids, spellID = id,
-                icon = C_Spell.GetSpellTexture(id), rankText = "" })
-        end
+        Offer(ids, S.LINES.procs)
     end
-    -- (Retail: Forever's lists step aside, their IDs aren't retail's.)
-    if RETAIL then return end
+    -- (Retail: Forever's lists step aside, their IDs aren't retail's;
+    -- retail's own come instead.)
+    if RETAIL then return RetailBuffs(class) end
     for _, id in ipairs(PROCS[class] or {}) do
         local name = C_Spell.GetSpellName and Text(C_Spell.GetSpellName(id))
         if name and not byKey[name] then
@@ -1321,13 +1405,33 @@ end
 -- Retail: the buffs and procs Blizzard's Cooldown Manager tracks for your
 -- spec (ReadViewer), each as its IDs with its other aura IDs after, for Proc
 -- alerts and the Cooldown pulse. Empty on Forever.
+-- The procs among them, for Proc alerts and the pulse's proc sounds: not
+-- the buff of a spell you cast yourself (Astral Shift, Ghost Wolf, a totem:
+-- Squirt, 1 Jan 2027, a retail shaman's list ran off the page), which is
+-- a spell of your spellbook by that name.
 function S:ViewerProcs()
     Ready()
     local out = {}
     for _, id in ipairs(viewerBuffs) do
+        local name = C_Spell.GetSpellName and Text(C_Spell.GetSpellName(id))
+        local entry = name and byKey[name]
+        if entry and entry.kind == "spell" then id = nil end
+        -- (And by the game's own answer: a spellbook spell by that name, not
+        -- a passive, as Flame Shock's debuff is under another ID than the spell.)
+        if id and name and C_Spell.GetSpellInfo and C_SpellBook and C_SpellBook.FindSpellBookSlotForSpell then
+            local ok, info = pcall(C_Spell.GetSpellInfo, name)
+            local own = ok and type(info) == "table" and info.spellID
+            if Open(own) and type(own) == "number" then
+                local found, slot = pcall(C_SpellBook.FindSpellBookSlotForSpell, own)
+                local passive = C_Spell.IsSpellPassive and C_Spell.IsSpellPassive(own)
+                if found and Open(slot) and slot and not passive then id = nil end
+            end
+        end
         local ids = { id }
-        for _, linked in ipairs(viewerLinks[id] or {}) do ids[#ids + 1] = linked end
-        out[#out + 1] = ids
+        if id then
+            for _, linked in ipairs(viewerLinks[id] or {}) do ids[#ids + 1] = linked end
+            out[#out + 1] = ids
+        end
     end
     return out
 end

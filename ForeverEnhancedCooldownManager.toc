@@ -17,6 +17,7 @@ CastBar.lua
 RaidTimers.lua
 Ranks.lua
 Forms.lua
+RetailAuras.lua
 Spells.lua
 Keybinds.lua
 Buffs.lua
@@ -44,6 +45,8 @@ AnnouncePage.lua
 ProcAlerts.lua
 ShieldArc.lua
 ProcAlertsPage.lua
+Skyriding.lua
+SkyridingPage.lua
 TriggerGlows.lua
 ComboSetUp.lua
 ProfileShare.lua

@@ -436,12 +436,23 @@ function ns.BuildProcAlertsPage(window, page, width)
             local row = self.rows[i] or Row(self)
             self.rows[i] = row
             row.proc = proc.name
+            if not row.hinted then -- (its whole name, where the column cuts it short)
+                row.hinted = true
+                window:Hint(row.tick, function() return row.proc end)
+            end
             local column, line = (i - 1) % 3, math.floor((i - 1) / 3)
             row.icon:ClearAllPoints()
             row.icon:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", column * COLUMN, -(10 + line * ROW))
             row.icon:SetTexture(P:Art(proc))
-            row.tick.text:SetText(proc.name)
-            row.tick:SetSize(18 + (row.tick.text:GetStringWidth() or 0), 16)
+            -- A long name cut short to its column (Squirt, 1 Jan 2027: retail's
+            -- "Elemental Blast: Critical Strike" ran into the next one).
+            local text = row.tick.text
+            text:SetWidth(0)
+            text:SetWordWrap(false)
+            text:SetText(proc.name)
+            local wide = math.min(text:GetStringWidth() or 0, COLUMN - ICON - 32)
+            text:SetWidth(wide)
+            row.tick:SetSize(18 + wide, 16)
             row.tick:SetChecked(picks[proc.name] == true)
             row.icon:Show()
             row.tick:Show()

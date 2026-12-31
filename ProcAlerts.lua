@@ -68,7 +68,7 @@ P.DEBUFFS = {
     { name = "Magic on you", debuff = "Magic", art = 527 },
     { name = "Curse on you", debuff = "Curse", art = 475 },
     { name = "Disease on you", debuff = "Disease", art = 528 },
-    { name = "Poison on you", debuff = "Poison", art = 526 },
+    { name = "Poison on you", debuff = "Poison", art = ns.RETAIL and 2818 or 526 }, -- (Cure Poison isn't on retail: Deadly Poison)
 }
 
 -- Your class's list, with Purge on target last for a class that can purge.

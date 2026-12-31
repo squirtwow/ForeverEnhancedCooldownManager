@@ -351,6 +351,9 @@ ns.DEFAULTS = {
     procAlertEach = false, -- Place and size each proc on its own: drag or scroll one in Unlock all (Squirt, 29 Dec 2026)
     procAlertSound = true,
     procAlertGlow = "proc", -- the alerts' glow: the game's proc glow, a gold edge, or none (Squirt, 23 Dec 2026)
+    skyriding = false, -- retail: a bar of your Skyriding abilities while you skyride (Skyriding.lua; Squirt, 1 Jan 2027)
+    skyridingSize = 40, -- its icons' size
+    skyridingSpacing = 4, -- the room between them
     -- Trigger glows (TriggerGlows.lua, on the Proc alerts page; a player's
     -- idea, Squirt's yes 29 Dec 2026): your interrupt glows while your
     -- target casts something you can interrupt, Will of the Forsaken and the
@@ -566,7 +569,9 @@ ns.TOTEM_ROW = "totems"
 ns.CAST_ROW = "cast"
 ns.PROC_SIZE = { 32, 128 } -- Proc alerts' size (ProcAlerts.lua)
 ns.SHIELD_SIZE = { 50, 200 } -- the Shield arc's size, percent (ShieldArc.lua)
-local NUMBERS = { procAlertSize = ns.PROC_SIZE, shieldArcSize = ns.SHIELD_SIZE, castHeight = ns.CAST_HEIGHT, castTextSize = ns.CAST_TEXT_SIZE, castWidth = ns.CAST_WIDTH, castGap = ns.CAST_GAP, castX = ns.CAST_SPOT, castY = ns.CAST_SPOT,castTickWidth = ns.CAST_TICK_WIDTH, minimapAngle = ns.MINIMAP_ANGLE, keybindSize = ns.KEYBIND_SIZE,
+ns.SKY_SIZE = { 20, 80 } -- the Skyriding bar's icons (Skyriding.lua)
+ns.SKY_SPACING = { 0, 20 } -- and the room between them
+local NUMBERS = { skyridingSize = ns.SKY_SIZE, skyridingSpacing = ns.SKY_SPACING, procAlertSize = ns.PROC_SIZE, shieldArcSize = ns.SHIELD_SIZE, castHeight = ns.CAST_HEIGHT, castTextSize = ns.CAST_TEXT_SIZE, castWidth = ns.CAST_WIDTH, castGap = ns.CAST_GAP, castX = ns.CAST_SPOT, castY = ns.CAST_SPOT,castTickWidth = ns.CAST_TICK_WIDTH, minimapAngle = ns.MINIMAP_ANGLE, keybindSize = ns.KEYBIND_SIZE,
     barScale = ns.BAR_SCALE, windowScale = ns.WINDOW_SCALE, barDarkness = ns.BAR_DARKNESS, pullBarSize = ns.RAID_SIZE, pullNumberSize = ns.RAID_SIZE,
     warningSize = ns.RAID_SIZE, emoteSize = ns.RAID_SIZE, raidSize = ns.RAID_SIZE_ALL, pulseSize = ns.PULSE_SIZE, pulseTime = ns.PULSE_TIME,
     pulseLongSize = ns.PULSE_LONG_SIZE, pulseLongTime = ns.PULSE_LONG_TIME,
@@ -2591,6 +2596,51 @@ end
 function ns.SetProcSpot(x, y)
     if not db then return end
     db.procSpot = type(x) == "number" and type(y) == "number" and { x = x, y = y } or nil
+end
+
+-- The Skyriding bar (retail, Skyriding.lua): where it sits, its middle from
+-- the screen's middle, and its abilities in your order (spell IDs; none
+-- kept: every one you know, in your spellbook's order).
+function ns.SkySpot()
+    local spot = db and db.skyridingSpot
+    if type(spot) == "table" and type(spot.x) == "number" and type(spot.y) == "number" then return spot.x, spot.y end
+    return nil
+end
+
+function ns.SetSkySpot(x, y)
+    if not db then return end
+    db.skyridingSpot = type(x) == "number" and type(y) == "number" and { x = x, y = y } or nil
+end
+
+function ns.SkySpells()
+    local kept = db and db.skyridingSpells
+    if type(kept) ~= "table" then return nil end
+    local out = {}
+    for _, id in ipairs(kept) do
+        if type(id) == "number" then out[#out + 1] = id end
+    end
+    return out
+end
+
+function ns.SetSkySpells(list)
+    if not db then return end
+    db.skyridingSpells = type(list) == "table" and list or nil
+end
+
+-- Totem cooldowns (retail, Totems.lua): the totems whose cooldowns show on
+-- the Totems bar, in your order (spell IDs).
+function ns.TotemCDs()
+    local kept = db and db.totemCooldowns
+    local out = {}
+    for _, id in ipairs(type(kept) == "table" and kept or {}) do
+        if type(id) == "number" then out[#out + 1] = id end
+    end
+    return out
+end
+
+function ns.SetTotemCDs(list)
+    if not db then return end
+    db.totemCooldowns = type(list) == "table" and #list > 0 and list or nil
 end
 
 -- Where each Shield arc look sits (ShieldArc.lua), from the middle of the
@@ -5568,5 +5618,7 @@ loader:SetScript("OnEvent", function(self, event, name)
         if ns.ProcAlerts then ns.ProcAlerts:Start() end
         -- Shield arc: the same, only while turned on (ShieldArc.lua).
         if ns.ShieldArc then ns.ShieldArc:Start() end
+        -- The Skyriding bar: retail only, while turned on (Skyriding.lua).
+        if ns.Skyriding then ns.Skyriding:Start() end
     end
 end)

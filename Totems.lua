@@ -234,6 +234,10 @@ local function NewSpot(parent, letter, preview)
     label:SetWordWrap(false)
     label:SetText(ELEMENTS[letter].name)
     spot.placed, spot.art, spot.label = placed, art, label
+    -- Retail: its border and shadow are the placed layer's own, so they come
+    -- and go with the totem, in a fight too (an empty spot shows nothing
+    -- there: Squirt, 1 Jan 2027, a blank box over his totem cooldowns).
+    if ns.RETAIL then spot.decor = Style:Decor(placed, spot) end
 
     local warn = CreateFrame("Frame", nil, placed)
     warn:SetAllPoints()
@@ -555,9 +559,95 @@ local function Times(spot, face, timer)
     Style:AuraNumbers(spot.parts)
 end
 
+-- Totem cooldowns (retail only; Squirt, 1 Jan 2027: "I want to see its CD
+-- so when it's off CD I can place it again", and not on a Cooldowns bar):
+-- after the totems that are down, a spot for each totem picked on the page
+-- (TotemsPage.lua), its icon and its spell's cooldown, greyed while it
+-- cools down. The game's answers go to the spot as they are (secret in a
+-- fight, never read here). Plain frames of the addon's own.
+local cdListener
+local function Cooling(spot)
+    local duration = C_Spell.GetSpellCooldownDuration and C_Spell.GetSpellCooldownDuration(spot.spellID, true)
+    if duration then
+        spot.cooldown:SetCooldownFromDurationObject(duration)
+        spot.art:SetDesaturated(duration:IsActive())
+    else
+        spot.cooldown:Clear()
+        spot.art:SetDesaturated(false)
+    end
+end
+
+local function RefreshCooldowns()
+    for _, bar in ipairs({ state.bar, state.previewFrame }) do
+        for _, spot in ipairs(bar and bar.cdSpots or {}) do
+            if spot:IsShown() and spot.spellID then Cooling(spot) end
+        end
+    end
+end
+
+-- Every totem you know (your spellbook's, by name), for the page's list.
+function M:KnownTotems()
+    local out = {}
+    if not (ns.RETAIL and ns.Spells) then return out end
+    ns.Spells:Find("")
+    for _, entry in ipairs(ns.Spells:List() or {}) do
+        local id = entry.spellID
+        if entry.kind == "spell" and type(entry.name) == "string" and entry.name:find(" Totem$") and type(id) == "number"
+            and IsPlayerSpell and IsPlayerSpell(id) then
+            out[#out + 1] = id
+        end
+    end
+    return out
+end
+
+-- The picked ones you still know, in your order.
+function M:CooldownSpells()
+    local known, out = {}, {}
+    for _, id in ipairs(self:KnownTotems()) do known[id] = true end
+    for _, id in ipairs(ns.TotemCDs()) do
+        if known[id] then out[#out + 1] = id end
+    end
+    return out
+end
+
+local function CooldownSpots(bar)
+    if not (ns.RETAIL and bar) then return nil end
+    bar.cdSpots = bar.cdSpots or {}
+    local spells, out = M:CooldownSpells(), {}
+    for i, id in ipairs(spells) do
+        local spot = bar.cdSpots[i]
+        if not spot then
+            spot = CreateFrame("Frame", nil, bar)
+            spot:EnableMouse(false)
+            spot.art = spot:CreateTexture(nil, "ARTWORK")
+            spot.art:SetAllPoints()
+            Style:Zoom(spot.art)
+            spot.cooldown = CreateFrame("Cooldown", nil, spot, "CooldownFrameTemplate")
+            spot.cooldown:SetAllPoints(spot.art)
+            spot.cooldown:SetDrawBling(false)
+            spot.decor = Style:Decor(spot, spot)
+            bar.cdSpots[i] = spot
+        end
+        spot.spellID = id
+        spot.art:SetTexture(C_Spell.GetSpellTexture(id))
+        spot:Show()
+        out[i] = spot
+    end
+    for i = #spells + 1, #bar.cdSpots do
+        bar.cdSpots[i].spellID = nil
+        bar.cdSpots[i]:Hide()
+    end
+    if #spells > 0 and not cdListener then
+        cdListener = CreateFrame("Frame")
+        cdListener:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+        cdListener:SetScript("OnEvent", RefreshCooldowns)
+    end
+    return out
+end
+
 -- The spots in order on bar (the bar itself or the page's preview), at the
 -- size and in the look chosen. The game's slots' looks out of a fight only.
--- Returns the bar's size.
+-- Returns the bar's size. (Retail: the totem cooldowns' spots after them.)
 local function Lay(bar, spots, data, fight)
     local size = ns.IconSize(data)
     local high, face, ratio = ns.IconHeight(data, size), ns.IconFace(data, size), ns.IconRatio(data, size)
@@ -566,11 +656,31 @@ local function Lay(bar, spots, data, fight)
         list[i] = spots[letter]
         list[i]:SetSize(size, high)
     end
+    local elements = #list
+    local cooldowns = CooldownSpots(bar) or {}
+    for _, spot in ipairs(cooldowns) do
+        list[#list + 1] = spot
+        spot:SetSize(size, high)
+    end
     local width, height = ns.Bars:Arrange(bar, list, #list, data)
     bar:SetSize(width, height)
     local font, timer = Style:NameFont(), ns.Get("totemTimer") == true
     local border, shadow = Style:DecorFor("icon", true)
-    for _, spot in ipairs(list) do
+    -- (Retail: one picked for the whole bar goes round each totem instead,
+    -- as the bar's own would box the empty spots in.)
+    if ns.RETAIL then
+        local boxed, shaded = Style:DecorFor("bar", true)
+        border, shadow = border or boxed, shadow or shaded
+    end
+    for _, spot in ipairs(cooldowns) do
+        Style:ShowDecor(spot.decor, border, shadow)
+        Style:CooldownLook(spot.cooldown)
+        spot.cooldown:SetCountdownFont(Style:Countdown(face))
+        spot.cooldown:SetHideCountdownNumbers(not timer)
+        Cooling(spot)
+    end
+    for n = 1, elements do
+        local spot = list[n]
         Style:Shape(spot.emptyKit, size, nil, ratio)
         Style:Shape(spot.kit, size, nil, ratio)
         Style:Shape(spot.redKit, size, nil, ratio)
@@ -585,6 +695,7 @@ local function Lay(bar, spots, data, fight)
         Style:ShowDecor(spot.decor, border, shadow)
     end
     border, shadow = Style:DecorFor("bar", true)
+    if ns.RETAIL then border, shadow = false, false end
     local short = bar.short == true
     Style:ShowDecor(bar.decor, border, shadow)
     Style:ShowDecor(bar.tailDecor, border and short, shadow and short)
@@ -1042,6 +1153,7 @@ end
 -- For the tests and the Totems page (TotemsPage.lua): the preview drawn as
 -- chosen now. Returns its size, for the page to fit it in its box.
 function M:DrawPreview(preview)
+    state.previewFrame = preview -- (its totem cooldowns refresh with the bar's)
     local width, height = Lay(preview, preview.spots, Data(), InCombatLockdown())
     local range = (not ns.RETAIL and ns.Get("totemRange") == true)
     for _, letter in ipairs(LETTERS) do

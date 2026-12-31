@@ -511,7 +511,7 @@ function S:Update()
     if ns.Get("shieldArcAmount") ~= true then
         words = ""
     elseif frame.moving then
-        words = tostring(full)
+        words = full -- (as it is: with Max health picked it can be the game's own secret, 1 Jan 2027)
     elseif util and util.TruncateWhenZero then
         words = util.TruncateWhenZero(value)
     end

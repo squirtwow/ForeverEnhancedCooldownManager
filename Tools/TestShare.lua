@@ -1943,7 +1943,8 @@ end
 -- So do Trigger glows (TriggerGlows.lua, 29 Dec 2026), colours included.
 for _, key in ipairs({ "triggerInterrupt", "triggerBreak", "triggerActionBars", "triggerInterruptColour", "triggerInterruptColourCustom",
     "triggerBreakColour", "triggerBreakColourCustom", "triggerDispel", "triggerDispelColour", "triggerDispelColourCustom",
-    "missingCooldownColour", "missingCooldownColourCustom" }) do -- (and Show cooldowns while missing's colour, 31 Dec 2026)
+    "missingCooldownColour", "missingCooldownColourCustom",
+    "skyriding", "skyridingSize", "skyridingSpacing" }) do -- (and the retail Skyriding bar, 1 Jan 2027) -- (and Show cooldowns while missing's colour, 31 Dec 2026)
     H.NOT_SHARED[#H.NOT_SHARED + 1] = key
 end
 -- So does the Shield arc (ShieldArc.lua, 28 Dec 2026).

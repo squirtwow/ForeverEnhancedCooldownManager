@@ -235,6 +235,117 @@ local function BuildOrder(window, page)
     end
 end
 
+-- Totem cooldowns (retail only; Squirt, 1 Jan 2027: "a simple drag and
+-- drop from the empty space"): in the order pickers' room (retail has no
+-- elements), a row of the totems whose cooldowns show on the bar, and under
+-- it every totem you know. Drag one from the list into the row to add it,
+-- drag one in the row onto another to swap them, or out of the row to take
+-- it off. Totems.lua draws them.
+local CD_ICON, CD_GAP = 32, 6
+local function BuildCooldowns(window, page, inner)
+    local M = ns.Totems
+    local options = page.options
+    local heading = T:Text(options, "GameFontHighlightSmall", T.MUTED)
+    heading:SetPoint("TOPLEFT", 0, -168) -- (clear of Show totem names)
+    heading:SetText("TOTEM COOLDOWNS")
+    local note = T:Text(options, "GameFontHighlightSmall", T.MUTED)
+    note:SetPoint("LEFT", heading, "RIGHT", 10, 0)
+    note:SetText("Drag a totem into the row to see its cooldown on the bar. Drag it out to take it off.")
+    local row = CreateFrame("Frame", nil, options, "BackdropTemplate")
+    row:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -8)
+    row:SetSize(inner, CD_ICON + 12)
+    T:Flat(row, T.FIELD, T.CONTROL_BORDER)
+    local empty = T:Text(row, "GameFontHighlightSmall", T.MUTED)
+    empty:SetPoint("LEFT", 10, 0)
+    empty:SetText("Drag totems here.")
+    local listHeading = T:Text(options, "GameFontHighlightSmall", T.MUTED)
+    listHeading:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, -12)
+    listHeading:SetText("YOUR TOTEMS")
+    local parts = { heading = heading, note = note, row = row, empty = empty, listHeading = listHeading, picked = {}, known = {} }
+    page.cooldowns = parts
+    local function Save(list)
+        ns.SetTotemCDs(list)
+        M:Apply()
+        window:Refresh()
+    end
+    local function Index(list, id)
+        for n, have in ipairs(list) do
+            if have == id then return n end
+        end
+    end
+    -- An icon to drag: from the row (inRow) or the list.
+    local function Icon(parent, inRow)
+        local icon = CreateFrame("Button", nil, parent)
+        icon:SetSize(CD_ICON, CD_ICON)
+        icon.art = icon:CreateTexture(nil, "ARTWORK")
+        icon.art:SetAllPoints()
+        ns.Style:Zoom(icon.art)
+        icon:RegisterForDrag("LeftButton")
+        icon:SetScript("OnDragStart", function(self) self:SetAlpha(.4) end)
+        icon:SetScript("OnDragStop", function(self)
+            self:SetAlpha(1)
+            local list, id = M:CooldownSpells(), self.spellID
+            local overRow = row:IsMouseOver()
+            if inRow then
+                local from = Index(list, id)
+                if not overRow then
+                    if from then table.remove(list, from) end
+                    return Save(list)
+                end
+                for _, other in ipairs(parts.picked) do
+                    if other:IsShown() and other ~= self and other:IsMouseOver() then
+                        local to = Index(list, other.spellID)
+                        if from and to then list[from], list[to] = list[to], list[from] end
+                        return Save(list)
+                    end
+                end
+            elseif overRow and not Index(list, id) then
+                list[#list + 1] = id
+                Save(list)
+            end
+        end)
+        window:Hint(icon, function()
+            local name = icon.spellID and C_Spell.GetSpellName(icon.spellID) or ""
+            if inRow then return name .. ": drag it out of the row to take it off, or onto another to swap them." end
+            return name .. ": drag it into the row above to see its cooldown on the bar."
+        end)
+        return icon
+    end
+    function parts:Refresh()
+        local shown = ns.RETAIL == true
+        for _, part in ipairs({ self.heading, self.note, self.row, self.listHeading }) do part:SetShown(shown) end
+        if not shown then
+            for _, icon in ipairs(self.known) do icon:Hide() end
+            return
+        end
+        local picked, on = M:CooldownSpells(), {}
+        for i, id in ipairs(picked) do
+            on[id] = true
+            local icon = self.picked[i] or Icon(self.row, true)
+            self.picked[i] = icon
+            icon:ClearAllPoints()
+            icon:SetPoint("LEFT", self.row, "LEFT", 6 + (i - 1) * (CD_ICON + CD_GAP), 0)
+            icon.spellID = id
+            icon.art:SetTexture(C_Spell.GetSpellTexture(id))
+            icon:Show()
+        end
+        for i = #picked + 1, #self.picked do self.picked[i]:Hide() end
+        self.empty:SetShown(#picked == 0)
+        local known = M:KnownTotems()
+        for i, id in ipairs(known) do
+            local icon = self.known[i] or Icon(options, false)
+            self.known[i] = icon
+            icon:ClearAllPoints()
+            icon:SetPoint("TOPLEFT", self.listHeading, "BOTTOMLEFT", (i - 1) * (CD_ICON + CD_GAP), -8)
+            icon.spellID = id
+            icon.art:SetTexture(C_Spell.GetSpellTexture(id))
+            icon.art:SetDesaturated(on[id] == true)
+            icon:Show()
+        end
+        for i = #known + 1, #self.known do self.known[i]:Hide() end
+    end
+end
+
 function ns.BuildTotemsPage(window, page, width)
     local M = ns.Totems
     local inner = width - 32
@@ -246,6 +357,7 @@ function ns.BuildTotemsPage(window, page, width)
     BuildTray(window, page, inner)
     BuildOptions(window, page, inner)
     BuildOrder(window, page)
+    BuildCooldowns(window, page, inner)
     -- While it's off: "The Totems bar is off." and Tick it, the rest dimmed
     -- (Theme.lua T:OffLine).
     T:OffLine(window, page, { name = "The Totems bar", after = title, status = status, ticks = { page.master },
@@ -272,6 +384,7 @@ function ns.BuildTotemsPage(window, page, width)
         self.range:SetShown(not ns.RETAIL)
         if self.orderLabel then self.orderLabel:SetShown(not ns.RETAIL) end
         for _, picker in pairs(self.order) do picker:SetShown(not ns.RETAIL) end
+        self.cooldowns:Refresh() -- (retail: totem cooldowns, in the order's room)
 
         -- How many are down: out of a fight only (the game won't say in one).
         local said = "Off. Tick the box below to start."

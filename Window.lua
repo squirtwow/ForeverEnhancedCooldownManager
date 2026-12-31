@@ -3350,7 +3350,12 @@ local NAV_NOTES = {
     totems = "Your totems on a bar of their own: each one's time left, and red when you're out of its range.",
     fill = "A spell you can't pay for fills up from the bottom with the power it needs.",
     dots = "The damage your spells still have to deal, marked on your target's health bar.",
+    announce = "Calls out the spells you tick in chat: when you cast them, and when they're ready again.",
+    procs = "A big icon near your character while a proc is up, and trigger glows for your interrupt, break free and cure spells.",
+    skyriding = "Your Skyriding abilities on a bar of their own, only while you're on a Skyriding mount.",
 }
+-- (Retail: no red by range; each totem's cooldown instead.)
+if ns.RETAIL then NAV_NOTES.totems = "Your totems on a bar of their own: each one's time left, and the cooldowns of the ones you pick." end
 
 -- A bar's row (previews), or a page's tile at x (tileX): the same lit fill,
 -- glow, hover and note, but the tile TILE.width wide with its name centred
@@ -3955,7 +3960,7 @@ end
 -- them. Unlock bars on the Layout page does the same (Bars.lua calls
 -- ns.ShowAllMovers). Each part's own Move still works by itself.
 local allShown = false
-local MOVERS = { "ProcAlerts", "ShieldArc", "Dots", "Pulse" }
+local MOVERS = { "ProcAlerts", "ShieldArc", "Dots", "Pulse", "Skyriding" }
 
 function ns.AllUnlocked()
     return allShown
@@ -4266,7 +4271,9 @@ local function BuildWindow()
     local announcePage = ns.BuildAnnouncePage ~= nil
     -- Proc alerts (23 Dec 2026), after it: a new file too.
     local procsPage = ns.BuildProcAlertsPage ~= nil and ns.ProcAlerts ~= nil
-    if raidPage or pulsePage or totemsPage or fillPage or dotsPage or announcePage or procsPage then
+    -- Skyriding (retail only, 1 Jan 2027), last: a new file too.
+    local skyPage = ns.BuildSkyridingPage ~= nil and ns.Skyriding ~= nil and ns.Skyriding:Available()
+    if raidPage or pulsePage or totemsPage or fillPage or dotsPage or announcePage or procsPage or skyPage then
         local moreRule = nav:CreateTexture(nil, "BORDER")
         moreRule:SetPoint("TOPLEFT", 12, -(y + 3))
         moreRule:SetPoint("RIGHT", -12, 0)
@@ -4285,6 +4292,7 @@ local function BuildWindow()
         if dotsPage then Listed("dots", "DoTs") end
         if announcePage then Listed("announce", "Announce") end
         if procsPage then Listed("procs", "Proc alerts") end
+        if skyPage then Listed("skyriding", "Skyriding") end
         EndRow()
     end
     -- The bars' room (LayBars): the list's height (489) less What's new at
@@ -4347,6 +4355,10 @@ local function BuildWindow()
     if procsPage then
         window.pages.procs = Page()
         ns.BuildProcAlertsPage(window, window.pages.procs, WIDTH - NAV - 2)
+    end
+    if skyPage then
+        window.pages.skyriding = Page()
+        ns.BuildSkyridingPage(window, window.pages.skyriding, WIDTH - NAV - 2)
     end
     BuildGeneral(window, window.pages.general)
     ns.BuildBarPage(window, window.pages.bar, WIDTH - NAV - 2)
