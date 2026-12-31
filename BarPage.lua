@@ -3502,6 +3502,8 @@ function ns.BuildBarPage(window, page, width)
             onlyShort, keepColour, keepColour.closeGaps }) do
             part:SetShown(not aura)
         end
+        -- (Retail: the game lights every proc itself, 1 Jan 2027.)
+        if ns.RETAIL then glowProcs:Hide() end
         -- Show only when I can't afford it: When ready, On cooldown and Dim
         -- greyed with why while it's ticked, their choices kept.
         local short = not aura and data.onlyShort == true

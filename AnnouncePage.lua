@@ -124,8 +124,61 @@ local ICON_IDS = {
     ["Portal: Darnassus"] = 11419,}
 ns.ANNOUNCE_SPELLS, ns.ANNOUNCE_PORTALS = SPELLS, PORTALS -- (for the tests)
 
+-- Retail (Squirt, 1 Jan 2027: "do it for all classes/specs"): your own
+-- spellbook's instead of a list by class, so it's right for every spec and
+-- changes with your talents: your interrupts, then the spells with the
+-- longest cooldowns of LONG seconds or more, as many as the page has room
+-- for, then your portals. Not the General tab's (Revive Battle Pets, the
+-- Skyriding abilities, racials). Any other can be typed in.
+local LONG, ROOM = 60, 15
+local function RetailList()
+    local S, X = ns.Spells, ns.BarExtras
+    if not S then return {} end
+    S:Find("") -- (the spell list read again if it's stale)
+    local _, class = UnitClass("player")
+    local kicks, general = {}, nil
+    for _, name in ipairs(X and X.INTERRUPTS and X.INTERRUPTS[class] or {}) do kicks[name] = true end
+    if C_SpellBook and C_SpellBook.GetSpellBookSkillLineInfo then
+        local info = C_SpellBook.GetSpellBookSkillLineInfo(1)
+        general = info and info.name
+    end
+    local function Plain(value) return type(value) == "number" and not (issecretvalue and issecretvalue(value)) end
+    local first, long, portals = {}, {}, {}
+    for _, entry in ipairs(S:List() or {}) do
+        local id, name = entry.spellID, entry.name
+        if entry.kind == "spell" and type(id) == "number" and type(name) == "string" and entry.line ~= general then
+            local ok, ms = pcall(GetSpellBaseCooldown or function() end, id)
+            local wait = ok and Plain(ms) and ms / 1000 or 0
+            -- (A spell with charges has its time on the charge instead.)
+            local got, charges = pcall(C_Spell.GetSpellCharges or function() end, id)
+            local each = got and type(charges) == "table" and charges.cooldownDuration
+            if Plain(each) then wait = math.max(wait, each) end
+            if kicks[name] then
+                first[#first + 1] = name
+            elseif name:find("^Portal: ") then
+                portals[#portals + 1] = name
+            elseif wait >= LONG then
+                long[#long + 1] = { name = name, wait = wait }
+            end
+        end
+    end
+    table.sort(long, function(a, b)
+        if a.wait ~= b.wait then return a.wait > b.wait end
+        return a.name < b.name
+    end)
+    local list = first
+    for _, spell in ipairs(long) do
+        if #list < ROOM then list[#list + 1] = spell.name end
+    end
+    for _, name in ipairs(portals) do
+        if #list < ROOM then list[#list + 1] = name end
+    end
+    return list
+end
+
 -- Your class's spells on the list, in its order (a Mage's portals after).
 function ns.AnnounceList()
+    if ns.RETAIL then return RetailList() end
     local ok, _, class = pcall(UnitClass, "player")
     local list = {}
     for _, name in ipairs(ok and SPELLS[class] or {}) do list[#list + 1] = name end
@@ -287,7 +340,8 @@ function ns.BuildAnnouncePage(window, page, width)
     page.add = add
     page.none = T:Text(page, "GameFontHighlightSmall", T.MUTED)
     page.none:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -12)
-    page.none:SetText("Nothing on the list for your class yet. Add a spell above.")
+    page.none:SetText(ns.RETAIL and "No spells with a long cooldown yet. Add a spell above."
+        or "Nothing on the list for your class yet. Add a spell above.")
     page.rows = {}
 
     -- The two lines as chat shows them: yours, or the one being typed.
@@ -331,8 +385,18 @@ function ns.BuildAnnouncePage(window, page, width)
             row.icon:ClearAllPoints()
             row.icon:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", column * COLUMN, -(10 + line * ROW))
             row.icon:SetTexture(Art(name))
-            row.tick.text:SetText(name)
-            row.tick:SetSize(18 + (row.tick.text:GetStringWidth() or 0), 16)
+            -- (A long name cut to its column, whole on hover, as on Proc alerts.)
+            local text = row.tick.text
+            text:SetWidth(0)
+            text:SetWordWrap(false)
+            text:SetText(name)
+            local wide = math.min(text:GetStringWidth() or 0, COLUMN - ICON - 32 - (own[name] and 20 or 0))
+            text:SetWidth(wide)
+            row.tick:SetSize(18 + wide, 16)
+            if not row.hinted then
+                row.hinted = true
+                window:Hint(row.tick, function() return row.spell end)
+            end
             row.tick:SetChecked(picked[name] == true)
             row.icon:Show()
             row.tick:Show()

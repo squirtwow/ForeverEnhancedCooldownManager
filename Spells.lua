@@ -638,10 +638,12 @@ end
 -- and the buffs and procs it tracks for your spec (Lava Surge), listed with
 -- the procs. On Forever, Ranks.lua does both, so this reads nothing there.
 local viewerSeen = {}
+local slotBuffs = {} -- (retail: each trinket slot's buffs, its procs too, as the game lists them: ReadViewer)
 local function ReadViewer()
     wipe(viewerLinks)
     wipe(viewerBuffs)
     wipe(viewerSeen)
+    wipe(slotBuffs)
     local api = C_CooldownViewer
     if not (RETAIL and api and api.GetCooldownViewerCategorySet and api.GetCooldownViewerCooldownInfo) then return end
     local kinds = Enum and Enum.CooldownViewerCategory or {}
@@ -654,6 +656,17 @@ local function ReadViewer()
         for _, cooldownID in ipairs(ok and type(ids) == "table" and ids or {}) do
             local fine, info = pcall(api.GetCooldownViewerCooldownInfo, cooldownID)
             local spell = fine and type(info) == "table" and info.spellID
+            -- What the trinket worn in a slot can put on you (1 Jan 2027): for
+            -- the Trinket 1 and Trinket 2 entries (AddTrinkets), no proc of its own.
+            local slot = fine and type(info) == "table" and category == (kinds.EquipSlotTracked or 8) and info.equipSlot
+            if Open(slot) and type(slot) == "number" then
+                local buffs = slotBuffs[slot] or {}
+                slotBuffs[slot] = buffs
+                for _, linked in ipairs(info.linkedSpellIDs or {}) do
+                    if Open(linked) and type(linked) == "number" then buffs[#buffs + 1] = linked end
+                end
+                spell = nil
+            end
             if Open(spell) and type(spell) == "number" then
                 local links = viewerLinks[spell] or {}
                 for _, linked in ipairs(info.linkedSpellIDs or {}) do
@@ -998,6 +1011,21 @@ local function AddTrinkets()
         if read then worn[trinket.slot] = read end
         if fighting then held = true end
         read = worn[trinket.slot] or { why = "unread" }
+        -- Retail: with the buffs the game says it can put on you, its procs
+        -- too, so one with no use lights as well.
+        local more = RETAIL and not fighting and read.item and slotBuffs[trinket.slot] or nil
+        if more and #more > 0 then
+            local ids, have = {}, {}
+            for _, list in ipairs({ read.ids or {}, more }) do
+                for _, id in ipairs(list) do
+                    if not have[id] then
+                        have[id] = true
+                        ids[#ids + 1] = id
+                    end
+                end
+            end
+            read.why, read.ids, read.procs = "buff", ids, true
+        end
         Add({ key = trinket.key, name = trinket.name, kind = "trinket", line = S.LINES.trinkets, trinket = trinket.slot,
             ids = read.ids or {}, icon = read.icon or TRINKET_ICON, rankText = "", worn = read })
     end
@@ -1114,6 +1142,7 @@ end
 function S:TrinketNote(entry)
     local read = entry and entry.worn or {}
     local why, name = read.why, read.name
+    if why == "buff" and read.procs then return "It lights while a buff from " .. name .. " is on you, with its time left." end
     if why == "buff" then return "It lights while the buff from using " .. name .. " is on you, with its time left." end
     if why == "empty" then return "No trinket is in that slot, so it shows as missing." end
     if why == "nouse" then return name .. " has no use, so it shows as missing." end

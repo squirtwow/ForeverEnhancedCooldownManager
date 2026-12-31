@@ -198,6 +198,7 @@ function ns.BuildCastBarPage(window, page, width)
         choice:SetPoint("TOPLEFT", 100, y)
         local chosen = T:Text(options, "GameFontHighlightSmall", T.MUTED)
         chosen:SetPoint("TOPLEFT", 100 + choice:GetWidth() + 8, y - 4)
+        choice.caption = label
         return choice, chosen
     end
     local colour, chosen = Colours("Cast colour", "castColour", -54,
@@ -464,6 +465,7 @@ function ns.BuildCastBarPage(window, page, width)
         shown:SetChecked(casts)
         swings:SetChecked(swinging)
         swings:SetShown(not ns.RETAIL)
+        for _, part in ipairs({ swingColour, swingColour.caption, swingChosen }) do part:SetShown(not ns.RETAIL) end
         always:SetChecked(ns.Get("swingAlways"))
         always:SetShown(swinging and true or false)
         together:SetChecked(ns.Get("swingBoth"))

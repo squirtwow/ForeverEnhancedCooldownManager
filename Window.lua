@@ -905,7 +905,13 @@ local function TextPanel(window)
     shade.queuedSpell = Extra("Show queued spell", "queuedSpell",
         "Shows the spell that goes off next as a small icon beside your cast bar: one queued during a cast, or Heroic Strike and"
         .. " the like waiting for your swing. Needs the cast bar or swing timer on.")
-    rows[#rows + 1] = { parts = { { shade.byAmount, 16, 0 }, { shade.queued, 172, 0 }, { shade.queuedSpell, 372, 0 } } }
+    -- (Retail has no swings to queue: no Show queued swing cost there.)
+    if ns.RETAIL then
+        shade.queued:Hide()
+        rows[#rows + 1] = { parts = { { shade.byAmount, 16, 0 }, { shade.queuedSpell, 172, 0 } } }
+    else
+        rows[#rows + 1] = { parts = { { shade.byAmount, 16, 0 }, { shade.queued, 172, 0 }, { shade.queuedSpell, 372, 0 } } }
+    end
     -- Highlight power (a player's idea, 9 Dec 2026; ResourceExtras.lua): the
     -- power bar in colours of its own at up to three levels, each with a
     -- glow if wanted. The row: the tick, Levels (its box, greyed until
