@@ -10,6 +10,18 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.14.9",
+        sections = {
+            { "Added", {
+                "Added sharper icons on the Totems bar.",
+            } },
+            { "Fixed", {
+                "Fixed spells and items with long cooldowns showing as ready after you restart your PC.",
+                "Fixed an error while moving the Shield arc with Max health picked.",
+            } },
+        },
+    },
+    {
         version = "1.14.8",
         sections = {
             { "Added", {
