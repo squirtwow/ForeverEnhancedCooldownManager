@@ -455,7 +455,7 @@ local function Lit(alert)
     end
     local duration = C_Spell.GetSpellCooldownDuration and C_Spell.GetSpellCooldownDuration(id, true)
     if duration and alert.inner.SetAlphaFromBoolean then
-        alert.inner:SetAlphaFromBoolean(duration:IsActive(), 0, 1)
+        alert.inner:SetAlphaFromBoolean(ns.OnCooldown(id, duration), 0, 1)
     else
         alert.inner:SetAlpha(1)
     end

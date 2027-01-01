@@ -570,7 +570,7 @@ local function Cooling(spot)
     local duration = C_Spell.GetSpellCooldownDuration and C_Spell.GetSpellCooldownDuration(spot.spellID, true)
     if duration then
         spot.cooldown:SetCooldownFromDurationObject(duration)
-        spot.art:SetDesaturated(duration:IsActive())
+        spot.art:SetDesaturated(ns.OnCooldown(spot.spellID, duration))
     else
         spot.cooldown:Clear()
         spot.art:SetDesaturated(false)

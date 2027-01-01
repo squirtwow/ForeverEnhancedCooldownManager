@@ -461,7 +461,8 @@ local function RefreshItem(icon, data, follows)
         start, duration = C_Item.GetItemCooldown(icon.itemID)
     end
     if Open(start) and Open(duration) and type(start) == "number" and type(duration) == "number" then
-        local active = start > 0 and duration > 1.5
+        -- (Below 0: begun before the computer was started.)
+        local active = start ~= 0 and duration > 1.5
         if active then icon.cooldown:SetCooldown(start, duration) else icon.cooldown:Clear() end
         icon.texture:SetDesaturated(active and not data.keepColour)
         local cooling, ready = Alphas(data, icon.cantCast, icon.short)
@@ -655,7 +656,7 @@ local function SpellCooldownOnly(icon, data)
     if duration then
         icon.cooldown:SetCooldownFromDurationObject(duration)
         -- Secret in combat: passed to the game as it is, never tested here.
-        active = duration:IsActive()
+        active = ns.OnCooldown(id, duration)
         -- Keep colour on cooldown: never grey (the secret answer untested).
         if data.keepColour then
             icon.texture:SetDesaturated(false)
@@ -715,7 +716,7 @@ local function ReadyGlow(icon)
     ns.SetGlow(host, true)
     local duration = C_Spell.GetSpellCooldownDuration and C_Spell.GetSpellCooldownDuration(icon.spellID, true)
     if not duration then return host:SetAlpha(1) end
-    local active = duration:IsActive()
+    local active = ns.OnCooldown(icon.spellID, duration)
     if host.SetAlphaFromBoolean then
         host:SetAlphaFromBoolean(active, 0, 1)
     else

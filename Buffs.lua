@@ -1946,7 +1946,7 @@ local function ReadyGate(host)
     if not duration then return gate:SetAlpha(1) end
     host.timer:SetCooldownFromDurationObject(duration)
     if gate.SetAlphaFromBoolean then
-        gate:SetAlphaFromBoolean(duration:IsActive(), 0, 1)
+        gate:SetAlphaFromBoolean(ns.OnCooldown(id, duration), 0, 1)
     else
         gate:SetAlpha(1)
     end

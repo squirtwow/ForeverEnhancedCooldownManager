@@ -451,8 +451,8 @@ local function Cooling(spellID, itemID)
         if ok and Open(info) and type(info) == "table" then start, duration = info.startTime, info.duration end
     end
     if not (Open(start) and Open(duration)) or type(start) ~= "number" or type(duration) ~= "number" then return nil end
-    if duration <= 1.5 or start <= 0 then return nil end
-    local left = start + duration - GetTime()
+    if duration <= 1.5 or start == 0 then return nil end
+    local left = ns.CooldownStart(start) + duration - GetTime()
     if left <= 0 then return nil end
     return Left(left)
 end
@@ -913,8 +913,8 @@ local function Left(id)
     if not (ok and Open(info) and type(info) == "table") then return nil end
     local start, duration = info.startTime, info.duration
     if not (Open(start) and Open(duration)) or type(start) ~= "number" or type(duration) ~= "number" then return nil end
-    if duration <= GCD or start <= 0 then return 0 end
-    return math.max(0, start + duration - GetTime())
+    if duration <= GCD or start == 0 then return 0 end
+    return math.max(0, ns.CooldownStart(start) + duration - GetTime())
 end
 
 -- The spell's own cooldown in seconds, or nil.

@@ -181,7 +181,7 @@ function S:Refresh()
             local duration = C_Spell.GetSpellCooldownDuration and C_Spell.GetSpellCooldownDuration(id, true)
             if duration then
                 icon.cooldown:SetCooldownFromDurationObject(duration)
-                icon.texture:SetDesaturated(duration:IsActive())
+                icon.texture:SetDesaturated(ns.OnCooldown(id, duration))
             else
                 icon.cooldown:Clear()
                 icon.texture:SetDesaturated(false)

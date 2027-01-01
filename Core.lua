@@ -2131,6 +2131,44 @@ local function Open(value)
     return not (issecretvalue and issecretvalue(value))
 end
 
+-- A cooldown begun before the computer was last started (a player's report:
+-- Dedicated Study, 23 hours, back on a bar that hides it "with 7h timer").
+-- The game counts from the computer's start, and such a start can come back
+-- wrapped round, far ahead of now: still counting down on the sweep, but by
+-- the game's own answer not begun yet, so not active.
+
+-- A cooldown's start as a plain number, unwrapped.
+local WRAP = 2 ^ 32 / 1000 -- seconds
+function ns.CooldownStart(start)
+    if start > GetTime() + WRAP / 2 then return start - WRAP end
+    return start
+end
+
+-- Whether a spell's cooldown (its duration object) is running: the game's
+-- answer, secret in a fight, as it is; or true for one that hasn't "begun"
+-- by the above. Which those are can only be read out of a fight, so they're
+-- remembered for the next one, for as long as the game says the spell has a
+-- cooldown at all (isActive, never secret).
+local wrapped = {}
+function ns.OnCooldown(id, duration)
+    local active = duration:IsActive()
+    if not duration.HasStarted then return active end
+    if Open(active) then
+        if active then
+            wrapped[id] = nil
+            return active
+        end
+        local begun, none = duration:HasStarted(), duration:IsZero()
+        wrapped[id] = Open(begun) and Open(none) and begun == false and none == false or nil
+        return wrapped[id] or active
+    end
+    if not wrapped[id] then return active end
+    local info = C_Spell.GetSpellCooldown and C_Spell.GetSpellCooldown(id)
+    if type(info) == "table" and Open(info.isActive) and info.isActive == true then return true end
+    wrapped[id] = nil
+    return active
+end
+
 -- The list your form calls for, as the game says: 0 (Normal) for no form or
 -- one no list is for (a quest's disguise, a paladin's aura); stealthed with
 -- no form, Stealth's for a rogue, should the game not call it a form. Nil

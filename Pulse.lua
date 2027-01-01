@@ -807,7 +807,7 @@ local function Feed(watch)
     end
     if not (Open(start) and Open(length) and Open(enable) and type(start) == "number" and type(length) == "number") then return end
     -- Not enabled (0 or false) is on hold, as Blizzard's own read it (Cooldown.lua).
-    if start > 0 and length > ITEM_GCD and enable and enable ~= 0 then
+    if start ~= 0 and length > ITEM_GCD and enable and enable ~= 0 then
         cooldown:SetCooldown(start, length)
         -- Bag items sharing a cooldown (every potion) share this, so they
         -- pulse once. Kept once cleared, so it still names this one when
