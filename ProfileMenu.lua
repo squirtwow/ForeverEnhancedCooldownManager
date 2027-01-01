@@ -269,6 +269,7 @@ function ns.BuildProfileMenu(window, header, anchor)
     find:SetScript("OnClick", function() window:Select("presets") end)
     window:Hint(find, "Ready-made setups to import, on the Presets page.")
     window.profileFind = find
+    if ns.RETAIL then find:Hide() end -- (the presets are Forever's)
 
     -- Share and Import, beside it: the profile you're on as text, or one
     -- pasted in as a new profile (ProfileShare.lua: a new file, so only

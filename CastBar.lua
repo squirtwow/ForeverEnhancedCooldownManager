@@ -463,9 +463,29 @@ local CHANNEL_TICKS = {
     [1510] = 6, [14294] = 6, [14295] = 6, -- Volley
     [1316697] = 6, -- Wrack
 }
--- (Retail: none yet. These are Forever's counts by Forever's IDs; some IDs are
--- retail's too with other counts. Audit 31 Dec 2026.)
-if ns.RETAIL then CHANNEL_TICKS = {} end
+-- Retail's own, from its game data (12.1.7, 1 Jan 2027): the channels whose
+-- length and ticks both quicken with haste, so the count stays the same. Ones
+-- a talent can change, or with too many ticks to mark, are left out.
+if ns.RETAIL then
+    CHANNEL_TICKS = {
+        [5143] = 4, -- Arcane Missiles
+        [12051] = 6, -- Evocation
+        [205021] = 8, -- Ray of Frost
+        [314791] = 4, -- Shifting Power
+        [15407] = 6, -- Mind Flay
+        [64843] = 4, -- Divine Hymn
+        [740] = 6, -- Tranquility
+        [101546] = 3, [322729] = 3, -- Spinning Crane Kick
+        [115175] = 8, -- Soothing Mist
+        [117952] = 4, -- Crackling Jade Lightning
+        [443028] = 4, -- Celestial Conduit
+        [234153] = 5, -- Drain Life
+        [1257052] = 3, -- Dark Harvest
+        [257044] = 6, -- Rapid Fire
+        [1261193] = 3, -- Boomstick
+        [356995] = 3, -- Disintegrate
+    }
+end
 local MARK_COLOURS = { white = { 1, 1, 1, .8 }, black = { 0, 0, 0, .85 } }
 local NOTCH = .35 -- each notch's share of the bar's height
 local NONE = {}

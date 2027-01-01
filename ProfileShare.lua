@@ -443,7 +443,7 @@ local LAYOUT_DEFAULTS = { on = false, gap = ns.ROW_GAP[3], spacing = ns.ICON_GAP
 -- since the update after 1.10.19, so an older FECM leaves it out and says
 -- so).
 local KNOWN = { n = true, a = true, l = true, f = true, w = true, j = true, m = true, p = true, q = true, c = true, g = true,
-    i = true, t = true, x = true, z = true, r = true, s = true, y = true, Y = true, T = true }
+    i = true, t = true, x = true, z = true, r = true, s = true, y = true, Y = true, T = true, V = true }
 for _, tick in ipairs(ns.SHARE_TICKS) do KNOWN[tick.code] = true end
 local MAX_LOOKS = 200 -- entries with a look of their own
 
@@ -1022,6 +1022,8 @@ local function Clean(data)
         Skip()
     end
     shared.name = SharedName(data.n)
+    if data.V ~= nil and data.V ~= "retail" then Skip() end
+    shared.retail = data.V == "retail" or nil
     shared.skipped = skipped
     return shared
 end
@@ -1114,6 +1116,10 @@ function P.Describe(shared)
     local last = table.remove(with)
     if last then text = text .. ", with " .. (#with > 0 and (table.concat(with, ", ") .. " and ") or "") .. last end
     text = text .. "."
+    -- From the other game: its spells aren't yours.
+    if (shared.retail == true) ~= (ns.RETAIL == true) then
+        text = text .. (" It was made on %s, so some spells won't match."):format(shared.retail and "retail" or "Forever")
+    end
     if shared.skipped > 0 then
         text = text .. (" %d left out, as this version doesn't use %s."):format(shared.skipped, shared.skipped == 1 and "it" or "them")
     end
@@ -1245,6 +1251,7 @@ end
 function P.Export()
     if not ns.ProfileName() then return nil, "Your profile hasn't loaded yet." end
     local data = { a = ns.Version(), l = {}, g = SetupNow() }
+    if ns.RETAIL then data.V = "retail" end -- which game it's from (none: Forever)
     local custom, added, joins, forms = ns.CustomSpells(), {}, {}, {}
     -- A list's entries that read back, and the IDs of those added by name or ID.
     local function Listed(list)

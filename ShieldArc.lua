@@ -120,7 +120,9 @@ function S:Class()
 end
 
 function S:ForMe()
-    return self.CLASSES[self:Class() or ""] == true
+    -- (Retail: every class. The game counts anyone's shields, and one without
+    -- a shield spell of its own fills up at your max health.)
+    return ns.RETAIL or self.CLASSES[self:Class() or ""] == true
 end
 
 function S:On()

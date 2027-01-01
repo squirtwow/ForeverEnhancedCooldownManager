@@ -537,6 +537,9 @@ local function RetailPet()
     end
 end
 
+-- (Retail: a passive with a cooldown worth watching, a shaman's Reincarnation.)
+local REINCARNATION = 20608
+
 local function ScanSpellbook()
     if not (C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines) then return end
     for line = 1, C_SpellBook.GetNumSpellBookSkillLines() or 0 do
@@ -556,7 +559,7 @@ local function ScanSpellbook()
                     if name and EITHER[name] then bookNames[name] = true end
                     -- (Retail: the dungeon teleports, Path of ..., left out:
                     -- dozens of them, nothing to track. Squirt, 31 Dec 2026.)
-                    if name and spellID and not item.isPassive and not (RETAIL and name:find("^Path of ")) then
+                    if name and spellID and (not item.isPassive or RETAIL and spellID == REINCARNATION) and not (RETAIL and name:find("^Path of ")) then
                         local sub = Text(item.subName) or ""
                         local rank = tonumber(sub:match("%d+")) or 0
                         local entry = byKey[name] or Add({ key = name, name = name, kind = "spell",

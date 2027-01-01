@@ -645,6 +645,25 @@ local function CooldownSpots(bar)
     return out
 end
 
+-- Sharp icons (Squirt, 1 Jan 2027: "the ones on my bars are better"): the
+-- game's icon art is 64 dots across, and squeezing it to a near size softens
+-- it. Square icons of 44 to 60 of the screen's pixels are made a whole number
+-- of them and cropped to as many of the art's dots, one dot a pixel. Any
+-- other size, shape or a client that won't say its screen: nil, drawn as before.
+local ART = 64
+local function SharpFit(bar, size, high)
+    local _, tall = nil, nil
+    if GetPhysicalScreenSize then _, tall = GetPhysicalScreenSize() end
+    local scale = bar:GetEffectiveScale()
+    if high ~= size or type(tall) ~= "number" or tall <= 0 or type(scale) ~= "number" or scale <= 0 then return nil end
+    local pixel = 768 / tall / scale
+    local dots = math.floor(size / pixel + .5)
+    if dots < 44 or dots > 60 then return nil end
+    -- (A whole dot in from the edge: half a dot would soften it again.)
+    local from = math.floor((ART - dots) / 2)
+    return dots * pixel, from / ART, (from + dots) / ART
+end
+
 -- The spots in order on bar (the bar itself or the page's preview), at the
 -- size and in the look chosen. The game's slots' looks out of a fight only.
 -- Returns the bar's size. (Retail: the totem cooldowns' spots after them.)
@@ -652,15 +671,18 @@ local function Lay(bar, spots, data, fight)
     local size = ns.IconSize(data)
     local high, face, ratio = ns.IconHeight(data, size), ns.IconFace(data, size), ns.IconRatio(data, size)
     local list = {}
+    local sharp, from, to = SharpFit(bar, size, high)
+    local wide, tall = sharp or size, sharp or high
     for i, letter in ipairs(M:Order()) do
         list[i] = spots[letter]
-        list[i]:SetSize(size, high)
+        list[i]:SetSize(wide, tall)
     end
     local elements = #list
     local cooldowns = CooldownSpots(bar) or {}
     for _, spot in ipairs(cooldowns) do
         list[#list + 1] = spot
-        spot:SetSize(size, high)
+        spot:SetSize(wide, tall)
+        if sharp then spot.art:SetTexCoord(from, to, from, to) else Style:Zoom(spot.art) end
     end
     local width, height = ns.Bars:Arrange(bar, list, #list, data)
     bar:SetSize(width, height)
@@ -686,6 +708,9 @@ local function Lay(bar, spots, data, fight)
         Style:Shape(spot.redKit, size, nil, ratio)
         Style:Shape(spot.farKit, size, nil, ratio)
         if spot.litKit and not fight then Style:Shape(spot.litKit, size, nil, ratio) end
+        for _, kit in ipairs({ spot.emptyKit, spot.kit, spot.redKit, spot.farKit }) do
+            if sharp and not kit.rounded then kit.art:SetTexCoord(from, to, from, to) end
+        end
         Times(spot, face, timer)
         for _, label in ipairs({ spot.label, spot.emptyLabel }) do
             label:SetFontObject(font)

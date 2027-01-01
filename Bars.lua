@@ -321,6 +321,7 @@ local function NewIcon(bar)
     -- Square, or drawn like Blizzard's (Icon details' Icons) as it's laid
     -- out, its name then under Blizzard's frame.
     icon.shape = Style:ShapeKit(icon, icon.texture, { icon.cooldown }, false, icon.label)
+    icon.shape.fine = true -- (retail: sharp art, Style:Dots)
     -- The Resource fill's layers, made here with the icon and never later, so
     -- a fill is never the reason anything is built (this icon's other layers
     -- are made on the same terms); nothing shows until it's ticked on

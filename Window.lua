@@ -3163,7 +3163,7 @@ end
 -- /ccm presets.
 function ns.ShowPresets()
     ns.ShowWindow()
-    ns.window:Select("presets")
+    if not ns.RETAIL then ns.window:Select("presets") end
 end
 
 local function BuildGeneral(window, page)
@@ -4196,8 +4196,11 @@ local function BuildWindow()
     -- built once, so this moves them once.
     local searchRoom = ns.BuildSearch and ns.BuildSearch(window, nav) or 0
     LIST_TOP, PRESETS_TOP = LIST_TOP + searchRoom, PRESETS_TOP + searchRoom
+    if ns.RETAIL then LIST_TOP = LIST_TOP - (ITEM_HIGH + 4) end -- (no Presets there, below)
     -- Presets first, over the bars (PresetsItem).
     window.nav.presets = PresetsItem(window, nav)
+    -- (Retail: the presets are Forever's, so no line for them there.)
+    if ns.RETAIL then window.nav.presets:Hide() end
     -- The addon's own bars, headed so they aren't taken for Blizzard's
     -- Essential or Utility Cooldowns.
     local yours = T:Text(nav, "GameFontHighlightSmall", T.MUTED)

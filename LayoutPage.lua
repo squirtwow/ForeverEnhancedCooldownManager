@@ -510,6 +510,12 @@ function ns.BuildLayoutPage(window, page, width, height)
     local savedBox = SavedBox(window, Done)
     local mine = T:Button(box, "My layouts", 84, 20)
     mine:SetPoint("RIGHT", search, "LEFT", -6, 0)
+    -- (Retail: no list of its debuffs to search, so just this at the right.
+    -- They're ticked on the Debuffs page.)
+    if ns.RETAIL then
+        mine:ClearAllPoints()
+        mine:SetPoint("TOPRIGHT", box, "TOPRIGHT", -12, -6)
+    end
     mine:SetScript("OnClick", function(self)
         if savedBox:IsOpen() then return savedBox:Close() end
         savedBox:ClearAllPoints()
@@ -1530,7 +1536,7 @@ function ns.BuildLayoutPage(window, page, width, height)
         outLabel:SetShown(any)
         -- While a found debuff waits for its spot, the box says so.
         drag:SetText(placing and ("Click a spot in the Debuffs row for " .. placing .. ".") or DRAG)
-        search:SetShown(placing == nil)
+        search:SetShown(placing == nil and not ns.RETAIL)
         mine:SetShown(placing == nil)
         cancel:SetShown(placing ~= nil)
         -- An icon's size box, while its tile still holds it (and no debuff

@@ -4623,6 +4623,18 @@ function ns.TalentTrees()
     return trees
 end
 
+-- The name of the spell one talent entry teaches, or nil.
+local function TalentName(traits, config, entry)
+    local has, about = pcall(traits.GetEntryInfo, config, entry)
+    local definition = has and Plain(about) and type(about) == "table" and Number(true, about.definitionID)
+    if not definition then return nil end
+    local found, spec = pcall(traits.GetDefinitionInfo, definition)
+    local spell = found and Plain(spec) and type(spec) == "table" and Number(true, spec.spellID)
+    if not (spell and C_Spell and C_Spell.GetSpellName) then return nil end
+    local named, name = pcall(C_Spell.GetSpellName, spell)
+    return named and Plain(name) and type(name) == "string" and name ~= "" and name or nil
+end
+
 -- Your class's talents that teach a spell, by the spell's name: true where
 -- your active spec has a point in it, false where it hasn't; nil while the
 -- talents can't be read. (terninn, 18 Dec 2026: Preparation stayed on the
@@ -4658,6 +4670,13 @@ function ns.TalentSpells()
                 local ranks = (Number(true, node.ranksPurchased) or 0) + (Number(true, node.activeRank) or 0)
                 names[name] = names[name] == true or ranks > 0
                 any = true
+            end
+            -- (Retail's choice talents: the ones you didn't choose, not taken.)
+            if ns.RETAIL and Plain(node.entryIDs) and type(node.entryIDs) == "table" and #node.entryIDs > 1 then
+                for _, other in ipairs(node.entryIDs) do
+                    local skipped = other ~= entry and TalentName(traits, config, other)
+                    if skipped then names[skipped] = names[skipped] == true end
+                end
             end
         end
     end

@@ -344,7 +344,7 @@ Add("layout", "Undo", "undo back revert put back", { only = "Undo shows once you
 Add("layout", "Unlock bars", "unlock lock @move", { label = { "Unlock bars", "Lock bars" } })
 Add("layout", "Unlock all", "unlock lock all everything edit mode layout mode procs dots pulse shield @move", { target = "unlockAll" })
 Add("layout", "Reset positions", "reset positions default home action bar back")
-Add("layout", "Find a debuff to track", "find search debuff track add", { target = "pages.layout.search" })
+if not ns.RETAIL then Add("layout", "Find a debuff to track", "find search debuff track add", { target = "pages.layout.search" }) end
 Add("layout", "Move a bar by numbers", "numbers x y coordinates exact nudge offset pixel pixels @move",
     { target = "pages.layout.move", needs = { "Unlock bars", "Lock bars" },
         first = "Click Unlock bars first: the numbers show while your bars are unlocked." })
@@ -415,10 +415,13 @@ Add("general", "No What's new pop-up", "whats new popup pop up notes changelog")
 Add("general", "Take the tour", "tour help tutorial guide walkthrough start")
 Add("general", "Discord", "discord help support bug bugs ideas chat")
 Add("general", "EraUI", "eraui era ui", { label = "EraUI" })
+-- (Not on retail: they're Forever's.)
+if not ns.RETAIL then
 Add("presets", "Presets for every spec", "presets preset setups setup spec specs class classes build builds ready made website site import share",
     { target = "nav.presets" })
 Add("presets", "Official presets", "official presets preset spec specs class classes ready made setups website site")
 Add("presets", "Community setups", "community setups setup players shared share strings import website site")
+end
 
 -- Raid Timers.
 Add("raid", "Pull and start countdown", "pull pulltimer countdown start @timer")

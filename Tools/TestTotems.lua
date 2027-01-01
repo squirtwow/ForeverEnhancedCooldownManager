@@ -2764,6 +2764,36 @@ end)()
     Equal(#printed, 0, "no errors")
 end)()
 
+-- Sharp icons: a size near the art's own is a whole number of the screen's
+-- pixels, cropped to as many of the art's dots, whole dots in from the edge.
+;(function()
+    local function Coords(M, set, tall)
+        local seen
+        local old, size = rawget(Proto, "SetTexCoord"), nil
+        Proto.SetTexCoord = function(self, ...) self.__coords = { ... }; if old then return old(self, ...) end end
+        GetPhysicalScreenSize = tall and function() return 2560, tall end or nil
+        local _, made = Fresh(set)
+        local spot = Spots(made).e
+        seen = spot.art.__coords
+        size = spot:GetWidth()
+        Proto.SetTexCoord, GetPhysicalScreenSize = old, nil
+        return seen, size
+    end
+    local plain, before = Coords(nil, { useBars = true, totemBar = true, totemSize = 36 }, nil)
+    Equal(plain[1] .. " " .. plain[2], "0.08 0.92", "no screen size given: the usual crop")
+    -- 1080 tall: 36 units are 50.6 pixels, so 51 of them.
+    local sharp, wide = Coords(nil, { useBars = true, totemBar = true, totemSize = 36 }, 1080)
+    local dots = before * 1080 / 768
+    if dots >= 43.5 and dots < 60.5 then
+        dots = math.floor(dots + .5)
+        Equal(math.floor((sharp[2] - sharp[1]) * 64 + .5), dots, "one of the art's dots to a pixel")
+        Equal(sharp[1] * 64, math.floor(sharp[1] * 64), "whole dots in from the edge")
+        Equal(math.floor(wide * 1080 / 768 * 1000 + .5), dots * 1000, "a whole number of pixels wide")
+    end
+    local big = Coords(nil, { useBars = true, totemBar = true, totemSize = 60 }, 2160)
+    Equal(big[1] .. " " .. big[2], "0.08 0.92", "far from the art's size: the usual crop")
+end)()
+
 Equal(#printed, 0, "no errors")
 
 print = _G.print

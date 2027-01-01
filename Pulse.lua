@@ -607,6 +607,13 @@ function P:BaseCooldown(spellID)
     if (covered and covered[spellID]) or not api then return 0 end
     local ok, ms = pcall(api, spellID)
     if ok and Open(ms) and type(ms) == "number" and ms > 0 then return ms / 1000 end
+    -- (Retail: a spell with charges has a recharge in place of a cooldown. It
+    -- pulses as its first charge comes back from none.)
+    if ns.RETAIL and C_Spell.GetSpellCharges then
+        local got, charges = pcall(C_Spell.GetSpellCharges, spellID)
+        local length = got and type(charges) == "table" and charges.cooldownDuration
+        if Open(length) and type(length) == "number" and length > 0 then return length end
+    end
     return 0
 end
 

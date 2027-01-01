@@ -530,11 +530,34 @@ function S:Coords(ratio, rounded)
     return left, right, top, bottom
 end
 
+-- Retail's cooldown icons, sharp (as the Totems bar's, Totems.lua SharpFit;
+-- Squirt, 1 Jan 2027: "can the icons be better quality?"): the game's icon
+-- art is 64 dots across, so a square icon 44 to 60 of the screen's pixels
+-- wide shows that many of them, one dot a pixel, not squeezed. How many, or
+-- nil: drawn as before. Only kits marked fine (Bars.lua's icons). To undo:
+-- take that mark off.
+local ART = 64
+function S:Dots(kit)
+    if not (ns.RETAIL and kit.fine and kit.size) or kit.rounded or (kit.ratio or 1) ~= 1 then return nil end
+    local _, tall = nil, nil
+    if GetPhysicalScreenSize then _, tall = GetPhysicalScreenSize() end
+    local scale = kit.owner:GetEffectiveScale()
+    if type(tall) ~= "number" or tall <= 0 or type(scale) ~= "number" or scale <= 0 then return nil end
+    local dots = math.floor(kit.size * scale * tall / 768 + .5)
+    return dots >= 44 and dots <= 60 and dots or nil
+end
+
 -- The art's coordinates as it's drawn now: whole while rounded, zoomed past
 -- its bevel while square (again after new art: the Layout page's tiles),
 -- cropped for its icon's height (S:Coords).
 function S:Crop(kit)
     local ratio = kit.ratio or 1
+    local dots = self:Dots(kit)
+    kit.dots = dots
+    if dots then
+        local from = math.floor((ART - dots) / 2)
+        return kit.art:SetTexCoord(from / ART, (from + dots) / ART, from / ART, (from + dots) / ART)
+    end
     if ratio == 1 then
         if kit.rounded then kit.art:SetTexCoord(0, 1, 0, 1) else self:Zoom(kit.art) end
         return
@@ -557,7 +580,7 @@ function S:Shape(kit, size, square, ratio)
     if rounded and not (kit.mask or kit.refused) then Pieces(kit) end
     if kit.refused then rounded = false end
     if kit.rounded == rounded and (not rounded or kit.drawn == kit.size) then
-        if kit.ratio ~= cropped then self:Crop(kit) end
+        if kit.ratio ~= cropped or self:Dots(kit) ~= kit.dots then self:Crop(kit) end
         return
     end
     kit.rounded = rounded

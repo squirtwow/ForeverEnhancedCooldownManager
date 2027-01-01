@@ -1122,6 +1122,7 @@ local HELP = {
     -- Presets (Window.lua): the two cards, then how to import one.
     {
         page = "presets",
+        when = function() return not ns.RETAIL end,
         title = "Official presets",
         text = "Squirt's own setups, one for every spec, each with screenshots from the game."
             .. " Get the link gives you the address to copy into your browser.",
@@ -1130,6 +1131,7 @@ local HELP = {
     },
     {
         page = "presets",
+        when = function() return not ns.RETAIL end,
         title = "Community setups",
         text = "Setups other players share, each checked before it goes live. To share yours, click your profile name, then Share.",
         target = function(w) return w.pages.presets.community end,
@@ -1138,6 +1140,7 @@ local HELP = {
     },
     {
         page = "presets",
+        when = function() return not ns.RETAIL end,
         title = "How to import",
         text = "Copy a string on the site, click your profile name, then Import. Paste it and click Make new profile: yours stays as it is.",
         target = function(w) return w.pages.presets.steps end,
