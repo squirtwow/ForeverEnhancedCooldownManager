@@ -10,6 +10,14 @@ local T = ns.Theme
 -- Notes waiting for their version number are "Unreleased".
 ns.NOTES = {
     {
+        version = "1.14.10",
+        sections = {
+            { "Fixed", {
+                "Fixed joined weapon imbues always showing the first one's icon instead of the one you have on.",
+            } },
+        },
+    },
+    {
         version = "1.14.9",
         sections = {
             { "Added", {
