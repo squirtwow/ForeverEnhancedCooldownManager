@@ -6727,6 +6727,49 @@ w:Hide()
     Equal(#printed, 0, "no errors from weapon enchants")
 end)()
 
+-- Two weapon enchants joined into one icon show the one that's on (a
+-- player's report, 2 Jan 2027: Flametongue joined with Rockbiter showed
+-- Flametongue's icon with Rockbiter on, and the other way round), and the
+-- first's again with neither on.
+;(function()
+    local onHand
+    local doll = { GetTemporaryEnchantmentInfo = function(slot)
+        if slot == 16 and onHand then return { enchantID = onHand, remainingTimeMs = 1800000, hasExpirationTime = true } end
+        return nil
+    end }
+    for _, order in ipairs({ { "Flametongue Weapon", "Rockbiter Weapon" }, { "Rockbiter Weapon", "Flametongue Weapon" } }) do
+        onHand = nil
+        Start(2, "SHAMAN", { useBars = true, notesSeen = "dev", everyone = "Shared",
+            profiles = { Shared = { joins = { buff = { [order[2]] = true }, debuff = {} }, cd = {}, util = {},
+                buff = order, debuff = {} } } }, {
+            { name = "Rockbiter Weapon", spellID = 8017, iconID = 136086 },
+            { name = "Flametongue Weapon", spellID = 8024, iconID = 135814 },
+        })
+        B:Changed()
+        local held, heldItem = _G.C_PaperDollInfo, _G.C_Item
+        _G.C_PaperDollInfo, _G.C_Item = doll, nil
+        local buff = B:Get("buff")
+        local holder = buff.holders[1]
+        local Icon = function(name) return ns.Spells:Find(name).icon end
+        Equal(buff.count .. " " .. tostring(Icon("Flametongue Weapon") ~= Icon("Rockbiter Weapon")), "1 true",
+            "joined: one icon, and the two spells' own differ")
+        for _, each in ipairs({ { 29, "Rockbiter Weapon" }, { 5, "Flametongue Weapon" }, { 503, "Rockbiter Weapon" } }) do
+            onHand = each[1]
+            Fire("UNIT_INVENTORY_CHANGED", "player")
+            NextFrame(B)
+            Equal(tostring(holder.enchantLit) .. " " .. tostring(S[holder.icon].texture) .. " " .. tostring(S[holder.label].text),
+                "true " .. tostring(Icon(each[2])) .. " " .. each[2], each[2] .. " on, " .. order[1] .. " first: its own icon and name")
+        end
+        onHand = nil
+        Fire("UNIT_INVENTORY_CHANGED", "player")
+        NextFrame(B)
+        Equal(tostring(holder.enchantLit) .. " " .. tostring(S[holder.icon].texture), "false " .. tostring(Icon(order[1])),
+            "neither on: the first's icon again")
+        _G.C_PaperDollInfo, _G.C_Item = held, heldItem
+    end
+    Equal(#printed, 0, "no errors from joined weapon enchants")
+end)()
+
 -- Your bars or Blizzard's, not both: Blizzard's Cooldown Manager goes off as
 -- your bars are turned on, and back on as they're turned off if that's what
 -- turned it off. Only at that click.

@@ -1333,13 +1333,17 @@ local function EnchantOn(ids)
 end
 
 -- A hand entry's spot shows what's on that hand: the enchant's icon and
--- name, or its own while nothing is (as laid out: holder.restIcon and
+-- name; joined weapon enchants (a player's report, 2 Jan 2027: Flametongue
+-- and Rockbiter always showed the first) the one of them that's on (joined:
+-- its entry). Or its own while nothing is (as laid out: holder.restIcon and
 -- restName). Each only set as it changes. The addon's own texture and text,
 -- so fine in a fight.
 local UNKNOWN_ICON = 134400 -- the question mark, if the weapon's own icon can't be had
-local function Which(holder, id, slot)
+local function Which(holder, id, slot, joined)
     local icon, name = holder.restIcon, holder.restName
-    if id then
+    if id and joined then
+        icon, name = joined.icon or icon, joined.name or name
+    elseif id then
         local known = ns.HAND_ENCHANTS[id]
         if known then
             name, icon = known[1], known[2]
@@ -1422,7 +1426,12 @@ function F:PaintEnchants(bar)
             -- and never on a hand with no weapon, where nothing's missing.)
             if holder.glowHost then holder.glowHost:SetAlpha((on or bare) and 0 or 1) end
             holder.enchantLit = on
-            if ids.hands then Which(holder, on and id, slot) end
+            if ids.hands then
+                Which(holder, on and id, slot)
+            elseif ids.joined then
+                local one = on and ids.joined[id] or nil
+                Which(holder, one and id, slot, one)
+            end
             local parts = EnchantParts(holder)
             -- A packed bar's spot isn't scaled as its slot is, so its own size
             -- (and height: Icon height).
@@ -2126,7 +2135,12 @@ function F:Layout(bar, data)
                     enchants.stacks = true -- (Arcane Blast's stacks: counted, F:StackCast)
                 elseif list then
                     named = true
-                    for _, id in ipairs(list) do enchants[id], namedOnBar[id] = true, true end
+                    enchants.joined = enchants.joined or {}
+                    for _, id in ipairs(list) do
+                        enchants[id], namedOnBar[id] = true, true
+                        -- (Which of yours puts it on: a joined icon shows that one.)
+                        enchants.joined[id] = enchants.joined[id] or found
+                    end
                 else
                     allEnchants = false
                 end
